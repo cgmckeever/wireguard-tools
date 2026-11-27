@@ -13,7 +13,7 @@ FAIL  no link to vps yet (tpk-ctl home.vps link)
 ==> puck: pi@home.local, via SSH_LAN
 ==> puck (pi@home.local)
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
-==> puck: the link to boba (wgpk1)
+==> puck: the link to boba (wggw1)
 ==> gateway boba (root@boba.test)
 ==> end to end through boba (a client's way out; up to 30s while wgt brings the jump up)
 ==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)

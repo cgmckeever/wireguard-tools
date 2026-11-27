@@ -7,9 +7,9 @@ PASS  the link answers
 ==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
-==> puck: WireGuard and its key (wgpk1)
+==> puck: WireGuard and its key (wggw1)
 ==> gateway: the link wgpk-home
-==> puck: the link (wgpk1)
+==> puck: the link (wggw1)
 ==> waiting for the first handshake
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0

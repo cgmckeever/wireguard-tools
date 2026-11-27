@@ -37,10 +37,10 @@ puck sends it out under the friend's IP, or into their home network.
 **Where each tunnel starts and ends, and who sees the traffic.** With `wgt` routing:
 
 ```
-client ══[1]══▶ gateway wg0 ─ plain ─▶ gateway ══[2 inside 3]══▶ puck wgpk0 → wgrtun0 ─ plain ─▶ friend's ISP ──▶ sites
+client ══[1]══▶ gateway wg0 ─ plain ─▶ gateway ══[2 inside 3]══▶ puck wggw0 → wgrtun0 ─ plain ─▶ friend's ISP ──▶ sites
   [1] the client's config: client ↔ gateway
   [2] the jump (rtun): gateway px-<code> ↔ puck wgrtun<n>
-  [3] the link: gateway wgpk-<puck> ↔ puck wgpk<n>, dialled by the puck
+  [3] the link: gateway wgpk-<puck> ↔ puck wggw<n>, dialled by the puck
 ```
 
 For remote access alone, [2] ends at the puck's `wgrtunlo<n>`, and the puck
@@ -170,7 +170,7 @@ with these differences:
   router: `wifi add` and `wifi sync` ask first, then set aside the stations
   tunnel-puck didn't make (saved whole on the router, then removed), and
   `wifi remove all` puts them back as they were.
-- **It changes only what's its own,** by name: its interfaces (`wgpk<n>`,
+- **It changes only what's its own,** by name: its interfaces (`wggw<n>`,
   `wgrtun<n>`, ...) and uci sections named `tpk_*`. `check` shows what's on the
   router, and anything that would clash.
 
@@ -361,7 +361,7 @@ For a gateway named as in `../bin/wgt-ctl list`, `gateway add` below fills these
 Then:
 
 - **It builds the link** at both ends, swapping the keys for you: `wgpk-<puck>`
-  on the gateway, `wgpk<n>` on the puck.
+  on the gateway, `wggw<n>` on the puck.
 - **Then the exit.** With `tpk`: the routing and kill switch for `CLIENT_IPS`
   on the gateway, and a DNS resolver on the puck. With `wgt`: a **reverse tunnel
   (rtun)** on the puck, `wgrtun<n>`, which the gateway reaches in through, added
@@ -376,10 +376,10 @@ Then:
 The first `link` picks the link's subnet (`TPK_LINK`) and, if empty,
 `PUCK_PORT`, from what's free on the gateway, and saves both in the gateway's settings
 file. The subnet also names the puck's interfaces for this gateway: `n` is its
-place in `10.99.0.0/24`, counting from 0 (`10.99.0.0/30` is `wgpk0` and
-`wgrtun0`, `10.99.0.4/30` is `wgpk1` and `wgrtun1`; [Fixed values](#fixed-values)).
+place in `10.99.0.0/24`, counting from 0 (`10.99.0.0/30` is `wggw0` and
+`wgrtun0`, `10.99.0.4/30` is `wggw1` and `wgrtun1`; [Fixed values](#fixed-values)).
 It's kept apart from the puck's links to other gateways, and from other pucks' on
-the same gateway, so a puck's first link isn't always `wgpk0`: `../bin/tpk-ctl gateway`
+the same gateway, so a puck's first link isn't always `wggw0`: `../bin/tpk-ctl gateway`
 lists them.
 
 The gateway's settings (each line of the file has a comment):
@@ -410,7 +410,7 @@ without WARP, so they go out with your home IP; `tpk-ctl test`'s end-to-end
 row is where you see that.
 
 **Check:** `gateway add` ends with `all tests passed` (later, `../bin/tpk-ctl
-test` runs the same for every gateway), with handshakes on `wgpk<n>` and
+test` runs the same for every gateway), with handshakes on `wggw<n>` and
 `wgpk-<puck>` and, with `wgt`, on `wgrtun<n>`. With `wgt` its
 last row tests a client's way out end to end, with no device needed: wgt brings
 the jump up and traces through it without WARP, and the IP it sees must be the
@@ -531,7 +531,7 @@ sets them to the new LAN (`wgt jump routes`). Until then `test` FAILs with
 ../bin/tpk-ctl mom.ig88 mode --egress --lan # with several gateways: for that one's clients
 ```
 
-`mode` switches the puck's interface for that gateway, `wgpk<n>` (with `tpk`)
+`mode` switches the puck's interface for that gateway, `wggw<n>` (with `tpk`)
 or `wgrtun<n>` (with `wgt`); an interface name after the flags picks another
 (`../bin/tpk-ctl mode --egress wgrtunlan1`). Every client of that
 interface gets the same mode, and the other gateways' clients keep theirs.
@@ -542,7 +542,7 @@ interface gets the same mode, and the other gateways' clients keep theirs.
 when it moves (the LAN-only jump's routes once `exit` runs, above). It must not overlap the client's own network (see
 [Troubleshooting](TROUBLESHOOTING.md)).
 
-**Check [Puck]:** `journalctl -u wg-quick@wgpk<n> -n 20` (or `@wgrtun<n>`,
+**Check [Puck]:** `journalctl -u wg-quick@wggw<n> -n 20` (or `@wgrtun<n>`,
 `@wgrtunlan<n>`, `@wgrtunlo<n>`; the ON THE PUCK column of `../bin/tpk-ctl gateway` names them) shows
 `tunnel-puck-exit: ... LAN 192.168.1.50/24 reachable` (the puck's address on that
 LAN), with `, no internet` for `wgrtunlo<n>`. With `JUMP_LANONLY`, `../bin/tpk-ctl test`
@@ -609,8 +609,8 @@ one leaves the others alone.
 
 ```
 GATEWAY      ROUTING  STATE    SERVER                   LINK            ON THE PUCK                JUMPS
-dengar       wgt      serving  dengar                   10.99.0.0/30    wgpk0 wgrtun0              mom
-ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk1 wgrtun1              mom
+dengar       wgt      serving  dengar                   10.99.0.0/30    wggw0 wgrtun0              mom
+ig88         wgt      serving  ig88                     10.99.0.4/30    wggw1 wgrtun1              mom
 ```
 
 - **Commands for one gateway** (`link`, `exit`, `client`, `mode`) take it as
@@ -622,7 +622,7 @@ ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk1 wg
   `ig88.mom.iphone`): both come out at the puck, each through its own gateway. Its
   wgt groups and number are per server, as always.
 - **Each link gets a subnet free on its gateway and different from the puck's other
-  links**, which names its interfaces on the puck (`wgpk1`, `wgrtun1`). The jump
+  links**, which names its interfaces on the puck (`wggw1`, `wgrtun1`). The jump
   code can be the same on each gateway: codes are per server.
 - **The puck is reached through any of its links:** if one gateway is down,
   `tpk-ctl` goes through another's. `gateway remove` doesn't go through the link
@@ -661,9 +661,9 @@ is the hotspot's, which `tpk-ctl test` prints.
 | 2 | **[client]** (a puck-exit config) `curl https://ifconfig.me` | the puck's IP |
 | 3 | **[client]** a DNS leak test (such as dnsleaktest.com) | `tpk`: only the puck's ISP. `wgt`: Cloudflare's resolvers, reached from the puck's IP |
 | 4 | **[client]** `curl -6 -m 10 https://ifconfig.me` | fails: IPv6 is blocked |
-| 5 | **[Computer]** stop the puck's end of one gateway's link. Find its interface in the ON THE PUCK column of `../bin/tpk-ctl gateway` (say `wgpk0`), then `../bin/tpk-ctl ssh sudo systemctl stop wg-quick@wgpk0` (if `tpk-ctl` came in through that link, the session then hangs: Ctrl-C). Then **[client]**, on a config of that gateway, `curl -m 10 https://ifconfig.me` | times out. It must **not** print the gateway's IP. Other gateways' clients still work |
+| 5 | **[Computer]** stop the puck's end of one gateway's link. Find its interface in the ON THE PUCK column of `../bin/tpk-ctl gateway` (say `wggw0`), then `../bin/tpk-ctl ssh sudo systemctl stop wg-quick@wggw0` (if `tpk-ctl` came in through that link, the session then hangs: Ctrl-C). Then **[client]**, on a config of that gateway, `curl -m 10 https://ifconfig.me` | times out. It must **not** print the gateway's IP. Other gateways' clients still work |
 | 6 | the link still down: **[Computer]** `../bin/tpk-ctl test` | its `puck: ... via` line says `via the link to <another gateway>` or `via SSH_CLOUDFLARE`; with neither, it can't reach the puck. That gateway's rows FAIL |
-| 7 | **[Computer]** `../bin/tpk-ctl ssh sudo systemctl start wg-quick@wgpk0` (the interface from test 5; with no other way in: power-cycle the puck) | `tpk-ctl test` passes again |
+| 7 | **[Computer]** `../bin/tpk-ctl ssh sudo systemctl start wg-quick@wggw0` (the interface from test 5; with no other way in: power-cycle the puck) | `tpk-ctl test` passes again |
 | 8 | `tpk` only: **[Gateway]** `systemctl stop wg-quick@wgpk-mom` (`wgpk-<puck>`), **[client]** `curl -m 10 https://ifconfig.me`, **[Gateway]** `systemctl start wg-quick@wgpk-mom` | times out (the kill switch). Never the gateway's IP |
 | 9 | **[Puck]** `ip route` names the router after `default via`; **[client]** `ping -c2` it | egress only: no reply. On an egress + LAN or LAN-only config: replies |
 | 10 | **[client]** a config that is **not** a puck exit: `curl https://ifconfig.me` | the same IP as before tunnel-puck |
@@ -755,7 +755,7 @@ and shows the friend's IP, and so does a puck-exit client's
 If it doesn't come up: ask the friend to check the ethernet lights, then to
 unplug the power and plug it back in. Still nothing usually means their
 network blocks outbound UDP to `PUCK_PORT`. With the emergency door you'll see it
-(`ssh SSH_CLOUDFLARE` works, `test` shows no `wgpk<n>` handshake): set
+(`ssh SSH_CLOUDFLARE` works, `test` shows no `wggw<n>` handshake): set
 `PUCK_PORT="443"` in that gateway's settings (if free on the gateway) and run
 `../bin/tpk-ctl link` (`<puck>.<gateway> link` with several). A puck with
 another gateway's link still up is reached through that one instead. With no way
@@ -777,7 +777,7 @@ in at all, bring the puck home to change it.
 - **Your gateway's IP changes:** the puck looks up `GATEWAY_HOST` (with `wgt`, the
   server's address in `../bin/wgt-ctl list`) only when the link starts. If it's
   an IP rather than a name, update it there and run
-  `../bin/tpk-ctl <puck>.<gateway> link`. With a name, once DNS has the new IP: `../bin/tpk-ctl ssh sudo systemctl restart wg-quick@wgpk<n>` (it
+  `../bin/tpk-ctl <puck>.<gateway> link`. With a name, once DNS has the new IP: `../bin/tpk-ctl ssh sudo systemctl restart wg-quick@wggw<n>` (it
   goes through another gateway's link or Cloudflare, since this link is down), or
   have the friend power-cycle the puck.
 - **Look around on the puck:** `../bin/tpk-ctl ssh`, the first way that
@@ -800,12 +800,12 @@ in at all, bring the puck home to change it.
   mom: via the link to dengar, through root@dengar.example.com
     uplink eth0 (LAN 192.168.1.0/24), public IP 203.0.113.7, saved Wi-Fi: none
   GATEWAY    STATE     LINK                 RTUN                  JUMP
-  dengar     partly    wgpk0 19s ago        wgrtun0 8m ago        mom idle
+  dengar     partly    wggw0 19s ago        wgrtun0 8m ago        mom idle
     CONFIG                       LAST HANDSHAKE RX      TX
     mom.iphone                   3h ago         2.2M    12M
     mom.laptop                   disabled       0       0
 
-  ig88       serving   wgpk1 78s ago        wgrtun1 5m ago        mom up, no WARP (1 active)
+  ig88       serving   wggw1 78s ago        wgrtun1 5m ago        mom up, no WARP (1 active)
     CONFIG                       LAST HANDSHAKE RX      TX
     mom.iphone                   1m ago         330K    75K
   ```
@@ -890,11 +890,11 @@ asks):
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `../bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
-| `link` | one gateway. The gateway picks a free subnet (apart from the puck's other links) and port the first time. The puck: WireGuard, IP forwarding, a retry at boot, its key, and a hook that moves the exit rules when the network changes. The gateway: its key, its end of the link (`wgpk-<puck>`), `PUCK_PORT/udp` in ufw if active, and with `tpk` the routing and kill switch for `CLIENT_IPS`. Then the puck's end (`wgpk<n>`) |
+| `link` | one gateway. The gateway picks a free subnet (apart from the puck's other links) and port the first time. The puck: WireGuard, IP forwarding, a retry at boot, its key, and a hook that moves the exit rules when the network changes. The gateway: its key, its end of the link (`wgpk-<puck>`), `PUCK_PORT/udp` in ufw if active, and with `tpk` the routing and kill switch for `CLIENT_IPS`. Then the puck's end (`wggw<n>`) |
 | `exit` | one gateway. `tpk`: the DNS resolver (unbound) on the puck. `wgt`: the reverse tunnel(s) on the puck (`wgrtun<n>`, and `wgrtunlan<n>`, `wgrtunlo<n>` when on), piped into `wgt jump add` on the gateway; the LAN-only jump's routes set to the puck's LAN |
 | `all` | `link` and `exit` for each gateway (or the one named), then `wifi sync` (only with a `wifi.conf`), `test` |
 | `client <device> [--egress] [--lan]` | `wgt`, one gateway: a config for the device: the internet (no flags, `--egress`), the internet and the LAN (`--egress --lan`: `JUMP_LAN`), or the LAN only (`--lan`: `JUMP_LANONLY`) ([2.2](#22-device-configs)) |
-| `mode [--egress [--lan]] [<interface>]` | one gateway, every client: the internet only, or the friend's LAN too (default `wgpk<n>` or `wgrtun<n>`); no flags: show it. `--lan` alone is per device (`client --lan`) |
+| `mode [--egress [--lan]] [<interface>]` | one gateway, every client: the internet only, or the friend's LAN too (default `wggw<n>` or `wgrtun<n>`); no flags: show it. `--lan` alone is per device (`client --lan`) |
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
 | `status` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs |
 | `wifi`, `wifi add <name>`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time |
@@ -957,7 +957,7 @@ the gateway through a pipe.
 
 | File or setting | Routing | Made by | What it is |
 |---|---|---|---|
-| `/etc/wireguard/wgpk<n>.*` | `tpk` or `wgt` | `link` | the link to one gateway: config and keys (with `tpk`, also the exit rules) |
+| `/etc/wireguard/wggw<n>.*` | `tpk` or `wgt` | `link` | the link to one gateway: config and keys (with `tpk`, also the exit rules) |
 | `/usr/local/sbin/tunnel-puck-exit` | `tpk` or `wgt` | `link` | the exit's firewall rules |
 | `/etc/sysctl.d/99-tunnel-puck.conf` | `tpk` or `wgt` | `link` | IP forwarding on |
 | `/etc/systemd/system/wg-quick@.service.d/tunnel-puck-retry.conf` | `tpk` or `wgt` | `link` | `wg-quick` keeps retrying at boot |
@@ -976,7 +976,7 @@ the gateway through a pipe.
 
 | File or setting | Made by | What it is |
 |---|---|---|
-| uci `network.wgpk<n>`, `wgrtun<n>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
+| uci `network.wggw<n>`, `wgrtun<n>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
 | uci `firewall.tpk_zone`, `tpk_up_zone`, `tpk_fwd_*` | `link`, `wifi`, `port` | tunnel-puck's zones: the links and jumps, and its own uplinks |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
@@ -1009,7 +1009,7 @@ links. They're chosen to avoid wgt's numbers (tables `100`, `200`–`250`, rules
 | Value | From | `home`, `10.99.0.8/30` (n = 2) | What it is |
 |---|---|---|---|
 | link interface on the gateway | `wgpk-<puck>` | `wgpk-home` | the link, at the gateway's end |
-| link interface on the puck | `wgpk<n>` | `wgpk2` | the link, at the puck's end |
+| link interface on the puck | `wggw<n>` | `wggw2` | the link, at the puck's end |
 | link addresses | `TPK_LINK`: gateway `+1`, puck `+2` | gateway `10.99.0.9`, puck `10.99.0.10` | the two ends of the link |
 | reverse tunnels on the puck | `wgrtun<n>`, `wgrtunlan<n>`, `wgrtunlo<n>`, UDP `51822 + 3n`, `51823 + 3n`, `51824 + 3n` | `wgrtun2` on `51828`, `wgrtunlan2` on `51829`, `wgrtunlo2` on `51830` | `wgt`: what the gateway reaches in through (its jumps) |
 | jump addresses | `10.98.n.0/28`, a /30 per jump: puck `.1`, gateway `.2`; the LAN jumps `.5`, `.6` (egress + LAN) and `.9`, `.10` (LAN only) | `10.98.2.1`, `10.98.2.2` | `wgt`: the ends of the reverse tunnels |

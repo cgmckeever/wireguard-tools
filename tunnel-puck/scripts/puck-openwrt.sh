@@ -3,7 +3,7 @@
 # puck-lib.sh lists.
 #
 # tunnel-puck changes only what's its own, by name: the interfaces it names
-# (wgpk<n>, wgrtun<n>, ...) and their peers (<interface>_peer), and uci sections
+# (wggw<n>, wgrtun<n>, ...) and their peers (<interface>_peer), and uci sections
 # named tpk_* (firewall tpk_zone, tpk_up, tpk_fwd_*; network tpk_wwan; wireless
 # tpk_sta_*). Everything else is read, never written. Each interface's
 # /etc/wireguard/<interface>.conf stays the description of it (as on Debian);
@@ -111,7 +111,7 @@ target_link_setup() {
 # tunnel-puck: exits follow their interfaces, and the uplink (puck-openwrt.sh).
 EXIT=/usr/local/sbin/tunnel-puck-exit
 case "$INTERFACE" in
-    wgpk*|wgrtun*)
+    wggw*|wgrtun*)
         mode=$(sed -n 's|^PostUp = .*tunnel-puck-exit up %i \([a-z+]*\)$|\1|p' "/etc/wireguard/$INTERFACE.conf" 2>/dev/null | head -n 1)
         [ -n "$mode" ] || exit 0
         case "$ACTION" in
@@ -121,7 +121,7 @@ case "$INTERFACE" in
     *)
         case "$ACTION" in ifup|ifdown|ifupdate) "$EXIT" refresh 2>&1 | logger -t tunnel-puck-exit ;; esac
         [ "$ACTION" = ifup ] || exit 0
-        for f in /etc/wireguard/wgpk*.conf /etc/wireguard/wgrtun*.conf; do
+        for f in /etc/wireguard/wggw*.conf /etc/wireguard/wgrtun*.conf; do
             [ -e "$f" ] || continue
             i=$(basename "$f" .conf)
             ubus call "network.interface.$i" status 2>/dev/null | grep -q '"up": true' || ifup "$i"
@@ -500,7 +500,7 @@ target_check() {
     case "${lan%/*}" in 10.99.0.*|10.98.*) clash "the LAN ${lan%/*} is in tunnel-puck's own ranges (links 10.99.0.0/24, jumps 10.98.0.0/16): move it" ;; esac
     for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=interface$/\1/p"); do
         case "$s" in
-            wgpk*|wgrtun*) ours_if "$s" || clash "network.$s isn't tunnel-puck's, but tunnel-puck needs that name: rename it" ;;
+            wggw*|wgrtun*) ours_if "$s" || clash "network.$s isn't tunnel-puck's, but tunnel-puck needs that name: rename it" ;;
             *) [ "$(uci -q get "network.$s.proto")" = wireguard ] || continue
                [ "$(uci -q get "network.$s.auto")" != 0 ] || { info "WireGuard $s: off at boot (auto 0)"; continue; }
                takes=""

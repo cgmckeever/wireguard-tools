@@ -6,7 +6,7 @@ $ TPK_YES=1 tpk-ctl home.boba link
 ==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
-==> puck: WireGuard and its key (wgpk1)
+==> puck: WireGuard and its key (wggw1)
 tpk-ctl: the puck didn't report its public key
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0

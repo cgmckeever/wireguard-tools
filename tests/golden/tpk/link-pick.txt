@@ -10,9 +10,9 @@ PASS  the link answers
 ==> gateway: choosing the link's subnet and port (not 10.99.0.4/30: the puck's other links)
 ==> saved TPK_LINK="10.99.0.8/30" in <T>/store/fleet/pucks/home/gateways/vps.conf
 ==> saved PUCK_PORT="51823" in <T>/store/fleet/pucks/home/gateways/vps.conf
-==> puck: WireGuard and its key (wgpk2)
+==> puck: WireGuard and its key (wggw2)
 ==> gateway: the link wgpk-home
-==> puck: the link (wgpk2)
+==> puck: the link (wggw2)
 ==> waiting for the first handshake
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0

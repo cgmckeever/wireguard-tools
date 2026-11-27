@@ -5,7 +5,7 @@
 # Everything else comes from the link's subnet (TPK_LINK, in the puck's
 # fleet/pucks/<name>/gateways/<gateway>.conf), a /30 in 10.99.0.0/24 that gateway.sh pick chooses
 # while it's empty, free on that gateway and among the puck's other links. The n-th
-# /30 gives the puck's interfaces wgpk<n>, wgrtun<n>, wgrtunlan<n> and wgrtunlo<n>
+# /30 gives the puck's interfaces wggw<n>, wgrtun<n>, wgrtunlan<n> and wgrtunlo<n>
 # (the rtuns, on ports 51822+3n, 51823+3n and 51824+3n), wgt jump addresses
 # 10.98.n.x, and on the gateway table 260+n and rules 900+2n and 901+2n.
 
@@ -16,7 +16,7 @@ link_ids() {
     name_ok puck "${PUCK_NAME:-}"
     [ "${#PUCK_NAME}" -le 10 ] \
         || ids_die "a puck's name is at most 10 characters, so wgpk-<name> fits an interface name (got: $PUCK_NAME)"
-    LINK_IF="wgpk-$PUCK_NAME"                        # the link's interface on the gateway (on the puck: wgpk<n>)
+    LINK_IF="wgpk-$PUCK_NAME"                        # the link's interface on the gateway (on the puck: wggw<n>)
     KILL_NAME="tunnel-puck-killswitch-$PUCK_NAME"    # tpk routing: the kill switch's script and service on the gateway
     LINK_NET="" GATEWAY_LINK="" PUCK_LINK="" JUMP_NET="" TABLE="" PRIO_ROUTE="" PRIO_KILL=""
     LINK_N="" PK_IF="" RTUN_IF="" RTUN_LAN_IF="" RTUN_LO_IF="" RTUN_PORT="" RTUN_LAN_PORT="" RTUN_LO_PORT=""
@@ -30,7 +30,7 @@ link_ids() {
         || ids_die "TPK_LINK must start a /30: 10.99.0.0, .4, .8 ... .252 (got: $TPK_LINK)"
     n=$((host / 4))
     LINK_N=$n
-    PK_IF="wgpk$n"                       # the link's interface on the puck
+    PK_IF="wggw$n"                       # the link's interface on the puck (each end names the other: wggw here, wgpk- there)
     RTUN_IF="wgrtun$n"                   # wgt routing: the reverse tunnel the gateway reaches in through (wgt's jump)
     RTUN_LAN_IF="wgrtunlan$n"            # ... its egress+lan twin (the LAN jump)
     RTUN_LO_IF="wgrtunlo$n"              # ... and its lan one (the LAN-only jump)

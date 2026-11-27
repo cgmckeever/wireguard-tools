@@ -11,9 +11,9 @@ PASS  the link answers
 ==> gateway: choosing the link's subnet and port (not 10.99.0.4/30: the puck's other links)
 ==> saved TPK_LINK="10.99.0.8/30" in <T>/store/fleet/pucks/home/gateways/dengar.conf
 ==> saved PUCK_PORT="51823" in <T>/store/fleet/pucks/home/gateways/dengar.conf
-==> puck: WireGuard and its key (wgpk2)
+==> puck: WireGuard and its key (wggw2)
 ==> gateway: the link wgpk-home
-==> puck: the link (wgpk2)
+==> puck: the link (wggw2)
 ==> waiting for the first handshake
 tpk-ctl: dengar already has a jump 'home', pointing at 10.99.0.6:51825, not this puck: set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE) to another code, or TPK_TAKEOVER=1 to take it over
 --- calls
@@ -57,7 +57,7 @@ TPK_ROUTING="wgt"
 PUCK_PORT="51823"
 # The link's subnet, a /30 in 10.99.0.0/24. Leave it empty: link picks one that's
 # free on the gateway and among the puck's other links, and saves it here. The
-# puck's interfaces for this gateway are named from it (the n-th /30: wgpk<n>,
+# puck's interfaces for this gateway are named from it (the n-th /30: wggw<n>,
 # wgrtun<n>). Never change it once set.
 TPK_LINK="10.99.0.8/30"
 

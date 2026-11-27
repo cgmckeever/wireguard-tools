@@ -10,9 +10,9 @@
 # Steps (each is safe to run again):
 #   init                 packages, automatic updates, watchdog; cloudflared too when
 #                        CF_TOKEN is set (tpk-ctl sends it when SSH_CLOUDFLARE is set)
-#   link                 WireGuard and the link to one gateway, wgpk<n> (n from TPK_LINK: ids.sh).
+#   link                 WireGuard and the link to one gateway, wggw<n> (n from TPK_LINK: ids.sh).
 #                        Prints PUBKEY=<the puck's public key>; with GATEWAY_PUBKEY set it also
-#                        writes and starts wgpk<n>
+#                        writes and starts wggw<n>
 #   jump main|lan|lanonly   TPK_ROUTING=wgt: that link's reverse tunnel: wgrtun<n> (egress),
 #                        wgrtunlan<n> (the LAN jump: egress+lan) or wgrtunlo<n> (the LAN-only
 #                        jump: lan). Prints JUMPFILE=<path> when it made a new jump file, else
@@ -79,6 +79,7 @@ main() {
 do_link() {
     target_link_setup
     need_link
+    renamed_link
     echo "PUBKEY=$(keypair "$PK_IF")"
     if [ -z "$GATEWAY_PUBKEY" ]; then
         log "keys ready; $PK_IF is written once GATEWAY_PUBKEY is known (tpk-ctl link does this)"
@@ -111,6 +112,24 @@ PersistentKeepalive = 25
 EOF
     target_wg_apply "$PK_IF"
     log "$PK_IF up; the first handshake can take a few seconds"
+}
+
+# renamed_link: a link made when the puck's end was wgpk<n> (before 2026-11-28) moves to
+# its name now, wggw<n>, keeping its keys. Detached and deaf to the session ending: run
+# over that very link, this session drops when the old interface goes down, and the
+# move must still finish (a puck with no link and no emergency door needs a power-cycle).
+renamed_link() {
+    old="wgpk$LINK_N"
+    [ -f "$WG/$old.conf" ] && [ ! -f "$WG/$PK_IF.conf" ] || return 0
+    log "renaming the link $old to $PK_IF, keys kept (a session over that link drops for a moment)"
+    ( trap '' HUP
+      target_wg_down "$old"
+      for x in conf key pub; do [ ! -f "$WG/$old.$x" ] || mv -f "$WG/$old.$x" "$WG/$PK_IF.$x"; done
+      sed -i "s|$WG/$old.key|$WG/$PK_IF.key|" "$WG/$PK_IF.conf"
+      CHANGED=1
+      target_wg_apply "$PK_IF"
+    ) </dev/null >/dev/null 2>&1 &
+    wait $!
 }
 
 do_jump() {
@@ -163,7 +182,7 @@ EOF
 do_mode() {
     ifc="$1" mode="$2"
     grep -q "^PostUp = $EXIT_SCRIPT up %i " "$WG/$ifc.conf" 2>/dev/null \
-        || die "$ifc has no exit (it's wgpk<n> with TPK_ROUTING=tpk, or wgrtun<n> / wgrtunlan<n> / wgrtunlo<n>)"
+        || die "$ifc has no exit (it's wggw<n> with TPK_ROUTING=tpk, or wgrtun<n> / wgrtunlan<n> / wgrtunlo<n>)"
     if [ -z "$mode" ]; then echo "MODE=$(current_mode "$ifc")"; return 0; fi
     case "$mode" in egress|egress+lan) ;; *) die "mode <interface> [egress|egress+lan]" ;; esac
     # The gateway sends only the LAN into the LAN-only jump: another mode there gives nothing more.
@@ -174,7 +193,7 @@ do_mode() {
 
 do_test() {
     target_test_cloudflared
-    links=$(for f in "$WG"/wgpk*.conf; do [ -e "$f" ] && basename "$f" .conf; done | awk '{printf "%s%s", s, $0; s = " "}' || true)
+    links=$(for f in "$WG"/wggw*.conf; do [ -e "$f" ] && basename "$f" .conf; done | awk '{printf "%s%s", s, $0; s = " "}' || true)
     if [ -n "$links" ]; then
         check "IP forwarding is on" "[ \"\$(sysctl -n net.ipv4.ip_forward)\" = 1 ]"
         printf 'INFO  links: %s\n' "$links"
@@ -196,7 +215,7 @@ do_status() {
     echo "LAN=$(lan_net)"
     if target_has_wifi; then echo "WIFI=$(target_wifi_names)"; fi
     echo "IP=$(curl -4 -s -m 8 https://ifconfig.me || true)"
-    for f in "$WG"/wgpk*.conf "$WG"/wgrtun*.conf; do
+    for f in "$WG"/wggw*.conf "$WG"/wgrtun*.conf; do
         [ -e "$f" ] || continue
         ifc=$(basename "$f" .conf)
         if ! ip link show "$ifc" >/dev/null 2>&1; then echo "HS $ifc down"
@@ -243,11 +262,11 @@ do_undo_link() {
 
 # do_undo [all]: every link, and what they share.
 do_undo() {
-    for f in "$WG"/wgrtun*.conf "$WG"/wgpk*.conf; do
+    for f in "$WG"/wgrtun*.conf "$WG"/wggw*.conf; do
         [ -e "$f" ] || continue
         target_wg_down "$(basename "$f" .conf)"
     done
-    rm -f "${WG:?}"/wgpk* "${WG:?}"/wgrtun* "${WG:?}"/jump-for-gateway*.conf "${EXIT_SCRIPT:?}"
+    rm -f "${WG:?}"/wggw* "${WG:?}"/wgrtun* "${WG:?}"/jump-for-gateway*.conf "${EXIT_SCRIPT:?}"
     target_undo "${1:-}"
     log "undone"
 }

@@ -12,14 +12,14 @@ PASS  clients exit from the puck's network: 203.0.113.7 (wgt jump test home, wit
 ==> <T>/store/fleet/pucks/home/gateways/boba.conf exists: using it
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
-==> puck: WireGuard and its key (wgpk1)
+==> puck: WireGuard and its key (wggw1)
 ==> gateway: the link wgpk-home
-==> puck: the link (wgpk1)
+==> puck: the link (wggw1)
 ==> waiting for the first handshake
 ==> gateway: wgt jump add home (the jump file goes puck -> gateway through a pipe, never shown)
 ==> gateway: wgt jump add home-l --routes 192.168.3.0/24 (the jump file goes puck -> gateway through a pipe, never shown)
 ==> next: tpk-ctl home.boba client <device> to give a device a config through the puck
-==> puck: the link to boba (wgpk1)
+==> puck: the link to boba (wggw1)
 ==> gateway boba (root@boba.test)
 ==> end to end through boba (a client's way out; up to 30s while wgt brings the jump up)
 ==> home serves boba: all tests passed

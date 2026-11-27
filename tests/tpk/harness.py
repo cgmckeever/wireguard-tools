@@ -23,7 +23,7 @@ BASE_REPLIES = {
         "puck.sh test-link": ["PASS  the link answers\n", 0],
         "puck.sh test": ["PASS  uplink eth0\n", 0],
         "puck.sh status": ["UPLINK=eth0\nLAN=192.168.3.0/24\nWIFI=Bespin\nIP=203.0.113.7\n"
-                           "HS wgpk1 41\nHS wgrtun1 none\n", 0],
+                           "HS wggw1 41\nHS wgrtun1 none\n", 0],
         "puck.sh jump main": ["JUMPFILE=/etc/wireguard/jump-main.conf\n", 0],
         "puck.sh jump lanonly": ["JUMPFILE=/etc/wireguard/jump-lo.conf\nLAN=192.168.3.0/24\n", 0],
         "puck.sh lan": ["LAN=192.168.3.0/24\n", 0],

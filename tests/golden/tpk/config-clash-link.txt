@@ -27,7 +27,7 @@ gateway boba: <T>/store/fleet/pucks/home/gateways/boba.conf
   JUMP_LANONLY_LABEL Home (LAN only)
   TPK_DISABLED    (empty)
   TPK_DISABLED_CONFIGS (empty)
-  (on the puck)   wgpk1 wgrtun1 wgrtunlo1
+  (on the puck)   wggw1 wgrtun1 wgrtunlo1
 --- stderr
 ==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
 ==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled

@@ -3,7 +3,7 @@ $ tpk-ctl home gateway
 --- exit 0
 --- stdout
 GATEWAY      ROUTING  STATE    SERVER                   LINK            ON THE PUCK                JUMPS
-boba         wgt      serving  boba                     10.99.0.4/30    wgpk1 wgrtun1 wgrtunlo1    home home-l
+boba         wgt      serving  boba                     10.99.0.4/30    wggw1 wgrtun1 wgrtunlo1    home home-l
 vps          tpk      -        root@vps.test            -               (no link yet)              -
 --- stderr
 ==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
