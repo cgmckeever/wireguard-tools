@@ -1,0 +1,16 @@
+{
+	"luci-app-tunnel-puck": {
+		"description": "tunnel-puck: its state, on and off, and the ethernet port",
+		"read": {
+			"file": {
+				"/usr/local/sbin/tunnel-puck-status": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/etc/init.d/tunnel-puck": [ "exec" ],
+				"/usr/local/sbin/tunnel-puck-port": [ "exec" ]
+			}
+		}
+	}
+}

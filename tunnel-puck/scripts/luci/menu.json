@@ -1,0 +1,13 @@
+{
+	"admin/services/tunnel-puck": {
+		"title": "tunnel-puck",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "tunnel-puck"
+		},
+		"depends": {
+			"acl": [ "luci-app-tunnel-puck" ]
+		}
+	}
+}

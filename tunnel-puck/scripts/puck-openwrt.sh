@@ -558,7 +558,10 @@ target_undo() {
     for x in tunnel-puck tunnel-puck-port; do
         [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }
     done
-    rm -f "${PORT_HELPER:?}"
+    rm -f "${PORT_HELPER:?}" /usr/local/sbin/tunnel-puck-status /www/luci-static/resources/view/tunnel-puck.js \
+          /usr/share/luci/menu.d/luci-app-tunnel-puck.json /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json
+    rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
+    [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload    # LuCI's tunnel-puck page gone from its menu
     rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
     # The links' zone goes; tunnel-puck's Wi-Fi uplink (tpk_up) stays with the Wi-Fi.
     for s in tpk_fwd_wan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done
