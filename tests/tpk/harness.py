@@ -43,7 +43,8 @@ BASE_REPLIES = {
         "jump routes home-l": ["192.168.3.0/24\n", 0],
         "jump test home": ["jump home: plain traffic exits through the jump (ip=203.0.113.7)\n", 0],
     },
-    "cmd": {"curl": ["ip=203.0.113.7\n", 0], "cat /etc/wireguard/": ["[Interface]\nPrivateKey = jumpkey\n", 0]},
+    "cmd": {"openwrt_release": ["debian\n", 0], "curl": ["ip=203.0.113.7\n", 0],
+            "cat /etc/wireguard/": ["[Interface]\nPrivateKey = jumpkey\n", 0]},
 }
 
 GATEWAY_KEYS = [

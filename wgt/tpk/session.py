@@ -61,6 +61,7 @@ class Session:
         self.extra: Dict[str, str] = {}           # CF_TOKEN, WIFI_SSID, WIFI_PSK, WIFI_LIST when a step sends them
         # How the puck is reached: set once per run by pick_puck.
         self.puck = self.puck_route = self.puck_hop = self.puck_gateway = self.puck_via = ""
+        self.target = ""                          # what the puck runs (reach.puck_target)
         self.reset_gateway_state()
 
     # --- state ---

@@ -1,0 +1,81 @@
+# puck-lib.sh: what puck.sh's steps share on every kind of puck. bin/tpk-ctl
+# streams it after the settings and ids.sh, then the puck's own target file
+# (puck-debian.sh or puck-openwrt.sh), then puck.sh.
+#
+# Each interface is described the same way everywhere: as a WireGuard config in
+# $WG/<interface>.conf (with tunnel-puck's exit, if any, in its PostUp line). A
+# target applies it its own way (wg-quick, or netifd), so reading a mode, listing
+# the interfaces and changing a mode are the same code on every puck.
+#
+# A target file defines, each one taking over what differs:
+#   target_init                  packages, updates, watchdog; cloudflared with CF_TOKEN
+#   target_link_setup            WireGuard's packages, forwarding, restart on failure, the
+#                                hook that moves the exit when the uplink changes
+#   target_wg_apply <if>         bring <if> up from $WG/<if>.conf (restarted if CHANGED=1)
+#   target_wg_ensure <if>        bring <if> up as it is
+#   target_wg_restart <if>       restart <if> after its .conf changed (mode), and say how it went
+#   target_wg_down <if>          take <if> down for good (its files are the caller's)
+#   target_dns                   the DNS resolver for a tpk link's clients
+#   target_has_wifi              true when it can manage Wi-Fi
+#   target_wifi_names            the saved Wi-Fi networks, on one line
+#   target_wifi_list|add|sync|remove   the wifi-* steps
+#   target_test_cloudflared      PASS/FAIL/INFO for the emergency door
+#   target_test_link_tpk         PASS/FAIL for a tpk link's DNS
+#   target_undo_link             a link's own extras (its DNS)
+#   target_undo <all|"">         what the links share (and with all, cloudflared)
+
+WG=/etc/wireguard
+EXIT_SCRIPT=/usr/local/sbin/tunnel-puck-exit
+
+log() { printf '==> %s\n' "$*" >&2; }
+die() { printf 'puck.sh: %s\n' "$*" >&2; exit 1; }
+need() { for v in "$@"; do eval "x=\${$v:-}"; [ -n "$x" ] || die "$v is not set"; done; }
+
+# put <mode> <path>: write stdin to <path> if it differs; CHANGED=1 when it did, and
+# the interface restarts.
+CHANGED=0
+put() {
+    tmp=$(mktemp); cat > "$tmp"
+    if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
+    mkdir -p "$(dirname "$2")"
+    install -m "$1" "$tmp" "$2"; rm -f "$tmp"; CHANGED=1; log "wrote $2"
+}
+
+# keypair <name>: make $WG/<name>.key if missing (never printed), write .pub, print the public key.
+keypair() {
+    [ -s "$WG/$1.key" ] || { wg genkey > "$WG/$1.key"; log "made $WG/$1.key"; }
+    chmod 600 "$WG/$1.key"
+    wg pubkey < "$WG/$1.key" > "$WG/$1.pub"
+    cat "$WG/$1.pub"
+}
+
+# The exit mode written in an interface's .conf (egress if none yet).
+current_mode() {
+    sed -n "s|^PostUp = $EXIT_SCRIPT up %i \([a-z+]*\)$|\1|p" "$WG/$1.conf" 2>/dev/null | head -n 1 | grep . || echo egress
+}
+
+# jump_vars main|lan|lanonly: the names and addresses of that reverse tunnel: a
+# WireGuard server on the puck that the gateway reaches in through, over its link
+# (wgt calls it a jump).
+jump_vars() {
+    need_link
+    case "$1" in
+        main) JIF=$RTUN_IF     JADDR=$JUMP_NET.1/30 JPEER=$JUMP_NET.2 JPORT=$RTUN_PORT     JFILE=jump-for-gateway$LINK_N.conf     JMODE=egress ;;
+        lan)  JIF=$RTUN_LAN_IF JADDR=$JUMP_NET.5/30 JPEER=$JUMP_NET.6 JPORT=$RTUN_LAN_PORT JFILE=jump-for-gateway$LINK_N-lan.conf JMODE=egress+lan ;;
+        lanonly) JIF=$RTUN_LO_IF JADDR=$JUMP_NET.9/30 JPEER=$JUMP_NET.10 JPORT=$RTUN_LO_PORT JFILE=jump-for-gateway$LINK_N-lanonly.conf JMODE=lan ;;
+        *) die "jump needs main, lan or lanonly" ;;
+    esac
+}
+
+uplink() { "$EXIT_SCRIPT" uplink 2>/dev/null || echo none; }
+lan_net() { "$EXIT_SCRIPT" lan 2>/dev/null || true; }    # the LAN, 192.168.1.0/24 (nothing: none)
+
+FAILED=0
+pass() { printf 'PASS  %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; FAILED=1; }
+check() { if eval "$2" >/dev/null 2>&1; then pass "$1"; else fail "$1"; fi; }
+
+handshake_age() {   # seconds since <interface>'s newest handshake (99999: none)
+    t=$(wg show "$1" latest-handshakes 2>/dev/null | awk '$2 > m {m = $2} END {print m + 0}')
+    if [ "${t:-0}" -gt 0 ]; then echo $(( $(date +%s) - t )); else echo 99999; fi
+}

@@ -23,6 +23,8 @@ ssh pi@home.local ()
 wgt-ctl dengar ssh
   on dengar: gateway.sh pick  [PUCK_NAME='home' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
 ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
 wgt-ctl dengar ssh
   on dengar: gateway.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=']

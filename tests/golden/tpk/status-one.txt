@@ -12,5 +12,7 @@ vps        no link yet (tpk-ctl home.vps link)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
   on pi@home.local: puck.sh status  [PUCK_NAME='home']
 --- files

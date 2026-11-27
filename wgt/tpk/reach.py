@@ -17,6 +17,7 @@ from .session import Session
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"     # as wgt's jump test uses (wgt/const.py)
 EXIT_SCRIPT = "/usr/local/sbin/tunnel-puck-exit"
+TARGETS = ("debian", "openwrt")      # puck-<target>.sh
 
 
 def _devnull(flag: bool):
@@ -153,13 +154,22 @@ class Reach(Session):
             if not quiet_err:
                 log(f"[dry-run] on {where}: {script} {joined}")
             return 0, ""
-        with open(os.path.join(self.here, "ids.sh"), encoding="utf-8") as f:
-            text = self.sent_vars() + f.read()
-        with open(os.path.join(self.here, script), encoding="utf-8") as f:
-            text += f.read()
+        parts = ["ids.sh", *(["puck-lib.sh", f"puck-{self.puck_target()}.sh"] if who == "puck" else []), script]
+        text = self.sent_vars()
+        for part in parts:
+            with open(os.path.join(self.here, part), encoding="utf-8") as f:
+                text += f.read()
         r = self.to(who, f"{AS_ROOT} sh -s -- {joined}", input_text=text, capture=capture or quiet_out,
                     quiet_err=quiet_err)
         return r.returncode, (r.stdout or "") if capture else ""
+
+    def puck_target(self) -> str:
+        """What the puck runs, for puck.sh's target file (puck-<target>.sh): asked once per run."""
+        if not self.target:
+            said = self.to("puck", "[ -f /etc/openwrt_release ] && echo openwrt || echo debian", capture=True,
+                           quiet_err=True).stdout or ""
+            self.target = said.strip() if said.strip() in TARGETS else "debian"
+        return self.target
 
     def must(self, rc: int) -> None:
         """A step that failed ends the run with its code (it said why)."""

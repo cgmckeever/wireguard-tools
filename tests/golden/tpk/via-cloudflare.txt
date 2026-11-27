@@ -22,6 +22,8 @@ FAIL  no link to vps yet (tpk-ctl home.vps link)
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 255
 probe pi@10.99.0.6 (-n -o BatchMode=yes -o ConnectTimeout=8 -o HostKeyAlias=tunnel-puck-home -o StrictHostKeyChecking=accept-new -J root@boba.test) -> 255
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
+  on ssh.home.test: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
   on ssh.home.test: puck.sh test  [PUCK_NAME='home' SSH_CLOUDFLARE='ssh.home.test']
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
   on ssh.home.test: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
