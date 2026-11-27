@@ -1,0 +1,15 @@
+# wifi-add
+$ tpk-ctl home wifi add Bespin
+< 'correct-horse\n'
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: install /usr/local/sbin/tunnel-puck-exit (from a file starting #!/bin/sh)
+ssh pi@home.local ()
+  on pi@home.local: puck.sh wifi-add  [PUCK_NAME='home' WIFI_SSID='Bespin' WIFI_PSK='correct-horse']
+--- files

@@ -15,6 +15,11 @@ wgt/                      the package (Python 3.8+, standard library only)
                           (notify.py), init (newserver.py), backup, remove and move (rebuild.py), numbers across servers (fleet_cmds.py; fleet.py is its pure part: fleet/device-list.json,
                           no ssh, no files), jump files (jumpfiles.py), ~/wg-tunnels and client config
                           delivery (tunnels.py; plan() is its pure part)
+  tpk/                    tpk-ctl, tunnel-puck from your own machine: messages, settings files and names (core.py),
+                          the run's state and settings checks (session.py), reaching the puck and gateways (reach.py),
+                          the commands (gateway_cmds.py, puck_cmds.py, status.py). puck.sh, gateway.sh and ids.sh
+                          stay shell (they run on the puck and the gateway); ids.sh is the one home of a link's
+                          names and numbers, which tpk-ctl asks with sh. Pinned by tests/test_tpk_parity.py
   const.py, errors.py     paths (Paths, one helper per file) and constants; WgtError
   config.py               settings: flag > env > saved > default, validation
   store.py                the server files: state, clients.db, exits.db (jumps), exits.routes, devices.db, disabled,

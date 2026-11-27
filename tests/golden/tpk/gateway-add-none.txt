@@ -1,0 +1,9 @@
+# gateway-add-none
+$ TPK_YES=1 tpk-ctl home gateway add
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+tpk-ctl: tpk-ctl home gateway add <gateway>: a wgt-ctl server's name (bin/wgt-ctl list), or a name of your own for a TPK_ROUTING=tpk gateway
+--- calls
+--- files

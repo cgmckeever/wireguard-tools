@@ -1,0 +1,196 @@
+"""Reaching the puck and the gateway: the puck the first way that answers
+(SSH_LAN, then each gateway's link, then SSH_CLOUDFLARE), the gateway over ssh or
+through wgt-ctl, and puck.sh / gateway.sh streamed to them with their settings."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from typing import List, Optional, Tuple
+
+from .core import Stop, die, log
+from .session import Session
+
+# The remote prefix that runs a command as root (sudo unless already root).
+AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
+TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"     # as wgt's jump test uses (wgt/const.py)
+EXIT_SCRIPT = "/usr/local/sbin/tunnel-puck-exit"
+
+
+def _devnull(flag: bool):
+    return subprocess.DEVNULL if flag else None
+
+
+class Reach(Session):
+    """The session, with the ways to the puck and the gateway."""
+
+    # --- one ssh, one probe ---
+
+    def probe(self, args: List[str]) -> bool:
+        r = subprocess.run(["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", *args, "true"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return r.returncode == 0
+
+    def link_target(self, addr: str) -> str:
+        return f"{self.puck_user}@{addr}" if self.puck_user else addr
+
+    @property
+    def known_hosts(self) -> str:
+        """Through a link the puck's host key is kept under its name, in tunnel-puck's own
+        known_hosts: link addresses get reused (a reflashed puck, a new puck on an old one's
+        subnet). It's taken on first use, and link forgets it (WireGuard authenticates the link)."""
+        return os.path.join(os.environ.get("HOME", ""), ".config", "tunnel-puck", "known_hosts")
+
+    def link_opts(self, hop: str) -> List[str]:
+        os.makedirs(os.path.dirname(self.known_hosts), exist_ok=True)
+        return ["-o", f"HostKeyAlias=tunnel-puck-{self.puck_name}", "-o", f"UserKnownHostsFile={self.known_hosts}",
+                "-o", "StrictHostKeyChecking=accept-new", "-J", hop]
+
+    def forget_link_key(self) -> None:
+        subprocess.run(["ssh-keygen", "-R", f"tunnel-puck-{self.puck_name}", "-f", self.known_hosts],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def cloudflared_bin(self) -> str:
+        found = shutil.which("cloudflared")
+        if not found:
+            die("the emergency door needs cloudflared on this computer (macOS: brew install cloudflared; "
+                "Linux: Cloudflare's package)")
+        return found
+
+    def cf_opts(self) -> List[str]:
+        opts = ["-o", f"ProxyCommand={self.cloudflared_bin()} access ssh --hostname %h"]
+        return opts + (["-o", f"User={self.puck_user}"] if self.puck_user else [])
+
+    def route_opts(self) -> List[str]:
+        if self.puck_route == "link":
+            return self.link_opts(self.puck_hop)
+        if self.puck_route == "cloudflare":
+            return self.cf_opts()
+        return []
+
+    def puck_argv(self, *ssh_flags: str) -> List[str]:
+        return ["ssh", *ssh_flags, *self.route_opts(), self.puck]
+
+    # --- which way to the puck ---
+
+    def gateway_hop(self, gw: str) -> Optional[Tuple[str, str]]:
+        """(the gateway's ssh target, the puck's link address) for a gateway the puck has a
+        link to; None if it has none yet. Read aside, so the gateway loaded now stays."""
+        with self.aside(quiet=True):
+            try:
+                self.load_gateway(gw, quiet=True)
+            except Stop:
+                return None
+            return (self.g["GATEWAY_SSH"], self.ids["PUCK_LINK"]) if self.ids["PUCK_LINK"] else None
+
+    def pick_puck(self, skip: str = "") -> None:
+        """How to reach the puck, the first way that answers: SSH_LAN, each gateway's link
+        (not <skip>'s: the one being taken down), then Cloudflare. Once per run."""
+        if self.puck:
+            return
+        self.require("SSH_LAN")
+        lan, door = self.p["SSH_LAN"], self.p["SSH_CLOUDFLARE"]
+        if self.dry:
+            self.puck, self.puck_route, self.puck_via = lan, "lan", "SSH_LAN (dry run: not tried)"
+        elif self.probe([lan]):
+            self.puck, self.puck_route, self.puck_via = lan, "lan", "SSH_LAN"
+        else:
+            for gw in self.gateways():
+                if gw == skip:
+                    continue
+                hop = self.gateway_hop(gw)
+                if not hop:
+                    continue
+                via, target = hop[0], self.link_target(hop[1])
+                if self.probe([*self.link_opts(via), target]):
+                    self.puck, self.puck_route, self.puck_hop = target, "link", via
+                    self.puck_gateway, self.puck_via = gw, f"the link to {gw}, through {via}"
+                    break
+            if not self.puck and door:
+                self.puck, self.puck_route = door, "cloudflare"
+                self.puck_via = "SSH_CLOUDFLARE: Cloudflare, the emergency door (SSH_LAN and the links didn't answer)"
+            elif not self.puck:
+                others = ""
+                if self.gateways():
+                    taken = f" (not counting the one to {skip}, which this takes down)" if skip else ""
+                    others = f", nor did its links{taken}"
+                die(f"can't reach {self.puck_name}: SSH_LAN ({lan}) didn't answer{others}, "
+                    "and there's no emergency door (SSH_CLOUDFLARE)")
+        log(f"puck: {self.puck}, via {self.puck_via}")
+
+    def route_around(self, gw: str) -> None:
+        """Before taking down <gw>'s link: reach the puck another way if that's the one in use."""
+        if self.puck_route != "link" or self.puck_gateway != gw:
+            return
+        log(f"the puck is reached through {gw}'s link, which this takes down: finding another way")
+        self.puck = ""
+        self.pick_puck(gw)
+
+    # --- running things there ---
+
+    def to(self, who: str, remote: str, *, stdin=None, capture=False, quiet_err=False, input_text=None,
+           tty=False) -> subprocess.CompletedProcess:
+        """<remote> on the puck or the gateway (the gateway through wgt-ctl, with wgt)."""
+        if who == "puck":
+            argv = self.puck_argv(*(["-t"] if tty else [])) + ([remote] if remote else [])
+        elif self.g["WGT_SERVER"]:
+            argv = [self.wgt_ctl, self.g["WGT_SERVER"], "ssh", remote]
+        else:
+            argv = ["ssh", self.g["GATEWAY_SSH"], remote]
+        sys.stdout.flush()
+        return subprocess.run(argv, stdin=stdin, input=input_text, text=True,
+                              stdout=subprocess.PIPE if capture else None, stderr=_devnull(quiet_err))
+
+    def run(self, who: str, script: str, *args: str, capture=False, quiet_err=False,
+            quiet_out=False) -> Tuple[int, str]:
+        """<script> (puck.sh or gateway.sh) there as root, after its settings and ids.sh:
+        (its exit code, its stdout when captured)."""
+        joined = " ".join(args)
+        if self.dry:
+            where = self.puck if who == "puck" else self.g["GATEWAY_SSH"]
+            if not quiet_err:
+                log(f"[dry-run] on {where}: {script} {joined}")
+            return 0, ""
+        with open(os.path.join(self.here, "ids.sh"), encoding="utf-8") as f:
+            text = self.sent_vars() + f.read()
+        with open(os.path.join(self.here, script), encoding="utf-8") as f:
+            text += f.read()
+        r = self.to(who, f"{AS_ROOT} sh -s -- {joined}", input_text=text, capture=capture or quiet_out,
+                    quiet_err=quiet_err)
+        return r.returncode, (r.stdout or "") if capture else ""
+
+    def must(self, rc: int) -> None:
+        """A step that failed ends the run with its code (it said why)."""
+        if rc:
+            raise Stop(rc)
+
+    def wgt_gateway(self, *args: str, capture=False, quiet_err=False, stdin=None) -> Tuple[int, str]:
+        """A wgt command on the gateway through wgt-ctl, which also delivers changed client
+        configs to ~/wg-tunnels and keeps each device's fleet-wide number."""
+        if self.dry:
+            if not quiet_err:
+                log(f"[dry-run] bin/wgt-ctl {self.g['WGT_SERVER']} {' '.join(args)}")
+            return 0, ""
+        sys.stdout.flush()
+        r = subprocess.run([self.wgt_ctl, self.g["WGT_SERVER"], *args], stdin=stdin, text=True,
+                           stdout=subprocess.PIPE if capture else None, stderr=_devnull(quiet_err))
+        return r.returncode, r.stdout or ""
+
+    def confirm_gateway(self, what: str) -> None:
+        """Ask once per gateway before changing it (TPK_YES=1: yes)."""
+        if self.dry or os.environ.get("TPK_YES") == "1" or self.confirmed:
+            return
+        from .core import ask_yes
+        if not ask_yes(f"This changes the gateway {self.gw_name} ({self.g['GATEWAY_SSH']}: {what}). Continue?"):
+            die(f"stopped; nothing more was changed on {self.gw_name}")
+        self.confirmed = True
+
+    def install_exit_script(self) -> None:
+        """The exit's rules script, on the puck (every routing uses it)."""
+        if self.dry:
+            log(f"[dry-run] on {self.puck}: install tunnel-puck-exit")
+            return
+        with open(os.path.join(self.here, "tunnel-puck-exit"), encoding="utf-8") as f:
+            self.must(self.to("puck", f"{AS_ROOT} install -m 755 /dev/stdin {EXIT_SCRIPT}", stdin=f).returncode)

@@ -1,0 +1,15 @@
+# config-routing-bad
+$ tpk-ctl home.boba config
+--- exit 1
+--- stdout
+puck: <T>/store/fleet/pucks/home/puck.conf
+  SSH_LAN         pi@home.local
+  SSH_CLOUDFLARE  (empty)
+  CF_TOKEN_FILE   (empty)
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+tpk-ctl: TPK_ROUTING must be tpk or wgt (in <T>/store/fleet/pucks/home/gateways/boba.conf)
+--- calls
+--- files

@@ -1,0 +1,10 @@
+# client-no-device
+$ TPK_YES=1 tpk-ctl home.boba client
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+tpk-ctl: tpk-ctl client <device> [--egress] [--lan]
+--- calls
+--- files

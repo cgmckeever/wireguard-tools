@@ -1,0 +1,12 @@
+# client-lan
+$ TPK_YES=1 tpk-ctl home.boba client mac --lan
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> home-l.mac: the friend's LAN through the puck, the internet from boba
+==> made home-l.mac on boba; wgt-ctl put it in ~/wg-tunnels/devices/mac/config/ (or: bin/wgt-ctl boba client show home-l.mac --qr)
+--- calls
+wgt-ctl boba client add mac --exit home-l --warp off --no-qr --yes
+--- files

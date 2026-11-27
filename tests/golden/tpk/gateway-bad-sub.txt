@@ -1,0 +1,9 @@
+# gateway-bad-sub
+$ tpk-ctl home gateway frob
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+tpk-ctl: tpk-ctl home gateway add <gateway> | list | remove <gateway>
+--- calls
+--- files

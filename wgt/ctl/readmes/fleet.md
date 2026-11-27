@@ -1,7 +1,7 @@
 # fleet/ (wireguard-tools)
 
 The systems [wireguard-tools](https://github.com/cgmckeever/wireguard-tools)
-manages from this machine. `wgt-ctl` and tunnel-puck's `tpk-ctl.sh` keep it
+manages from this machine. `wgt-ctl` and tunnel-puck's `tpk-ctl` keep it
 up to date: change it through them rather than by hand.
 
 - `servers/<server>/`: one server each. `login` is how `wgt-ctl` reaches it,

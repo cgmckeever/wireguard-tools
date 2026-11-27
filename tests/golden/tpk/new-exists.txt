@@ -1,0 +1,8 @@
+# new-exists
+$ tpk-ctl new home
+--- exit 1
+--- stdout
+--- stderr
+tpk-ctl: <T>/store/fleet/pucks/home/puck.conf already exists
+--- calls
+--- files

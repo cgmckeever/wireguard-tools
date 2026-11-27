@@ -1,0 +1,12 @@
+# enable-nothing
+$ TPK_YES=1 tpk-ctl home.boba enable
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> boba: nothing that disable turned off
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

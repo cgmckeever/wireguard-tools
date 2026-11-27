@@ -1,13 +1,13 @@
 #!/bin/sh
 # puck.sh <step> [args]: the puck's side of tunnel-puck. Runs as root.
 #
-# scripts/tpk-ctl.sh on your computer streams this file to the puck over ssh, after the
+# bin/tpk-ctl on your computer streams this file to the puck over ssh, after the
 # settings it needs and ids.sh. To run it on the puck yourself instead:
 #   cat ids.sh puck.sh | sudo TPK_CONF=/path/to/fleet/pucks/<puck>/gateways/<gateway>.conf sh -s -- <step>
 #
 # Steps (each is safe to run again):
 #   init                 packages, automatic updates, watchdog; cloudflared too when
-#                        CF_TOKEN is set (tpk-ctl.sh sends it when SSH_CLOUDFLARE is set)
+#                        CF_TOKEN is set (tpk-ctl sends it when SSH_CLOUDFLARE is set)
 #   link                 WireGuard and the link to one gateway, wgpk<n> (n from TPK_LINK: ids.sh).
 #                        Prints PUBKEY=<the puck's public key>; with GATEWAY_PUBKEY set it also
 #                        writes and starts wgpk<n>
@@ -25,14 +25,14 @@
 #   wifi-remove          remove the saved Wi-Fi network WIFI_SSID (all: every one)
 #   wifi-sync            make tunnel-puck's saved Wi-Fi match WIFI_LIST ("ssid::password"
 #                        lines, most preferred first): the first gets the highest priority
-#   status               the puck at a glance, as lines for tpk-ctl.sh status: UPLINK=, LAN=,
+#   status               the puck at a glance, as lines for tpk-ctl status: UPLINK=, LAN=,
 #                        WIFI=, IP=, then "HS <interface> <seconds since its handshake, none, or down>"
 #   test                 PASS/FAIL for the puck itself (cloudflared, uplink, Wi-Fi, public IP)
 #   test-link            PASS/FAIL for one link (TPK_LINK) and its rtuns
 #   undo-link            remove one link (TPK_LINK) and its rtuns
 #   undo [all]           remove every link and the shared parts (all: cloudflared too)
 #
-# Logs go to stderr; stdout is a step's result: lines tpk-ctl.sh reads (PUBKEY=,
+# Logs go to stderr; stdout is a step's result: lines tpk-ctl reads (PUBKEY=,
 # JUMPFILE=, status's), or shows (wifi-list, the tests' PASS/FAIL).
 
 main() {
@@ -120,7 +120,7 @@ do_init() {
 
     if [ -n "$CF_TOKEN" ]; then do_cloudflared
     else log "no CF_TOKEN (SSH_CLOUDFLARE is empty): no cloudflared, so no emergency door"; fi
-    log "init done. Reboot once so the watchdog starts: tpk-ctl.sh reboot"
+    log "init done. Reboot once so the watchdog starts: tpk-ctl reboot"
 }
 
 # cloudflared, the emergency door: SSH through Cloudflare that doesn't depend on the link.
@@ -189,14 +189,14 @@ EOF
     need_link
     echo "PUBKEY=$(keypair "$PK_IF")"
     if [ -z "$GATEWAY_PUBKEY" ]; then
-        log "keys ready; $PK_IF is written once GATEWAY_PUBKEY is known (tpk-ctl.sh link does this)"
+        log "keys ready; $PK_IF is written once GATEWAY_PUBKEY is known (tpk-ctl link does this)"
         return 0
     fi
     need GATEWAY_HOST PUCK_PORT
 
     exit_lines=""
     if [ "$TPK_ROUTING" = tpk ]; then
-        [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl.sh link installs it)"
+        [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl link installs it)"
         mode=$(current_mode "$PK_IF")
         exit_lines="PostUp = $EXIT_SCRIPT up %i $mode
 PostDown = $EXIT_SCRIPT down %i"
@@ -236,7 +236,7 @@ jump_vars() {
 
 do_jump() {
     jump_vars "$1"
-    [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl.sh link installs it)"
+    [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl link installs it)"
     [ "$JMODE" != lan ] || echo "LAN=$(lan_net)"    # what the gateway sends into the LAN-only jump
     if [ -f "$WG/$JIF.conf" ] && [ "${TPK_RENEW:-}" != 1 ]; then
         systemctl enable -q --now "wg-quick@$JIF"
@@ -245,7 +245,7 @@ do_jump() {
         return 0
     fi
     # The gateway's private key for this jump is made here and leaves only in the jump
-    # file, which tpk-ctl.sh pipes straight to `wgt jump add` and then deletes.
+    # file, which tpk-ctl pipes straight to `wgt jump add` and then deletes.
     rm -f "$WG/$JIF.key"
     server_pub=$(keypair "$JIF")
     gateway_key=$(wg genkey)
@@ -405,7 +405,7 @@ do_wifi_remove() {
     done <<EOF
 $list
 EOF
-    [ -n "$found" ] || { log "no saved Wi-Fi named '$WIFI_SSID' (tpk-ctl.sh wifi lists them)"; return 0; }
+    [ -n "$found" ] || { log "no saved Wi-Fi named '$WIFI_SSID' (tpk-ctl wifi lists them)"; return 0; }
     while IFS=: read -r n d; do
         [ -n "$n" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$n" = "$WIFI_SSID" ] || continue
@@ -430,7 +430,7 @@ do_test() {
     if systemctl cat tunnel-puck-cloudflared.service >/dev/null 2>&1; then
         check "cloudflared (the emergency door) is running" "systemctl is-active -q tunnel-puck-cloudflared.service"
     elif [ -n "$SSH_CLOUDFLARE" ]; then
-        fail "cloudflared isn't set up, but SSH_CLOUDFLARE is (tpk-ctl.sh init)"
+        fail "cloudflared isn't set up, but SSH_CLOUDFLARE is (tpk-ctl init)"
     else
         printf 'INFO  no cloudflared (SSH_CLOUDFLARE is empty): no emergency door if the links go down\n'
     fi
@@ -439,7 +439,7 @@ do_test() {
         check "IP forwarding is on" "[ \"\$(sysctl -n net.ipv4.ip_forward)\" = 1 ]"
         printf 'INFO  links: %s\n' "$links"
     else
-        printf 'INFO  no links yet (tpk-ctl.sh <puck> gateway add <gateway>)\n'
+        printf 'INFO  no links yet (tpk-ctl <puck> gateway add <gateway>)\n'
     fi
     if command -v nmcli >/dev/null; then
         wifi=$(wifi_names)
@@ -467,7 +467,7 @@ do_status() {
 # do_test_link: one link (TPK_LINK) and its rtuns.
 do_test_link() {
     need_link
-    if [ ! -f "$WG/$PK_IF.conf" ]; then fail "$PK_IF isn't set up (tpk-ctl.sh link)"; return "$FAILED"; fi
+    if [ ! -f "$WG/$PK_IF.conf" ]; then fail "$PK_IF isn't set up (tpk-ctl link)"; return "$FAILED"; fi
     check "$PK_IF is up" "ip link show $PK_IF"
     age=$(handshake_age "$PK_IF")
     if [ "$age" -lt 180 ]; then pass "$PK_IF handshake ${age}s ago"; else fail "$PK_IF has no recent handshake (is PUCK_PORT/udp open on the gateway?)"; fi
@@ -476,7 +476,7 @@ do_test_link() {
         [ -f "$WG/$ifc.conf" ] || continue
         check "$ifc is up ($(current_mode "$ifc"))" "ip link show $ifc"
         if [ "$ifc" = "$RTUN_LO_IF" ] && [ "$(current_mode "$ifc")" != lan ]; then
-            fail "$ifc (the LAN-only jump) isn't in mode lan: TPK_RENEW=1 tpk-ctl.sh exit makes it again"
+            fail "$ifc (the LAN-only jump) isn't in mode lan: TPK_RENEW=1 tpk-ctl exit makes it again"
         fi
         age=$(handshake_age "$ifc")
         if [ "$age" -lt 180 ]; then pass "$ifc handshake ${age}s ago"

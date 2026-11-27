@@ -1,0 +1,9 @@
+# two-gateways-no-tty
+$ tpk-ctl home link
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+tpk-ctl: which gateway? tpk-ctl home.<gateway> link, or TPK_GATEWAY=<gateway> (one of: boba vps)
+--- calls
+--- files

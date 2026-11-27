@@ -1,0 +1,31 @@
+# undo
+$ TPK_YES=1 tpk-ctl home undo
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> boba: wgt client remove home.iphone
+==> boba: wgt client remove home-l.mac
+==> boba: wgt jump remove home
+==> boba: wgt jump remove home-l
+==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+wgt-ctl boba jump list
+wgt-ctl boba jump list
+wgt-ctl boba client list --tsv
+wgt-ctl boba client remove home.iphone --yes
+wgt-ctl boba client remove home-l.mac --yes
+wgt-ctl boba jump remove home --yes
+wgt-ctl boba jump remove home-l --yes
+wgt-ctl boba ssh
+  on boba: gateway.sh undo  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh undo-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+ssh root@vps.test ()
+  on root@vps.test: gateway.sh undo  [PUCK_NAME='home' GATEWAY_HOST='vps.test' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh undo  [PUCK_NAME='home']
+--- files

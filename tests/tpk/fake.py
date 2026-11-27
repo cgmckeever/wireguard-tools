@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Stand-ins for the commands tpk-ctl reaches out with: ssh, wgt-ctl, ssh-keygen,
+sleep. Installed as links named for each; every call is logged to
+$FAKE_DIR/calls.log, and replies come from $FAKE_DIR/replies.json:
+
+  {"probe": {"<ssh target>": rc},                 default 0
+   "script": {"<script> <step>": [stdout, rc]},  puck.sh/gateway.sh streamed over ssh
+   "wgt": {"<args, space-joined, prefix>": [stdout, rc]},
+   "cmd": {"<substring of a remote command>": [stdout, rc]}}
+
+The log names what ran, never the streamed scripts' text: for a script, which one,
+its step, and the settings sent ahead of it."""
+
+import json
+import os
+import re
+import sys
+
+FAKE = os.environ["FAKE_DIR"]
+SSH_ARG_OPTS = {"-o", "-J", "-F", "-i", "-p", "-l", "-b", "-c", "-E", "-L", "-R", "-D", "-S", "-W"}
+
+
+def replies():
+    with open(os.path.join(FAKE, "replies.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def log(line):
+    with open(os.path.join(FAKE, "calls.log"), "a", encoding="utf-8") as f:
+        f.write(line.rstrip("\n") + "\n")
+
+
+def lookup(table, key, prefix=False):
+    """The reply for <key>: an exact entry, else the longest prefix (prefix) or
+    substring one; ("", 0) when none."""
+    if key in table:
+        return table[key]
+    hits = [k for k in table if (key.startswith(k) if prefix else k in key)]
+    return table[max(hits, key=len)] if hits else ["", 0]
+
+
+def script_run(where, remote, data):
+    """A puck.sh or gateway.sh streamed in: log it, answer it."""
+    step = remote.split(" sh -s -- ", 1)[1].strip()
+    name = "puck.sh" if "\n# puck.sh <step>" in data else "gateway.sh" if "\n# gateway.sh <step>" in data else "?"
+    sent = []
+    for line in data.splitlines():
+        if line.startswith("#"):           # ids.sh starts: the settings are all before it
+            break
+        m = re.match(r"([A-Z_0-9]+)=(.*)$", line)
+        if m and m.group(2) not in ("''", ""):
+            sent.append(line)
+    log(f"{where}: {name} {step}" + (f"  [{' '.join(sent)}]" if sent else ""))
+    out, rc = lookup(replies()["script"], f"{name} {step}", prefix=True)
+    sys.stdout.write(out)
+    return rc
+
+
+def remote_command(where, words):
+    """A command run on the puck or the gateway (not a script)."""
+    remote = " ".join(words)
+    if " sh -s -- " in remote:
+        return script_run(where, remote, sys.stdin.read())
+    if "install -m 755 /dev/stdin" in remote:
+        first = sys.stdin.readline().strip()
+        sys.stdin.read()
+        log(f"{where}: install {remote.split()[-1]} (from a file starting {first})")
+        return 0
+    log(f"{where}: {remote}")
+    out, rc = lookup(replies()["cmd"], remote)
+    sys.stdout.write(out)
+    return rc
+
+
+def ssh(args):
+    opts, i = [], 0
+    while i < len(args) and args[i].startswith("-"):
+        if args[i] in SSH_ARG_OPTS:
+            opts.append(f"{args[i]} {args[i + 1]}")
+            i += 2
+        else:
+            opts.append(args[i])
+            i += 1
+    target, words = args[i], args[i + 1:]
+    shown = " ".join(o for o in opts if not o.startswith("-o UserKnownHostsFile"))
+    if words == ["true"]:
+        rc = replies()["probe"].get(target, 0)
+        log(f"probe {target} ({shown}) -> {rc}")
+        return rc
+    log(f"ssh {target} ({shown})")
+    return remote_command(f"  on {target}", words)
+
+
+def wgt_ctl(args):
+    server, rest = args[0], args[1:]
+    if rest[:1] == ["ssh"]:
+        log(f"wgt-ctl {server} ssh")
+        return remote_command(f"  on {server}", rest[1:])
+    joined = " ".join(rest)
+    if "-" in rest:                         # a jump file piped in
+        data = sys.stdin.read()
+        joined += f"  < {data.strip()}"
+    log(f"wgt-ctl {server} {joined}")
+    out, rc = lookup(replies()["wgt"], " ".join(rest), prefix=True)
+    sys.stdout.write(out)
+    return rc
+
+
+def main():
+    me, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+    if me == "ssh":
+        return ssh(args)
+    if me == "wgt-ctl":
+        return wgt_ctl(args)
+    if me == "ssh-keygen":
+        log(f"ssh-keygen {' '.join(a for a in args if not a.startswith('/'))}")
+        return 0
+    if me == "sleep":
+        return 0
+    log(f"{me} {' '.join(args)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

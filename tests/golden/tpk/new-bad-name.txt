@@ -1,0 +1,8 @@
+# new-bad-name
+$ tpk-ctl new Bad_Name
+--- exit 1
+--- stdout
+--- stderr
+a puck's name starts with a lowercase letter (got: Bad_Name)
+--- calls
+--- files

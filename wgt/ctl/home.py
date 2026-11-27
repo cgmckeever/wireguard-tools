@@ -7,7 +7,7 @@ kept in the checkout. Folders are 0700, files 0600.
   fleet/servers/<server>/backups/    archives fetched by backup and move (private keys)
   fleet/servers/<server>/carriers/   jump files staged for it (tunnels.py, jumpfiles.py)
   fleet/device-list.json             each device's static number, fleet-wide (fleet.py)
-  fleet/pucks/<puck>/                tunnel-puck's settings for one puck (tpk-ctl.sh)
+  fleet/pucks/<puck>/                tunnel-puck's settings for one puck (tpk-ctl)
 
 A server is listed when its folder has a login file; wireguard-tunnels' nord.sh
 offers the same servers. devices/ and fleet/ each get a README-tools.md saying
@@ -66,7 +66,7 @@ def devices_file() -> str:
 
 
 def pucks_dir() -> str:
-    """tunnel-puck's: tpk-ctl.sh keeps each puck's settings in <this>/<puck>/."""
+    """tunnel-puck's: tpk-ctl keeps each puck's settings in <this>/<puck>/."""
     return os.path.join(root(), "fleet", "pucks")
 
 

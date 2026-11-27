@@ -1,0 +1,12 @@
+# exit-tpk
+$ TPK_YES=1 tpk-ctl home.vps exit
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: no link to vps yet: tpk-ctl home.vps link first
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

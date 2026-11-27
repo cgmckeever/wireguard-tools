@@ -1,0 +1,11 @@
+# unreachable
+$ tpk-ctl home test
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+tpk-ctl: can't reach home: SSH_LAN (pi@home.local) didn't answer, nor did its links, and there's no emergency door (SSH_CLOUDFLARE)
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 255
+probe pi@10.99.0.6 (-n -o BatchMode=yes -o ConnectTimeout=8 -o HostKeyAlias=tunnel-puck-home -o StrictHostKeyChecking=accept-new -J root@boba.test) -> 255
+--- files

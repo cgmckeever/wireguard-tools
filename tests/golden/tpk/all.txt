@@ -1,0 +1,78 @@
+# all
+$ TPK_YES=1 tpk-ctl home.boba all
+--- exit 0
+--- stdout
+PASS  the link answers
+PASS  uplink eth0
+PASS  the link answers
+PASS  the gateway's end
+PASS  the LAN-only jump home-l sends the puck's LAN into it: 192.168.3.0/24
+PASS  clients exit from the puck's network: 203.0.113.7 (wgt jump test home, without WARP)
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: WireGuard and its key (wgpk1)
+==> gateway: the link wgpk-home
+==> puck: the link (wgpk1)
+==> waiting for the first handshake
+==> gateway: wgt jump add home (the jump file goes puck -> gateway through a pipe, never shown)
+==> gateway: wgt jump add home-l --routes 192.168.3.0/24 (the jump file goes puck -> gateway through a pipe, never shown)
+==> next: tpk-ctl home.boba client <device> to give a device a config through the puck
+==> puck: Wi-Fi from <T>/store/fleet/pucks/home/wifi.conf
+==> puck (pi@home.local)
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: the link to boba (wgpk1)
+==> gateway boba (root@boba.test)
+==> end to end through boba (a client's way out; up to 30s while wgt brings the jump up)
+==> all tests passed
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: install /usr/local/sbin/tunnel-puck-exit (from a file starting #!/bin/sh)
+ssh pi@home.local ()
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+wgt-ctl boba ssh
+  on boba: gateway.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+ssh-keygen -R tunnel-puck-home -f
+ssh pi@home.local ()
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+ssh pi@home.local ()
+  on pi@home.local: install /usr/local/sbin/tunnel-puck-exit (from a file starting #!/bin/sh)
+wgt-ctl boba jump list
+ssh pi@home.local ()
+  on pi@home.local: puck.sh jump main  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+ssh pi@home.local ()
+  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S cat /etc/wireguard/jump-main.conf
+wgt-ctl boba jump add home - --label Home --yes  < [Interface]
+PrivateKey = jumpkey
+ssh pi@home.local ()
+  on pi@home.local: puck.sh jump-done main  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+wgt-ctl boba jump list
+ssh pi@home.local ()
+  on pi@home.local: puck.sh jump lanonly  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+ssh pi@home.local ()
+  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S cat /etc/wireguard/jump-lo.conf
+wgt-ctl boba jump add home-l - --label Home (LAN only) --routes 192.168.3.0/24 --yes  < [Interface]
+PrivateKey = jumpkey
+ssh pi@home.local ()
+  on pi@home.local: puck.sh jump-done lanonly  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+ssh pi@home.local ()
+  on pi@home.local: install /usr/local/sbin/tunnel-puck-exit (from a file starting #!/bin/sh)
+ssh pi@home.local ()
+  on pi@home.local: puck.sh wifi-sync  [PUCK_NAME='home' WIFI_LIST='Bespin::correct-horse']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh test  [PUCK_NAME='home']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+wgt-ctl boba ssh
+  on boba: gateway.sh test  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh lan  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+wgt-ctl boba jump routes home-l
+ssh pi@home.local ()
+  on pi@home.local: curl -4 -fsS -m 10 https://www.cloudflare.com/cdn-cgi/trace
+wgt-ctl boba jump test home
+--- files

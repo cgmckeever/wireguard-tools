@@ -1,0 +1,15 @@
+# link-no-confirm
+$ tpk-ctl home.vps link
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
+==> puck: pi@home.local, via SSH_LAN
+This changes the gateway vps (root@vps.test: the link wgpk-home). Continue? [y/N] (no terminal to answer on: no)
+tpk-ctl: stopped; nothing more was changed on vps
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: install /usr/local/sbin/tunnel-puck-exit (from a file starting #!/bin/sh)
+--- files

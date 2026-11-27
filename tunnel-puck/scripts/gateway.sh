@@ -1,7 +1,7 @@
 #!/bin/sh
 # gateway.sh <step>: the gateway's side of tunnel-puck. Runs as root.
 #
-# scripts/tpk-ctl.sh on your computer streams this file to the gateway over ssh, after the
+# bin/tpk-ctl on your computer streams this file to the gateway over ssh, after the
 # settings it needs and ids.sh. To run it on the gateway yourself instead:
 #   cat ids.sh gateway.sh | TPK_CONF=/path/to/fleet/pucks/<puck>/gateways/<gateway>.conf PUCK_PUBKEY=<the puck's key> sh -s -- <step>
 #
@@ -10,7 +10,7 @@
 #
 # Steps (each is safe to run again):
 #   pick    choose the link's subnet (TPK_LINK) and UDP port (PUCK_PORT) where
-#           they're empty, and print them (LINK=, PORT=) for tpk-ctl.sh to save.
+#           they're empty, and print them (LINK=, PORT=) for tpk-ctl to save.
 #           The subnet is free here and isn't one in TPK_LINK_AVOID (the puck's
 #           links to other gateways: on the puck they must differ too)
 #   link    the link to the puck (PUCK_PUBKEY needed). Prints PUBKEY=<the gateway's
@@ -22,11 +22,11 @@
 #   undo    remove the link (and TPK_ROUTING=tpk's kill switch). wgt jumps are removed
 #           with wgt itself first (see the README's Undo)
 #
-# TPK_DISABLED=yes (tpk-ctl.sh disable, TPK_ROUTING=tpk): link writes no routing for
+# TPK_DISABLED=yes (tpk-ctl disable, TPK_ROUTING=tpk): link writes no routing for
 # CLIENT_IPS, so only the kill switch applies to them: no internet, never this gateway's IP.
 #
 # It never changes WG_IF (the clients' interface) or wgt's files. Logs go to stderr;
-# stdout is a step's result: LINK=, PORT=, PUBKEY= for tpk-ctl.sh, test's PASS/FAIL.
+# stdout is a step's result: LINK=, PORT=, PUBKEY= for tpk-ctl, test's PASS/FAIL.
 
 main() {
     set -eu
@@ -248,7 +248,7 @@ PostDown = iptables -D FORWARD -i $WG_IF -o %i -j ACCEPT
 PostDown = iptables -D FORWARD -i %i -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 PostDown = iptables -t nat -D POSTROUTING -o %i -j MASQUERADE
 EOF
-    # Disabled (tpk-ctl.sh disable): no client is routed to the puck, so the kill
+    # Disabled (tpk-ctl disable): no client is routed to the puck, so the kill
     # switch blocks them all; the link itself stays up.
     [ "$TPK_DISABLED" != yes ] || echo "# disabled: CLIENT_IPS ($CLIENT_IPS) get no routing here, so the kill switch blocks them"
     [ "$TPK_DISABLED" = yes ] || for ip in $CLIENT_IPS; do
@@ -336,8 +336,8 @@ fail() { printf 'FAIL  %s\n' "$*"; FAILED=1; }
 check() { if eval "$2" >/dev/null 2>&1; then pass "$1"; else fail "$1"; fi; }
 
 do_test() {
-    if [ ! -f "$WG/$LINK_IF.conf" ]; then fail "$LINK_IF isn't set up (tpk-ctl.sh link)"; return 1; fi
-    if [ -z "$LINK_NET" ]; then fail "TPK_LINK is empty in this puck's settings (tpk-ctl.sh link fills it in)"; return 1; fi
+    if [ ! -f "$WG/$LINK_IF.conf" ]; then fail "$LINK_IF isn't set up (tpk-ctl link)"; return 1; fi
+    if [ -z "$LINK_NET" ]; then fail "TPK_LINK is empty in this puck's settings (tpk-ctl link fills it in)"; return 1; fi
     check "$LINK_IF is up" "ip link show $LINK_IF"
     t=$(wg show "$LINK_IF" latest-handshakes 2>/dev/null | awk '{print $2 + 0; exit}')
     if [ "${t:-0}" -gt 0 ] && [ $(( $(date +%s) - t )) -lt 180 ]; then
@@ -349,7 +349,7 @@ do_test() {
     if [ "$TPK_ROUTING" = tpk ]; then
         check "kill switch is on" "systemctl is-active -q $KILL_NAME.service"
         check "table $TABLE sends to the puck" "ip route show table $TABLE | grep -q 'default dev $LINK_IF'"
-        [ "$TPK_DISABLED" != yes ] || printf 'INFO  disabled: CLIENT_IPS get no routing to the puck, only the kill switch (tpk-ctl.sh enable)\n'
+        [ "$TPK_DISABLED" != yes ] || printf 'INFO  disabled: CLIENT_IPS get no routing to the puck, only the kill switch (tpk-ctl enable)\n'
         for ip in $CLIENT_IPS; do
             if [ "$TPK_DISABLED" = yes ]; then
                 check "$ip: not routed through the puck (disabled)" "! ip rule show | grep -q '^$PRIO_ROUTE:.*from $ip .*lookup $TABLE'"

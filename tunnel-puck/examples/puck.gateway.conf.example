@@ -1,11 +1,11 @@
 # tunnel-puck settings for one gateway a puck serves (a WireGuard gateway: the
 # server your clients connect to, on a VPS or other machine you control):
-# ~/wg-tunnels/pucks/<puck>/gateways/<gateway>.conf. scripts/tpk-ctl.sh <puck>
+# ~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf. bin/tpk-ctl <puck>
 # gateway add <gateway> makes it: for a wgt-ctl server of that name it fills in
 # TPK_ROUTING="wgt" and WGT_SERVER and carries on; for any other name it stops so
 # you can fill in the tpk block. <gateway> is a-z, 0-9 and -, starting with a
 # letter. Shell syntax: NAME="value".
-# Commands for this gateway alone: tpk-ctl.sh <puck>.<gateway> <command>.
+# Commands for this gateway alone: tpk-ctl <puck>.<gateway> <command>.
 
 # What sends clients into the puck:
 #   tpk: tunnel-puck's own rules, on any WireGuard gateway. Fill in the tpk block.
@@ -32,11 +32,11 @@ WG_SUBNET=""                        # leave empty (it means every subnet WG_IF i
 # TPK_ROUTING="wgt" only
 # The gateway's name in wgt-ctl's list (`bin/wgt-ctl list`, from the repository's root). Its ssh target and
 # address come from that list. Empty: this file's <gateway>, if wgt-ctl lists it,
-# else tpk-ctl.sh asks, offering the listed servers or a new one (bin/wgt-ctl
+# else tpk-ctl asks, offering the listed servers or a new one (bin/wgt-ctl
 # init), and saves the answer here.
 WGT_SERVER=""
 # Jump codes are wgt's: 2-6 of a-z 0-9 -. Empty, they're made from the puck's
-# name, shortened to fit (grandma: grandm, LAN jumps gran-a, gran-l); tpk-ctl.sh config shows
+# name, shortened to fit (grandma: grandm, LAN jumps gran-a, gran-l); tpk-ctl config shows
 # them. A code the gateway already uses for something else is refused. The same
 # code can be used on each gateway: codes are per server.
 JUMP_CODE=""                        # the puck's jump on the gateway; empty: the puck's name (6 at most)

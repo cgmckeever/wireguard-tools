@@ -1,0 +1,59 @@
+# config
+$ tpk-ctl home config
+--- exit 0
+--- stdout
+puck: <T>/store/fleet/pucks/home/puck.conf
+  SSH_LAN         pi@home.local
+  SSH_CLOUDFLARE  (empty)
+  CF_TOKEN_FILE   (empty)
+gateway boba: <T>/store/fleet/pucks/home/gateways/boba.conf
+  TPK_ROUTING     wgt
+  PUCK_PORT       51822
+  TPK_LINK        10.99.0.4/30
+  GATEWAY_SSH     root@boba.test
+  GATEWAY_HOST    boba.test
+  CLIENT_IPS      (empty)
+  CLIENT_IP6S     (empty)
+  WG_IF           wg0
+  WG_SUBNET       (empty)
+  WGT_SERVER      boba
+  JUMP_CODE       home
+  JUMP_LABEL      Home
+  JUMP_LAN        (empty)
+  JUMP_LAN_CODE   (empty)
+  JUMP_LAN_LABEL  (empty)
+  JUMP_LANONLY    yes
+  JUMP_LANONLY_CODE home-l
+  JUMP_LANONLY_LABEL Home (LAN only)
+  TPK_DISABLED    (empty)
+  TPK_DISABLED_CONFIGS (empty)
+  (on the puck)   wgpk1 wgrtun1 wgrtunlo1
+gateway vps: <T>/store/fleet/pucks/home/gateways/vps.conf
+  TPK_ROUTING     tpk
+  PUCK_PORT       (empty)
+  TPK_LINK        (empty)
+  GATEWAY_SSH     root@vps.test
+  GATEWAY_HOST    vps.test
+  CLIENT_IPS      10.20.30.50 10.20.30.51
+  CLIENT_IP6S     (empty)
+  WG_IF           wg0
+  WG_SUBNET       (empty)
+  WGT_SERVER      (empty)
+  JUMP_CODE       home
+  JUMP_LABEL      home
+  JUMP_LAN        (empty)
+  JUMP_LAN_CODE   (empty)
+  JUMP_LAN_LABEL  (empty)
+  JUMP_LANONLY    (empty)
+  JUMP_LANONLY_CODE (empty)
+  JUMP_LANONLY_LABEL (empty)
+  TPK_DISABLED    (empty)
+  TPK_DISABLED_CONFIGS (empty)
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
+==> settings look complete
+--- calls
+--- files

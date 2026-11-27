@@ -24,7 +24,7 @@ everything private this machine keeps, and the checkout holds none of it (no
 - **Its own, beside them:** `fleet/servers/<server>/login` (the server list:
   one `user@host [/checkout]` line; listed when present, in name order; nord.sh
   offers the same servers), `fleet/servers/<server>/backups/` (fetched
-  archives), `fleet/device-list.json` (static numbers) and `fleet/pucks/<puck>/` (tpk-ctl.sh:
+  archives), `fleet/device-list.json` (static numbers) and `fleet/pucks/<puck>/` (tpk-ctl:
   `puck.conf`, `wifi.conf`, `gateways/<gateway>.conf`). wireguard-tunnels reads
   only the logins' presence.
 - **Reads** `fleet/servers/<server>/carriers/*.conf` (jump-add). It also makes
@@ -117,7 +117,7 @@ server, bossk too.
      the device's number once it has no configs left);
    - on this machine: wgt-ctl renames the copy in `~/wg-tunnels` to `.bak`;
      delete those, and the device's folder once nothing else is in it;
-   - what the test added for them: a jump, a tunnel-puck gateway (`tpk-ctl.sh
+   - what the test added for them: a jump, a tunnel-puck gateway (`tpk-ctl
      <puck> gateway remove <gateway>`), QR images.
 
    A test that stops part-way still cleans up what it made before it stops.

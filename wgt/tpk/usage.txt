@@ -1,0 +1,49 @@
+tpk-ctl: set up and run tunnel-puck from your computer (macOS or Linux). A
+puck's settings are ~/wg-tunnels/fleet/pucks/<puck>/puck.conf ($WG_CONFIG_HOME, as
+wgt-ctl), plus one fleet/pucks/<puck>/gateways/<gateway>.conf for each gateway it
+serves (a WireGuard gateway: the server your clients connect to, which sends
+them on to the puck; the file holds the link, routing and jumps there). It
+runs puck.sh on the puck and gateway.sh on the gateways over ssh.
+<puck> can be left out while there's only one (else it asks; TPK_PUCK=<puck> is
+the default). <puck>.<gateway> names one gateway: commands about one gateway take
+the puck's only one without it, or ask (TPK_GATEWAY=<gateway> is the default); the
+commands about every gateway (config, status, test, all, disable, enable) then do
+just that one.
+
+  tpk-ctl new [<puck>] [--wifi]              a new puck's settings file (asks the name; --wifi: its Wi-Fi list too)
+  tpk-ctl [<puck>] config                    show the settings, the puck's and each gateway's, and check them
+  tpk-ctl [<puck>] ssh-config                print the ~/.ssh/config entry for SSH_CLOUDFLARE
+  tpk-ctl ssh-config install                 add every puck's entry to your ssh config (its own file, one Include)
+  tpk-ctl [<puck>] init                      1.2c, on the puck: packages, updates, watchdog (and cloudflared, with SSH_CLOUDFLARE)
+  tpk-ctl [<puck>] gateway add <gateway>     2.1: its settings file (gateways/<gateway>.conf), then link, exit, test
+  tpk-ctl [<puck>] gateway [list]            the gateways the puck serves: routing, link, interfaces, jumps
+  tpk-ctl [<puck>] gateway remove <gateway>  stop serving one: its configs and jumps (wgt), its link, its settings file
+  tpk-ctl [<puck>[.<gateway>]] link          the link to the gateway (puck and gateway), keys exchanged for you
+  tpk-ctl [<puck>[.<gateway>]] exit          by TPK_ROUTING: tpk's DNS resolver, or the wgt jump(s)
+  tpk-ctl [<puck>[.<gateway>]] client <device> [--egress] [--lan]   2.2, TPK_ROUTING=wgt: a config for <device> through
+                                                the puck: the internet (no flags, or --egress), the internet and the
+                                                friend's LAN (--egress --lan: JUMP_LAN), or the LAN only (--lan: JUMP_LANONLY)
+  tpk-ctl [<puck>[.<gateway>]] mode [--egress [--lan]] [<interface>]   2.3: the internet only, or the friend's LAN too
+                                                (default: wgpk<n> or wgrtun<n>); no flags: show it
+  tpk-ctl [<puck>[.<gateway>]] disable [<device>]   the puck's clients (or one device's) on each gateway, or that one, off;
+                                                links, keys and configs stay
+  tpk-ctl [<puck>[.<gateway>]] enable [<device>]   let back in what disable turned off
+  tpk-ctl [<puck>[.<gateway>]] status [--watch|--alert [s]]   at a glance: the puck, and per gateway its link, rtun,
+                                                jump and each config's (tpk: each client's) last handshake; --watch: redrawn
+                                                every 5s; --alert: and a bell when one connects
+  tpk-ctl [<puck>] wifi [list]               the puck's saved Wi-Fi networks, and its uplink now
+  tpk-ctl [<puck>] wifi add <name>           save a Wi-Fi network on the puck (asks for the password)
+  tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)
+  tpk-ctl [<puck>] wifi sync                 the puck's Wi-Fi becomes fleet/pucks/<puck>/wifi.conf, in its order
+  tpk-ctl [<puck>[.<gateway>]] test          PASS/FAIL: the puck, then each gateway (wgt: and a client's way out)
+  tpk-ctl [<puck>] ssh [<command>]           a shell (or a command) on the puck, the first way that answers
+  tpk-ctl [<puck>] reboot                    restart the puck, and wait until it answers again
+  tpk-ctl [<puck>] shutdown                  power the puck off, safe to unplug (asks first)
+  tpk-ctl [<puck>[.<gateway>]] all           each gateway (or that one): link, exit; then wifi sync (with a wifi.conf), test
+  tpk-ctl [<puck>] undo [all]                take it off every gateway and the puck (all: cloudflared too); the settings stay
+
+The puck is reached the first way that answers: SSH_LAN (at home), then through
+each gateway over its link, then SSH_CLOUDFLARE (the emergency door, for when the
+links are down). Anything that changes a gateway asks first; TPK_YES=1 answers yes
+(only once the person has agreed to these changes on that gateway). TPK_DRY_RUN=1
+shows what would run and changes nothing.

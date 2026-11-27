@@ -1,4 +1,4 @@
-"""tpk-ctl.sh's settings in ~/wg-tunnels/fleet/pucks/<puck>/ (only the local commands:
+"""tpk-ctl's settings in ~/wg-tunnels/fleet/pucks/<puck>/ (only the local commands:
 nothing here reaches a puck or a gateway)."""
 
 import os
@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-TPK = Path(__file__).resolve().parent.parent / "tunnel-puck" / "scripts" / "tpk-ctl.sh"
+TPK = Path(__file__).resolve().parent.parent / "bin" / "tpk-ctl"
 
 
 def tpk(store, *args):
     env = dict(os.environ, WG_CONFIG_HOME=str(store))
-    return subprocess.run(["sh", str(TPK), *args], env=env, stdin=subprocess.DEVNULL,
+    return subprocess.run([str(TPK), *args], env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True)
 
 
@@ -86,24 +86,9 @@ def test_a_bad_jump_code_is_named_by_wgts_own_rule(tmp_path):
     assert r.returncode != 0 and "jump code 'all' won't do: 2-6 of" in r.stderr
 
 
-def shell_function(name):
-    """One function's text from tpk-ctl.sh (its body ends at the first column-0 '}')."""
-    text = TPK.read_text()
-    start = text.index(f"\n{name}() {{") + 1
-    return text[start:text.index("\n}\n", start) + 3]
-
-
 def test_status_alert_sees_the_configs_in_use():
     """active_names reads status's rows (CONFIG, then LAST HANDSHAKE as ago prints it)."""
+    from wgt.tpk.status import active_names
     rows = "".join(f"  {name:<28} {age:<14} 15M     167M\n" for name, age in (
         ("puck1.iphone", "41s ago"), ("puck1.mac", "2m ago"), ("puck1.tv", "3m ago"), ("puck1.steve", "never")))
-    script = shell_function("active_names") + "active_names\n"
-    r = subprocess.run(["sh", "-c", script], input="  CONFIG  LAST HANDSHAKE RX TX\n" + rows,
-                       capture_output=True, text=True)
-    assert r.stdout.split() == ["puck1.iphone", "puck1.mac"]
-
-
-def test_new_leaves_fleet_a_readme(tmp_path):
-    store = tmp_path / "wg-tunnels"
-    assert tpk(store, "new", "home").returncode == 0
-    assert "pucks/<puck>/" in (store / "fleet" / "README-tools.md").read_text()
+    assert active_names("  CONFIG  LAST HANDSHAKE RX TX\n" + rows) == ["puck1.iphone", "puck1.mac"]

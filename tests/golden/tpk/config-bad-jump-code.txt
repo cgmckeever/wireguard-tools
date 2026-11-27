@@ -1,0 +1,37 @@
+# config-bad-jump-code
+$ tpk-ctl home.boba config
+--- exit 1
+--- stdout
+puck: <T>/store/fleet/pucks/home/puck.conf
+  SSH_LAN         pi@home.local
+  SSH_CLOUDFLARE  (empty)
+  CF_TOKEN_FILE   (empty)
+gateway boba: <T>/store/fleet/pucks/home/gateways/boba.conf
+  TPK_ROUTING     wgt
+  PUCK_PORT       51822
+  TPK_LINK        10.99.0.4/30
+  GATEWAY_SSH     root@boba.test
+  GATEWAY_HOST    boba.test
+  CLIENT_IPS      (empty)
+  CLIENT_IP6S     (empty)
+  WG_IF           wg0
+  WG_SUBNET       (empty)
+  WGT_SERVER      boba
+  JUMP_CODE       all
+  JUMP_LABEL      Home
+  JUMP_LAN        (empty)
+  JUMP_LAN_CODE   (empty)
+  JUMP_LAN_LABEL  (empty)
+  JUMP_LANONLY    yes
+  JUMP_LANONLY_CODE all-l
+  JUMP_LANONLY_LABEL Home (LAN only)
+  TPK_DISABLED    (empty)
+  TPK_DISABLED_CONFIGS (empty)
+  (on the puck)   wgpk1 wgrtun1 wgrtunlo1
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+tpk-ctl: jump code 'all' won't do: 2-6 of a-z0-9 and -, starting with a letter, not ending in -, not 'warp', 'host' or 'all' (e.g. par-fr). Set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE) yourself
+--- calls
+--- files

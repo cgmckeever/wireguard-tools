@@ -1,0 +1,17 @@
+# link-no-pubkey
+$ TPK_YES=1 tpk-ctl home.boba link
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> puck: WireGuard and its key (wgpk1)
+tpk-ctl: the puck didn't report its public key
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: install /usr/local/sbin/tunnel-puck-exit (from a file starting #!/bin/sh)
+ssh pi@home.local ()
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+--- files

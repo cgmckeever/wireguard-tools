@@ -1,0 +1,9 @@
+# gateway-list-none
+$ tpk-ctl mom gateway list
+--- exit 0
+--- stdout
+mom serves no gateway yet: tpk-ctl mom gateway add <gateway>
+--- stderr
+==> puck: mom (<T>/store/fleet/pucks/mom/puck.conf)
+--- calls
+--- files

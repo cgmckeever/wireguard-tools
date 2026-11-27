@@ -1,5 +1,5 @@
 # ids.sh: the names and numbers of one puck's link to one gateway. Sent ahead of
-# puck.sh and gateway.sh, and read by tpk-ctl.sh, so all three agree.
+# puck.sh and gateway.sh, and read by tpk-ctl, so all three agree.
 #
 # The gateway's names come from the puck's name (PUCK_NAME: its fleet/pucks/<name>/ folder).
 # Everything else comes from the link's subnet (TPK_LINK, in the puck's
@@ -46,7 +46,7 @@ link_ids() {
     PRIO_KILL=$((PRIO_ROUTE + 1))        # tpk routing: the kill switch's rule
 }
 
-need_link() { [ -n "$LINK_NET" ] || ids_die "TPK_LINK isn't set yet: tpk-ctl.sh link picks it"; }
+need_link() { [ -n "$LINK_NET" ] || ids_die "TPK_LINK isn't set yet: tpk-ctl link picks it"; }
 
 # gateway_name_ok <name>: a gateway's name, as in fleet/pucks/<puck>/gateways/<gateway>.conf.
 gateway_name_ok() { name_ok gateway "$1"; }

@@ -1,0 +1,8 @@
+# new-command-word
+$ tpk-ctl new status
+--- exit 1
+--- stdout
+--- stderr
+tpk-ctl: 'status' is a command word: pick another name
+--- calls
+--- files

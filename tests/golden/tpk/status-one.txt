@@ -1,0 +1,16 @@
+# status-one
+$ tpk-ctl home.vps status
+--- exit 0
+--- stdout
+home: via SSH_LAN
+  uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
+GATEWAY    STATE     LINK                 RTUN                  JUMP
+vps        no link yet (tpk-ctl home.vps link)
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: puck.sh status  [PUCK_NAME='home']
+--- files

@@ -1,0 +1,10 @@
+# client-egress-lan-missing
+$ TPK_YES=1 tpk-ctl home.boba client mac --egress --lan
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+tpk-ctl: no LAN jump for --egress --lan: set JUMP_LAN="yes" in <T>/store/fleet/pucks/home/gateways/boba.conf, then tpk-ctl home.boba exit
+--- calls
+--- files

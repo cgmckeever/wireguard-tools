@@ -1,0 +1,13 @@
+# ssh-config
+$ tpk-ctl home ssh-config
+--- exit 0
+--- stdout
+# Add to ~/.ssh/config, or let bin/tpk-ctl ssh-config install do it.
+
+Host ssh.home.test
+    User pi
+    ProxyCommand <T>/fake/bin/cloudflared access ssh --hostname %h
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+--- calls
+--- files

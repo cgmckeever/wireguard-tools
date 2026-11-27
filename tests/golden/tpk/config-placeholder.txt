@@ -1,0 +1,36 @@
+# config-placeholder
+$ tpk-ctl home.vps config
+--- exit 1
+--- stdout
+puck: <T>/store/fleet/pucks/home/puck.conf
+  SSH_LAN         pi@home.local
+  SSH_CLOUDFLARE  (empty)
+  CF_TOKEN_FILE   (empty)
+gateway vps: <T>/store/fleet/pucks/home/gateways/vps.conf
+  TPK_ROUTING     tpk
+  PUCK_PORT       (empty)
+  TPK_LINK        (empty)
+  GATEWAY_SSH     root@gateway.example.com
+  GATEWAY_HOST    gateway.example.com
+  CLIENT_IPS      (empty)
+  CLIENT_IP6S     (empty)
+  WG_IF           wg0
+  WG_SUBNET       (empty)
+  WGT_SERVER      (empty)
+  JUMP_CODE       home
+  JUMP_LABEL      home
+  JUMP_LAN        (empty)
+  JUMP_LAN_CODE   (empty)
+  JUMP_LAN_LABEL  (empty)
+  JUMP_LANONLY    (empty)
+  JUMP_LANONLY_CODE (empty)
+  JUMP_LANONLY_LABEL (empty)
+  TPK_DISABLED    (empty)
+  TPK_DISABLED_CONFIGS (empty)
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
+==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
+tpk-ctl: GATEWAY_SSH in <T>/store/fleet/pucks/home/gateways/vps.conf is empty or still the example
+--- calls
+--- files

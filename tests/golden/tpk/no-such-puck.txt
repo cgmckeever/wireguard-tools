@@ -1,0 +1,8 @@
+# no-such-puck
+$ tpk-ctl nobody config
+--- exit 1
+--- stdout
+--- stderr
+tpk-ctl: no puck 'nobody': <T>/store/fleet/pucks/nobody/puck.conf doesn't exist (configured: home mom)
+--- calls
+--- files

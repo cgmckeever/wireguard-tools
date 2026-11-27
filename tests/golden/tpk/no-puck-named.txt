@@ -1,0 +1,8 @@
+# no-puck-named
+$ tpk-ctl config
+--- exit 1
+--- stdout
+--- stderr
+tpk-ctl: which puck? tpk-ctl <puck> config, or TPK_PUCK=<puck> (one of: home mom)
+--- calls
+--- files

@@ -1,0 +1,8 @@
+# new-no-name
+$ tpk-ctl new
+--- exit 1
+--- stdout
+--- stderr
+tpk-ctl: tpk-ctl new <name> [--wifi]
+--- calls
+--- files

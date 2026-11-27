@@ -1,0 +1,20 @@
+# ssh-config-install
+$ tpk-ctl ssh-config install
+--- exit 0
+--- stdout
+--- stderr
+==> wrote <T>/home/.config/tunnel-puck/ssh_config: 1 puck(s) with an emergency door
+==> added 'Include <T>/home/.config/tunnel-puck/ssh_config' at the top of <T>/home/.ssh/config
+--- calls
+--- files
+home/.config/tunnel-puck/ssh_config:
+# tunnel-puck: the pucks' emergency doors (SSH_CLOUDFLARE), for your own ssh.
+# Made by bin/tpk-ctl ssh-config install, rewritten each time.
+
+# home
+Host ssh.home.test
+    User pi
+    ProxyCommand <T>/fake/bin/cloudflared access ssh --hostname %h
+home/.ssh/config:
+Include <T>/home/.config/tunnel-puck/ssh_config
+

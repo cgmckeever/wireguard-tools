@@ -1,0 +1,15 @@
+# status-no-gateways
+$ tpk-ctl mom status
+--- exit 0
+--- stdout
+mom: via SSH_LAN
+  uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
+  serves no gateway yet (tpk-ctl mom gateway add <gateway>)
+--- stderr
+==> puck: mom (<T>/store/fleet/pucks/mom/puck.conf)
+==> puck: pi@mom.local, via SSH_LAN
+--- calls
+probe pi@mom.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@mom.local ()
+  on pi@mom.local: puck.sh status  [PUCK_NAME='mom']
+--- files

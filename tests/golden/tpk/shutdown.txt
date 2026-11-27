@@ -1,0 +1,13 @@
+# shutdown
+$ TPK_YES=1 tpk-ctl home shutdown
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> home is shutting down: unplug it once its activity light has stopped (about 10 seconds)
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S systemctl poweroff
+--- files
