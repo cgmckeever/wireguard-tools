@@ -165,7 +165,7 @@ do_mode() {
 
 do_test() {
     target_test_cloudflared
-    links=$(for f in "$WG"/wgpk*.conf; do [ -e "$f" ] && basename "$f" .conf; done | paste -sd' ' - || true)
+    links=$(for f in "$WG"/wgpk*.conf; do [ -e "$f" ] && basename "$f" .conf; done | awk '{printf "%s%s", s, $0; s = " "}' || true)
     if [ -n "$links" ]; then
         check "IP forwarding is on" "[ \"\$(sysctl -n net.ipv4.ip_forward)\" = 1 ]"
         printf 'INFO  links: %s\n' "$links"

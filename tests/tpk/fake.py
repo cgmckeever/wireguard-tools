@@ -61,10 +61,10 @@ def remote_command(where, words):
     remote = " ".join(words)
     if " sh -s -- " in remote:
         return script_run(where, remote, sys.stdin.read())
-    if "install -m 755 /dev/stdin" in remote:
-        first = sys.stdin.readline().strip()
-        sys.stdin.read()
-        log(f"{where}: install {remote.split()[-1]} (from a file starting {first})")
+    if "/usr/local/sbin/tunnel-puck-exit.new" in remote:
+        data = sys.stdin.read()
+        rules = "iptables" if "iptables -t" in data else "nft" if "nft add" in data else "?"
+        log(f"{where}: install tunnel-puck-exit ({rules} rules: {remote.split(' sh -c ')[1]})")
         return 0
     log(f"{where}: {remote}")
     out, rc = lookup(replies()["cmd"], remote)

@@ -38,7 +38,7 @@ put() {
     tmp=$(mktemp); cat > "$tmp"
     if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
     mkdir -p "$(dirname "$2")"
-    install -m "$1" "$tmp" "$2"; rm -f "$tmp"; CHANGED=1; log "wrote $2"
+    chmod "$1" "$tmp"; mv -f "$tmp" "$2"; CHANGED=1; log "wrote $2"
 }
 
 # keypair <name>: make $WG/<name>.key if missing (never printed), write .pub, print the public key.

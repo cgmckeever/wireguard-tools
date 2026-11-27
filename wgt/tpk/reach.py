@@ -197,10 +197,20 @@ class Reach(Session):
             die(f"stopped; nothing more was changed on {self.gw_name}")
         self.confirmed = True
 
+    def exit_script(self) -> str:
+        """tunnel-puck-exit with the puck's own rules (exit-<target>.sh) at its @rules@ line."""
+        with open(os.path.join(self.here, "tunnel-puck-exit"), encoding="utf-8") as f:
+            text = f.read()
+        with open(os.path.join(self.here, f"exit-{self.puck_target()}.sh"), encoding="utf-8") as f:
+            rules = f.read()
+        return text.replace("# @rules@\n", rules, 1)
+
     def install_exit_script(self) -> None:
         """The exit's rules script, on the puck (every routing uses it)."""
         if self.dry:
             log(f"[dry-run] on {self.puck}: install tunnel-puck-exit")
             return
-        with open(os.path.join(self.here, "tunnel-puck-exit"), encoding="utf-8") as f:
-            self.must(self.to("puck", f"{AS_ROOT} install -m 755 /dev/stdin {EXIT_SCRIPT}", stdin=f).returncode)
+        new = f"{EXIT_SCRIPT}.new"       # written whole, then moved: no install(1) on OpenWrt
+        place = (f"sh -c 'mkdir -p {os.path.dirname(EXIT_SCRIPT)} && cat > {new} && chmod 755 {new} "
+                 f"&& mv -f {new} {EXIT_SCRIPT}'")
+        self.must(self.to("puck", f"{AS_ROOT} {place}", input_text=self.exit_script()).returncode)

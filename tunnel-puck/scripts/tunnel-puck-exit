@@ -1,8 +1,10 @@
 #!/bin/sh
 # tunnel-puck-exit up <interface> [egress|egress+lan|lan] | down <interface> | refresh | uplink | lan
 #
-# Installed on the puck as /usr/local/sbin/tunnel-puck-exit; wg-quick runs it from
-# the PostUp and PostDown lines of the interfaces that are exits.
+# Installed on the puck as /usr/local/sbin/tunnel-puck-exit, with the puck's own
+# rules (exit-<target>.sh: rules_up and rules_down) put in at the @rules@ line by
+# bin/tpk-ctl. It runs when an exit interface comes up or goes down (wg-quick's
+# PostUp and PostDown, or the OpenWrt hotplug hook).
 #   up        traffic arriving on <interface> leaves through the uplink (the
 #             interface with the default route), NATed to the network's IP.
 #             egress: never into the local LAN or any private range. egress+lan:
@@ -10,8 +12,8 @@
 #             lan: the LAN only, never the internet or another private range.
 #   down      remove what up added (the shared NAT rule stays)
 #   refresh   for every exit that's up: if the uplink, or its subnet with egress+lan
-#             or lan, changed, move the rules to the new one. NetworkManager runs
-#             this when a network comes or goes (dispatcher.d/90-tunnel-puck).
+#             or lan, changed, move the rules to the new one. The network-change
+#             hook runs this when a network comes or goes.
 #   uplink    print the uplink's name
 #   lan       print the uplink's subnet, the LAN, as a network (192.168.1.0/24)
 set -e
@@ -19,9 +21,9 @@ usage() { echo "usage: $0 up <interface> [egress|egress+lan|lan] | down <interfa
 PRIVATE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10
 STATE=/run/tunnel-puck-exit    # STATE.<interface>: "<uplink> <lan or -> <mode>" from up, for down and refresh
 
-# One change at a time: wg-quick and the NetworkManager hook can start this at the
-# same moment, and two runs would each add every rule. refresh holds the lock for
-# the up and down it runs.
+# One change at a time: the interface's own hook and the network-change hook can start
+# this at the same moment, and two runs would each add every rule. refresh holds the
+# lock for the up and down it runs.
 case "$1" in
     up|down|refresh)
         if [ -z "${TPK_EXIT_LOCKED:-}" ] && command -v flock >/dev/null; then
@@ -33,9 +35,6 @@ esac
 
 say() { echo "tunnel-puck-exit: $*" >&2; }
 
-# ensure <table> <-I|-A> <rule...>: add the rule unless it's there already.
-ensure() { t="$1" op="$2"; shift 2; iptables -t "$t" -C "$@" 2>/dev/null || iptables -t "$t" "$op" "$@"; }
-
 uplink() { ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}'; }
 subnet() { ip -4 -o addr show dev "$1" | awk '{print $4; exit}'; }    # e.g. 192.168.1.50/24
 # network <address/bits>: the network it's on, 192.168.1.50/24 -> 192.168.1.0/24.
@@ -46,17 +45,9 @@ network() {
 # lan_mode <mode>: true for the modes that let the LAN in.
 lan_mode() { [ "$1" = egress+lan ] || [ "$1" = lan ]; }
 
-# The rules up adds for <interface> <uplink> <mode>, as "-I|-A <rule>" lines (the LAN
-# one apart). lan: everything from <interface> dropped, but for the LAN's rule above it.
-forward_rules() {
-    if [ "$3" = lan ]; then
-        echo "-I FORWARD -i $1 -j DROP"
-    else
-        echo "-I FORWARD -i $1 -d $PRIVATE -j DROP"
-        echo "-A FORWARD -i $1 -o $2 -j ACCEPT"
-    fi
-    echo "-A FORWARD -i $2 -o $1 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
-}
+# The target's rules: rules_up <interface> <uplink> <mode> <LAN or ->, and
+# rules_down with the same, as up last wrote them.
+# @rules@
 
 IF="${2:-}"
 case "$1" in
@@ -69,22 +60,16 @@ case "$1" in
         case "$MODE" in egress|egress+lan|lan) ;; *) usage ;; esac
         UP=$(uplink)
         [ -n "$UP" ] || { say "no default route yet"; exit 1; }
-        forward_rules "$IF" "$UP" "$MODE" | while read -r op rule; do
-            # shellcheck disable=SC2086
-            ensure filter "$op" $rule
-        done
         LAN=-
         if lan_mode "$MODE"; then
             LAN=$(subnet "$UP")
-            if [ -n "$LAN" ]; then
-                ensure filter -I FORWARD -i "$IF" -o "$UP" -d "$LAN" -j ACCEPT    # above the DROP
-            elif [ "$MODE" = lan ]; then
+            if [ -z "$LAN" ] && [ "$MODE" = lan ]; then
                 LAN=-; say "$UP has no IPv4 address; $IF reaches nothing"
-            else
+            elif [ -z "$LAN" ]; then
                 LAN=-; say "$UP has no IPv4 address; $IF has egress only"
             fi
         fi
-        ensure nat -A POSTROUTING -o "$UP" -j MASQUERADE
+        rules_up "$IF" "$UP" "$MODE" "$LAN"
         echo "$UP $LAN $MODE" > "$STATE.$IF"
         if [ "$MODE" = lan ]; then [ "$LAN" = - ] || say "$IF -> $UP, LAN $LAN reachable, no internet"
         elif [ "$LAN" = - ]; then say "$IF -> $UP, egress only"; else say "$IF -> $UP, LAN $LAN reachable"; fi
@@ -93,11 +78,7 @@ case "$1" in
         [ -r "$STATE.$IF" ] || exit 0
         # A state file without the mode is from before lan: its rules were egress's.
         read -r UP LAN MODE < "$STATE.$IF"
-        [ "$LAN" = - ] || iptables -D FORWARD -i "$IF" -o "$UP" -d "$LAN" -j ACCEPT || true
-        forward_rules "$IF" "$UP" "${MODE:-egress}" | while read -r op rule; do
-            # shellcheck disable=SC2086
-            iptables -D $rule || true
-        done
+        rules_down "$IF" "$UP" "${MODE:-egress}" "$LAN"
         rm -f "$STATE.$IF"
         ;;
     refresh)
