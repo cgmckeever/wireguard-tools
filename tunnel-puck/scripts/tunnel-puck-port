@@ -1,0 +1,79 @@
+#!/bin/sh
+# tunnel-puck-port [wan|lan] | zone <network>: an OpenWrt puck's ethernet port, and its
+# uplinks' firewall zone. Installed as /usr/local/sbin/tunnel-puck-port by bin/tpk-ctl;
+# run by puck.sh (tpk-ctl port), and by LuCI's System > Startup: tunnel-puck-port's
+# Start makes the port the uplink, Stop puts it back in the LAN.
+#   (none)    PORT=wan or PORT=lan
+#   wan       take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
+#             tunnel-puck's uplink tpk_wan: DHCP, zone tpk_up, metric 100 (ahead of Wi-Fi's 600)
+#   lan       the bridge back as it was
+#   zone <n>  network <n> in tunnel-puck's uplink zone tpk_up (masquerading), which
+#             tunnel-puck's links forward to (and the LAN, for tunnel-puck's own Wi-Fi)
+# Changes apply two seconds later, detached: the cable may be the session running this.
+set -e
+SAVED=/etc/tunnel-puck/port-lan
+say() { echo "tunnel-puck-port: $*" >&2; logger -t tunnel-puck-port "$*" 2>/dev/null || true; }
+
+# zone <network>: tunnel-puck's uplink zone with <network> in it.
+zone() {
+    if ! uci -q get firewall.tpk_up_zone >/dev/null; then
+        uci set firewall.tpk_up_zone=zone
+        uci set firewall.tpk_up_zone.name=tpk_up
+        uci set firewall.tpk_up_zone.input=REJECT
+        uci set firewall.tpk_up_zone.output=ACCEPT
+        uci set firewall.tpk_up_zone.forward=REJECT
+        uci set firewall.tpk_up_zone.masq=1
+        uci set firewall.tpk_up_zone.mtu_fix=1
+    fi
+    uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx "$1" || uci add_list "firewall.tpk_up_zone.network=$1"
+    for f in "tpk_fwd_up tpk" "tpk_fwd_lan_up lan"; do
+        set -- $f
+        uci -q get "firewall.$1" >/dev/null && continue
+        uci set "firewall.$1=forwarding"
+        uci set "firewall.$1.src=$2"
+        uci set "firewall.$1.dest=tpk_up"
+    done
+    uci commit firewall
+}
+
+apply() {
+    uci commit network
+    ( sleep 2; ubus call network reload; /etc/init.d/firewall reload ) </dev/null >/dev/null 2>&1 &
+    say "the network changes in two seconds (a session over that cable ends)"
+}
+
+bridge() { uci show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n 1; }
+
+case "${1:-}" in
+    '') if [ -f "$SAVED" ]; then echo "PORT=wan"; else echo "PORT=lan"; fi ;;
+    wan)
+        if [ -f "$SAVED" ]; then say "the port is the uplink already"; exit 0; fi
+        b=$(bridge)
+        [ -n "$b" ] || { say "no br-lan bridge to take the port from"; exit 1; }
+        ports=$(uci -q get "network.$b.ports" || true)
+        [ -n "$ports" ] || { say "br-lan has no ports to move"; exit 1; }
+        mkdir -p "${SAVED%/*}"
+        echo "$b $ports" > "$SAVED"
+        set -- $ports
+        uci -q delete "network.$b.ports" || true
+        uci set network.tpk_wan=interface
+        uci set network.tpk_wan.proto=dhcp
+        uci set "network.tpk_wan.device=$1"
+        uci set network.tpk_wan.metric=100
+        zone tpk_wan
+        apply
+        say "the port ($1) is the uplink now, by DHCP; Stop (or tpk-ctl port lan) puts it back in the LAN" ;;
+    lan)
+        if [ ! -f "$SAVED" ]; then say "the port is the LAN's already"; exit 0; fi
+        read -r b ports < "$SAVED"
+        uci set "network.$b.ports=$ports"
+        uci -q delete network.tpk_wan || true
+        if uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wan; then
+            uci del_list firewall.tpk_up_zone.network=tpk_wan; uci commit firewall
+        fi
+        rm -f "$SAVED"
+        apply
+        say "the port ($ports) is in the LAN again" ;;
+    zone) [ -n "${2:-}" ] || exit 2; zone "$2" ;;
+    *) echo "usage: $0 [wan|lan] | zone <network>" >&2; exit 2 ;;
+esac

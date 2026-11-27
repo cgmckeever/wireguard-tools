@@ -72,7 +72,6 @@ fw_zone() {
     uci set "firewall.$1.input=$3"
     uci set "firewall.$1.output=ACCEPT"
     uci set "firewall.$1.forward=REJECT"
-    [ "$2" != tpk_up ] || { uci set "firewall.$1.masq=1"; uci set "firewall.$1.mtu_fix=1"; }
     FW_CHANGED=1
 }
 
@@ -104,8 +103,39 @@ target_link_setup() {
     fw_zone tpk_zone tpk ACCEPT
     fw_forward tpk_fwd_wan tpk wan
     fw_commit
+    # LuCI's System > Startup: tunnel-puck (Start/Stop its links and jumps; Enable/Disable
+    # them at boot) and tunnel-puck-port (Start: the port is the uplink; Stop: the LAN).
+    # Its interfaces don't start on their own (auto 0): the service brings them up.
+    put 755 /etc/init.d/tunnel-puck <<'EOF'
+#!/bin/sh /etc/rc.common
+# tunnel-puck: its links and jumps. LuCI's System > Startup: Start/Stop them, Enable/Disable at boot.
+START=99
+STOP=10
+links() { for f in /etc/wireguard/wggw*.conf /etc/wireguard/wgrtun*.conf; do [ -e "$f" ] && basename "$f" .conf; done; }
+start() {
+	rm -f /var/run/tunnel-puck.stopped
+	for i in $(links); do ifup "$i"; done
+	logger -t tunnel-puck "started: $(links | tr '\n' ' ')"
+}
+stop() {
+	touch /var/run/tunnel-puck.stopped
+	for i in $(links); do ifdown "$i"; done
+	logger -t tunnel-puck "stopped"
+}
+EOF
+    put 755 /etc/init.d/tunnel-puck-port <<'EOF'
+#!/bin/sh /etc/rc.common
+# tunnel-puck: the ethernet port. LuCI's System > Startup: Start makes it the uplink, Stop puts
+# it back in the LAN (it stays as it was set across reboots: Enable isn't needed).
+START=19
+start() { /usr/local/sbin/tunnel-puck-port wan; }
+stop() { /usr/local/sbin/tunnel-puck-port lan; }
+shutdown() { :; }    # not at power-off: the port keeps its role
+EOF
+    [ -f /var/run/tunnel-puck.stopped ] || /etc/init.d/tunnel-puck enable
     # Each exit follows its interface up and down, and the uplink when it changes; a
-    # link that couldn't start (no network yet at boot) tries again when one comes up.
+    # link that couldn't start (no network yet at boot) tries again when one comes up,
+    # unless tunnel-puck is stopped or disabled.
     put 755 "$HOTPLUG" <<'EOF'
 #!/bin/sh
 # tunnel-puck: exits follow their interfaces, and the uplink (puck-openwrt.sh).
@@ -121,6 +151,7 @@ case "$INTERFACE" in
     *)
         case "$ACTION" in ifup|ifdown|ifupdate) "$EXIT" refresh 2>&1 | logger -t tunnel-puck-exit ;; esac
         [ "$ACTION" = ifup ] || exit 0
+        [ ! -e /var/run/tunnel-puck.stopped ] && /etc/init.d/tunnel-puck enabled || exit 0
         for f in /etc/wireguard/wggw*.conf /etc/wireguard/wgrtun*.conf; do
             [ -e "$f" ] || continue
             i=$(basename "$f" .conf)
@@ -142,6 +173,7 @@ target_wg_apply() {
     uci -q delete "network.$p" || true
     uci set "network.$i=interface"
     uci set "network.$i.proto=wireguard"
+    uci set "network.$i.auto=0"                 # the tunnel-puck service brings it up
     uci set "network.$i.private_key=$(cat "$WG/$i.key")"
     uci add_list "network.$i.addresses=$(conf_value "$i" Address)"
     uci set "network.$i.mtu=$(conf_value "$i" MTU)"
@@ -194,113 +226,140 @@ target_dns() {
 
 # --- Wi-Fi, through Travelmate ---
 #
-# tunnel-puck's networks are wireless.tpk_sta_<n>_<radio>, one per network and radio,
-# in wifi.conf's order (Travelmate tries them top first), on tunnel-puck's own uplink
-# network tpk_wwan (firewall zone tpk_up). Networks saved another way are listed, and
-# left alone.
+# Travelmate's own way: one uplink network that every station is on (the router's, as
+# wwan, if it has one; else tunnel-puck's tpk_wwan, zone tpk_up), and a list of uplinks
+# it picks from (travelmate.tpk_up_<n>_<radio>, one per network in wifi.conf and radio).
+# A station the router already has for that network is used as it is; tunnel-puck makes
+# one (wireless.tpk_sta_<n>_<radio>) only where there's none. Travelmate switches each
+# station on while it uses it and off otherwise, so the others show in LuCI, disabled;
+# STATIONS_WAS notes how each of the router's own was, for wifi remove all.
+
+STATIONS_WAS=/etc/tunnel-puck/stations-was
+STATIONS_OFF=/etc/tunnel-puck/stations-off      # stations set aside before 2026-11-28: put back
 
 target_has_wifi() { [ -x /etc/init.d/travelmate ]; }
 need_trm() { target_has_wifi || die "Wi-Fi needs Travelmate (tpk-ctl init installs it)"; }
 
-# stations: every Wi-Fi station saved, "<section>:<ssid>", tunnel-puck's and others'.
-# ours <ssid>: tunnel-puck's sections for that network (matched as text, not a pattern).
+# stations: every Wi-Fi station, "<section>:<ssid>"; radios: the radios.
 stations() {
     uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.mode='sta'$/\1/p" | while read -r s; do
         printf '%s:%s\n' "$s" "$(uci -q get "wireless.$s.ssid")"
     done
 }
-# connected: the stations' device and the network each is on now, "<ssid>:<device>".
+radios() { uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p"; }
+# connected: the network each station is on now, "<ssid>:<device>".
 connected() {
     iwinfo 2>/dev/null | awk '/ESSID:/ {d = $1; s = $0; sub(/.*ESSID: "/, "", s); sub(/".*/, "", s)}
         /Mode: Client/ {print s ":" d}'
 }
-ours() { stations | awk -F: -v n="$1" 'index($1, "tpk_sta_") == 1 && substr($0, length($1) + 2) == n {print $1}'; }
-radios() { uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p"; }
+# station_on <radio> <ssid>: the station for that network on that radio, if any: the
+# router's own first, then tunnel-puck's.
+station_on() {
+    for x in $(target_wifi_foreign | cut -d' ' -f1) $(stations | cut -d: -f1 | grep '^tpk_sta_'); do
+        [ "$(uci -q get "wireless.$x.device")" = "$1" ] && [ "$(uci -q get "wireless.$x.ssid")" = "$2" ] && { echo "$x"; return 0; }
+    done
+    return 0
+}
+# uplinks: tunnel-puck's uplink entries, "<section>:<ssid>".
+uplinks() {
+    uci -q show travelmate | sed -n "s/^travelmate\.\(tpk_up_[^.]*\)=uplink$/\1/p" | while read -r u; do
+        printf '%s:%s\n' "$u" "$(uci -q get "travelmate.$u.ssid")"
+    done
+}
 
 target_wifi_names() { stations | cut -d: -f2- | awk '!seen[$0]++' | awk '{printf "%s%s", s, $0; s = ", "}'; }
 
 target_wifi_list() {
     need_trm
-    up=$(uplink) now=$(connected)
+    up=$(uplink) now=$(connected) mine=$(uplinks | cut -d: -f2-)
     printf 'uplink now: %s\n' "$up"
     list=$(stations | cut -d: -f2- | awk '!seen[$0]++')
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the puck uses ethernet only)"; return 0; fi
-    echo "saved Wi-Fi (the puck joins any of these in range; ethernet wins when both work):"
+    echo "saved Wi-Fi (Travelmate joins the listed ones in range; ethernet wins when both work):"
     printf '%s\n' "$list" | while IFS= read -r n; do
         d=$(printf '%s\n' "$now" | awk -F: -v n="$n" '$1 == n {print $2; exit}')
-        mine=""; [ -n "$(ours "$n")" ] || mine="  (not tunnel-puck's)"
-        if [ -z "$d" ]; then echo "  $n$mine"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)$mine"
-        else echo "  $n  (connected)$mine"; fi
+        note=""; printf '%s\n' "$mine" | grep -qxF -- "$n" || note="  (not in the list: Travelmate keeps it off)"
+        if [ -z "$d" ]; then echo "  $n$note"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)$note"
+        else echo "  $n  (connected)$note"; fi
     done
 }
 
-# The stations tunnel-puck didn't make: Travelmate takes charge of every station on the
-# router, turns back on one that's switched off, and can't tell two for the same network
-# apart. So with tunnel-puck's Wi-Fi on they're set aside: each saved whole (its uci
-# settings, key included) in STATIONS_OFF, mode 600, then removed. wifi remove all puts
-# them back as they were.
-STATIONS_OFF=/etc/tunnel-puck/stations-off
-
-# target_wifi_foreign: those stations, one "<section> (<ssid>)" a line (tpk-ctl asks first).
+# target_wifi_foreign: the router's own stations, which Travelmate takes charge of (tpk-ctl asks first).
 target_wifi_foreign() { stations | awk -F: 'index($1, "tpk_sta_") != 1 {print $1 " (" substr($0, length($1) + 2) ")"}'; }
 
-stations_aside() {
-    for s in $(target_wifi_foreign | cut -d' ' -f1); do
-        mkdir -p "${STATIONS_OFF%/*}"
-        ( umask 077; uci show "wireless.$s" >> "$STATIONS_OFF" )
-        log "set aside Wi-Fi station $s ($(uci -q get "wireless.$s.ssid")): Travelmate runs the Wi-Fi now (wifi remove all puts it back)"
-        uci delete "wireless.$s"
-    done
-}
-
-# stations_back: what stations_aside saved, put back (uci show's lines are uci set's
-# arguments, quoted for sh).
-stations_back() {
+# stations_back_aside: stations an older tunnel-puck set aside (saved, then removed), back.
+stations_back_aside() {
     [ -f "$STATIONS_OFF" ] || return 0
     while IFS= read -r line; do
         eval "uci set $line"
-        case "$line" in *=wifi-iface) s=${line%%=*}; log "Wi-Fi station ${s#wireless.} back as it was" ;; esac
+        case "$line" in *=wifi-iface) x=${line%%=*}; log "Wi-Fi station ${x#wireless.} back from being set aside" ;; esac
     done < "$STATIONS_OFF"
     rm -f "${STATIONS_OFF:?}"
 }
 
-# wifi_base: tunnel-puck's uplink network and zone, and Travelmate set to use them.
-wifi_base() {
+# uplink_net: Travelmate's uplink network: the one the router's own stations are on; else
+# the one chosen before; else tunnel-puck's tpk_wwan, made with its zone.
+uplink_net() {
+    for x in $(target_wifi_foreign | cut -d' ' -f1); do
+        n=$(uci -q get "wireless.$x.network" || true)
+        [ -z "$n" ] || ! uci -q get "network.$n" >/dev/null || { echo "$n"; return 0; }
+    done
+    n=$(uci -q get travelmate.global.trm_iface || true)
+    if [ -n "$n" ] && uci -q get "network.$n" >/dev/null && [ "$(uci -q get travelmate.global.trm_enabled)" = 1 ]; then echo "$n"; return 0; fi
     if ! uci -q get network.tpk_wwan >/dev/null; then
         uci set network.tpk_wwan=interface
         uci set network.tpk_wwan.proto=dhcp
         uci set network.tpk_wwan.metric=600     # behind a wired uplink when both work
         uci commit network
     fi
-    fw_zone tpk_up_zone tpk_up REJECT
-    if ! uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wwan; then
-        uci add_list firewall.tpk_up_zone.network=tpk_wwan; FW_CHANGED=1
-    fi
-    fw_forward tpk_fwd_up tpk tpk_up
-    fw_forward tpk_fwd_lan_up lan tpk_up
-    fw_commit
-    uci set travelmate.global.trm_enabled=1
-    uci set travelmate.global.trm_iface=tpk_wwan
-    uci set travelmate.global.trm_captive=0
-    uci commit travelmate
-    stations_aside
+    port_helper zone tpk_wwan >&2
+    /etc/init.d/firewall reload >/dev/null 2>&1
+    echo tpk_wwan
 }
 
-# wifi_station <n> <ssid> <password or empty>: tpk_sta_<n>_<radio> on each radio.
-wifi_station() {
+# wifi_base: Travelmate on, on its uplink network; how the router's own stations were, noted once.
+wifi_base() {
+    stations_back_aside
+    if [ ! -f "$STATIONS_WAS" ]; then
+        mkdir -p "${STATIONS_WAS%/*}"
+        for x in $(target_wifi_foreign | cut -d' ' -f1); do echo "$x $(uci -q get "wireless.$x.disabled" || echo -)"; done > "$STATIONS_WAS"
+    fi
+    UPNET=$(uplink_net)
+    uci set travelmate.global.trm_enabled=1
+    uci set "travelmate.global.trm_iface=$UPNET"
+    uci set travelmate.global.trm_captive=0
+    uci commit travelmate
+    [ "$UPNET" = tpk_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
+    if [ "$UPNET" != tpk_wwan ] && uci -q get network.tpk_wwan >/dev/null; then
+        uci delete network.tpk_wwan; uci commit network                  # tunnel-puck's own, not needed now
+        if uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wwan; then
+            uci del_list firewall.tpk_up_zone.network=tpk_wwan; uci commit firewall
+        fi
+    fi
+}
+
+# wifi_entry <n> <ssid> <password or empty>: on each radio, the router's station for it
+# (as it is) or tunnel-puck's tpk_sta_<n>_<radio>, and the uplink entry tpk_up_<n>_<radio>.
+wifi_entry() {
     case "$2" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
     for r in $(radios); do
-        s="tpk_sta_$1_$r"
-        uci set "wireless.$s=wifi-iface"
-        uci set "wireless.$s.device=$r"
-        uci set "wireless.$s.mode=sta"
-        uci set "wireless.$s.network=tpk_wwan"
-        uci set "wireless.$s.ssid=$2"
-        if [ -n "$3" ]; then uci set "wireless.$s.encryption=sae-mixed"; uci set "wireless.$s.key=$3"
-        else uci set "wireless.$s.encryption=none"; fi
-        uci set "wireless.$s.disabled=1"         # Travelmate turns on the one it uses
-        u="tpk_up_$1_$r"                          # and lists it as an uplink of its own
+        x=$(station_on "$r" "$2")
+        case "$x" in
+            ''|tpk_sta_*)
+                x="tpk_sta_$1_$r"
+                uci set "wireless.$x=wifi-iface"
+                uci set "wireless.$x.device=$r"
+                uci set "wireless.$x.mode=sta"
+                uci set "wireless.$x.network=$UPNET"
+                uci set "wireless.$x.ssid=$2"
+                if [ -n "$3" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci set "wireless.$x.key=$3"
+                else uci set "wireless.$x.encryption=none"; fi
+                uci set "wireless.$x.disabled=1" ;;        # Travelmate turns on the one it uses
+            *) log "Wi-Fi '$2' on $r: the router's own station $x, as it is"
+               ! uci -q get "wireless.tpk_sta_$1_$r" >/dev/null || uci delete "wireless.tpk_sta_$1_$r" ;;    # no duplicate
+        esac
+        u="tpk_up_$1_$r"
         uci set "travelmate.$u=uplink"
         uci set "travelmate.$u.device=$r"
         uci set "travelmate.$u.ssid=$2"
@@ -318,49 +377,66 @@ wifi_apply() {
     log "Wi-Fi and Travelmate restart in a second (a session over Wi-Fi may drop for a moment)"
 }
 
-next_station() { stations | sed -n 's/^tpk_sta_\([0-9]*\)_.*/\1/p' | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }
+# wifi_off: none of tunnel-puck's uplinks left: Travelmate off, the router's own stations
+# as they were, tunnel-puck's uplink network gone.
+wifi_off() {
+    if [ -f "$STATIONS_WAS" ]; then
+        while read -r x was; do
+            uci -q get "wireless.$x" >/dev/null || continue
+            if [ "$was" = - ]; then uci -q delete "wireless.$x.disabled" || true; else uci set "wireless.$x.disabled=$was"; fi
+            log "Wi-Fi station $x as it was"
+        done < "$STATIONS_WAS"
+        rm -f "${STATIONS_WAS:?}"
+    fi
+    uci set travelmate.global.trm_enabled=0
+    uci commit travelmate
+    uci commit wireless
+    /etc/init.d/travelmate stop >/dev/null 2>&1 || true
+    /etc/init.d/travelmate disable
+    ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
+    log "Wi-Fi restarts in a second, without Travelmate"
+}
+
+next_entry() { uplinks | sed -n 's/^tpk_up_\([0-9]*\)_.*/\1/p' | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }
 
 target_wifi_add() {
     need_trm; need WIFI_SSID
     wifi_base
-    n=$(ours "$WIFI_SSID" | sed -n 's/^tpk_sta_\([0-9]*\)_.*/\1/p' | head -n 1)
-    if [ -z "$n" ]; then
-        n=$(next_station)
-    fi
-    wifi_station "$n" "$WIFI_SSID" "$WIFI_PSK"
+    n=$(uplinks | awk -F: -v x="$WIFI_SSID" 'substr($0, length($1) + 2) == x {sub(/^tpk_up_/, "", $1); sub(/_.*/, "", $1); print $1; exit}')
+    [ -n "$n" ] || n=$(next_entry)
+    wifi_entry "$n" "$WIFI_SSID" "$WIFI_PSK"
     WIFI_PSK=""
     wifi_apply
     log "saved Wi-Fi '$WIFI_SSID': the puck joins it when it's in range (ethernet still wins when both work)"
 }
 
-# target_wifi_sync: tunnel-puck's networks become WIFI_LIST, in its order. Others are
-# left alone (listed by wifi list); one of ours this would remove is kept while it's
-# the uplink.
+# target_wifi_sync: tunnel-puck's uplinks become WIFI_LIST. Its own stations for networks
+# no longer listed go, unless one is the uplink right now; the router's own stay.
 target_wifi_sync() {
     need_trm
     wifi_base
+    for u in $(uplinks | cut -d: -f1); do uci delete "travelmate.$u"; done
     up=$(uplink) now=$(connected) n=1 keep=""
     while IFS= read -r line; do
         [ -n "$line" ] || continue
-        wifi_station "$n" "${line%%::*}" "${line#*::}"
-        keep="$keep ${line%%::*}"
-        log "Wi-Fi '${line%%::*}': number $n"
+        wifi_entry "$n" "${line%%::*}" "${line#*::}"
+        keep="$keep
+${line%%::*}"
+        log "Wi-Fi '${line%%::*}': uplink $n"
         n=$((n + 1))
     done <<EOF
 $WIFI_LIST
 EOF
     WIFI_LIST=""
-    while IFS=: read -r s ssid; do
-        case "$s" in tpk_sta_*) ;; *) continue ;; esac
-        num=$(printf '%s\n' "$s" | sed 's/^tpk_sta_\([0-9]*\)_.*/\1/')
-        [ "$num" -ge "$n" ] || continue
-        d=$(printf '%s\n' "$now" | awk -F: -v x="$ssid" '$1 == x {print $2; exit}')
+    while IFS=: read -r x ssid; do
+        case "$x" in tpk_sta_*) ;; *) continue ;; esac
+        printf '%s\n' "$keep" | grep -qxF -- "$ssid" && continue
+        d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
         if [ -n "$d" ] && [ "$d" = "$up" ]; then
             log "kept Wi-Fi '$ssid', not in the list, because it's the puck's uplink right now: plug in ethernet and sync again"
             continue
         fi
-        uci delete "wireless.$s"; uci -q delete "travelmate.tpk_up_${s#tpk_sta_}" || true
-        log "removed Wi-Fi '$ssid' ($s, not in the list)"
+        uci delete "wireless.$x"; log "removed Wi-Fi '$ssid' ($x, not in the list)"
     done <<EOF
 $(stations)
 EOF
@@ -370,96 +446,39 @@ EOF
 target_wifi_remove() {
     need_trm; need WIFI_SSID
     up=$(uplink) now=$(connected) found=""
-    while IFS=: read -r s ssid; do
-        [ -n "$s" ] || continue
+    while IFS=: read -r u ssid; do
+        [ -n "$u" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$ssid" = "$WIFI_SSID" ] || continue
-        case "$s" in tpk_sta_*) ;; *) log "'$ssid' ($s) isn't tunnel-puck's: left as it is"; continue ;; esac
-        d=$(printf '%s\n' "$now" | awk -F: -v x="$ssid" '$1 == x {print $2; exit}')
-        # The uplink isn't taken away, unless it's all of them and the stations set aside
-        # come back in their place.
-        if [ -n "$d" ] && [ "$d" = "$up" ] && ! { [ "$WIFI_SSID" = all ] && [ -s "$STATIONS_OFF" ]; }; then
+        d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
+        if [ -n "$d" ] && [ "$d" = "$up" ] && [ "$WIFI_SSID" != all ]; then
             die "'$ssid' is the puck's uplink right now: plug in ethernet first, then run this again"
         fi
-        found="$found $s"
+        found="$found $u"
     done <<EOF
-$(stations)
+$(uplinks)
 EOF
-    [ -n "$found" ] || { log "no saved Wi-Fi of tunnel-puck's named '$WIFI_SSID' (tpk-ctl wifi lists them)"; return 0; }
-    for s in $found; do
-        log "removed Wi-Fi '$(uci -q get "wireless.$s.ssid")' ($s)"
-        uci delete "wireless.$s"; uci -q delete "travelmate.tpk_up_${s#tpk_sta_}" || true
+    [ -n "$found" ] || { log "no Wi-Fi of tunnel-puck's named '$WIFI_SSID' (tpk-ctl wifi lists them)"; return 0; }
+    for u in $found; do
+        ssid=$(uci -q get "travelmate.$u.ssid"); x="tpk_sta_${u#tpk_up_}"
+        uci delete "travelmate.$u"
+        if uci -q get "wireless.$x" >/dev/null; then uci delete "wireless.$x"; log "removed Wi-Fi '$ssid' ($x)"
+        else log "Wi-Fi '$ssid' off Travelmate's list (the router's own station stays)"; fi
     done
-    if [ -z "$(stations | grep '^tpk_sta_')" ]; then
-        # None of tunnel-puck's left: the router's own Wi-Fi back, without Travelmate.
-        stations_back
-        uci set travelmate.global.trm_enabled=0
-        uci commit travelmate
-        uci commit wireless
-        /etc/init.d/travelmate stop >/dev/null 2>&1 || true
-        /etc/init.d/travelmate disable
-        ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
-        log "Wi-Fi restarts in a second, without Travelmate"
-        return 0
-    fi
+    uci commit travelmate
+    if [ -z "$(uplinks)" ]; then wifi_off; return 0; fi
     wifi_apply
 }
 
 # --- the ethernet port: the router's LAN, or the uplink (Phase 4) ---
 #
-# A travel router's one port is in the LAN bridge (br-lan). port wan takes it out, noting
-# the bridge's ports in PORT_SAVED, and makes it tunnel-puck's uplink tpk_wan (DHCP,
-# zone tpk_up, metric 100: ahead of the Wi-Fi's 600). port lan puts the bridge back as it
-# was. Applied two seconds later, detached: the cable may be this very session.
+# tunnel-puck-port (installed by tpk-ctl, beside tunnel-puck-exit) does it, so LuCI's
+# System > Startup (tunnel-puck-port: Start = the uplink, Stop = the LAN) and tpk-ctl
+# port run the same code. PORT_SAVED is its note of the LAN bridge's ports.
+PORT_HELPER=/usr/local/sbin/tunnel-puck-port
 PORT_SAVED=/etc/tunnel-puck/port-lan
 
-lan_bridge() { uci show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n 1; }
-
-port_apply() {
-    uci commit network
-    fw_commit
-    ( sleep 2; ubus call network reload; /etc/init.d/firewall reload ) </dev/null >/dev/null 2>&1 &
-    log "the network changes in two seconds (a session over that cable ends)"
-}
-
-port_lan() {
-    [ -f "$PORT_SAVED" ] || { log "the port is the LAN's already"; return 0; }
-    read -r b ports < "$PORT_SAVED"
-    uci set "network.$b.ports=$ports"
-    uci -q delete network.tpk_wan || true
-    if uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wan; then
-        uci del_list firewall.tpk_up_zone.network=tpk_wan; FW_CHANGED=1
-    fi
-    rm -f "${PORT_SAVED:?}"
-    port_apply
-    log "the port ($ports) is in the LAN again"
-}
-
-target_port() {
-    case "${1:-}" in
-        '') if [ -f "$PORT_SAVED" ]; then echo "PORT=wan"; else echo "PORT=lan"; fi ;;
-        wan)
-            if [ -f "$PORT_SAVED" ]; then log "the port is the uplink already"; return 0; fi
-            b=$(lan_bridge)
-            [ -n "$b" ] || die "no br-lan bridge to take the port from"
-            ports=$(uci -q get "network.$b.ports" || true)
-            [ -n "$ports" ] || die "br-lan has no ports to move"
-            set -- $ports
-            mkdir -p "${PORT_SAVED%/*}"
-            echo "$b $ports" > "$PORT_SAVED"
-            uci -q delete "network.$b.ports" || true
-            uci set network.tpk_wan=interface
-            uci set network.tpk_wan.proto=dhcp
-            uci set "network.tpk_wan.device=$1"
-            uci set network.tpk_wan.metric=100
-            fw_zone tpk_up_zone tpk_up REJECT
-            uci add_list firewall.tpk_up_zone.network=tpk_wan; FW_CHANGED=1
-            fw_forward tpk_fwd_up tpk tpk_up
-            port_apply
-            log "the port ($1) is the uplink now, by DHCP; port lan puts it back in the LAN" ;;
-        lan) port_lan ;;
-        *) die "port [wan|lan]" ;;
-    esac
-}
+port_helper() { [ -x "$PORT_HELPER" ] || die "$PORT_HELPER is missing (tpk-ctl link installs it)"; "$PORT_HELPER" "$@"; }
+target_port() { port_helper ${1:+"$1"}; }
 
 # --- check: what's here, and what would clash (reads only) ---
 
@@ -514,7 +533,7 @@ target_check() {
         esac
     done
     others=$(target_wifi_foreign | awk '{printf "%s%s", s, $0; s = ", "}')
-    [ -z "$others" ] || info "Wi-Fi stations tunnel-puck didn't make: $others (wifi sync sets them aside, and wifi remove all puts them back)"
+    [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (with tunnel-puck's Wi-Fi, Travelmate switches them on and off; wifi remove all puts them as they were)"
     foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -v '^tpk_up_' | tr '\n' ' ')
     [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
     if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
@@ -535,7 +554,11 @@ target_test_link_tpk() { fail "TPK_ROUTING=tpk isn't on OpenWrt pucks yet: use T
 target_undo_link() { :; }
 
 target_undo() {
-    [ ! -f "$PORT_SAVED" ] || port_lan
+    [ ! -f "$PORT_SAVED" ] || port_helper lan
+    for x in tunnel-puck tunnel-puck-port; do
+        [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }
+    done
+    rm -f "${PORT_HELPER:?}"
     rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
     # The links' zone goes; tunnel-puck's Wi-Fi uplink (tpk_up) stays with the Wi-Fi.
     for s in tpk_fwd_wan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done

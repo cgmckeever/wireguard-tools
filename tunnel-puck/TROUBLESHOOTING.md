@@ -30,6 +30,7 @@ For the steps in the [tunnel-puck README](README.md).
 | OpenWrt: `apk` can't read its package lists | the clock is at the image's build date (no battery): `init` and `link` set it; by hand, `ntpd -n -q -p pool.ntp.org` |
 | OpenWrt: no DHCP on the LAN, `unable to set dhcp-range` | the LAN has no prefix (a /32): `uci set network.lan.ipaddr=<address>/24; uci commit network; reload_config` |
 | OpenWrt: a fresh router at `192.168.1.1` answers as your home router | the same subnet as home: reach it at its IPv6 link-local address over the cable (`ssh root@fe80::...%<interface>`), then move its LAN |
-| OpenWrt: `Wi-Fi stations tunnel-puck didn't make` / they went off | Travelmate takes charge of every station: `wifi sync` sets the others aside (asking first) and `wifi remove all` puts them back |
+| OpenWrt: a Wi-Fi station shows disabled in LuCI | Travelmate switches off the stations it isn't using (one per network it can use): as meant. `wifi remove all` puts them as they were |
+| OpenWrt: the links stay down after a reboot | LuCI, System > Startup: is `tunnel-puck` enabled (and not stopped)? Its Start brings them up |
 | OpenWrt: after `port wan` the cable doesn't reach the router | as meant: reach it through the link (`../bin/tpk-ctl test` says `via the link to ...`), and `port lan` puts the port back |
 | OpenWrt: the Wi-Fi uplink is gone after `init` | `wifi up` on the router (a network restart can leave the stations down; `init` does this itself now) |

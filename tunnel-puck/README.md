@@ -166,10 +166,17 @@ with these differences:
 - **Its one ethernet port starts as the router's LAN:** keep it that way while
   you build it at home, reaching it over the cable, and move it to be the uplink
   before drop-off if the friend has a free port ([4.1](#41-network-connectivity-computer)).
-- **Wi-Fi through Travelmate,** which takes charge of every Wi-Fi station on the
-  router: `wifi add` and `wifi sync` ask first, then set aside the stations
-  tunnel-puck didn't make (saved whole on the router, then removed), and
-  `wifi remove all` puts them back as they were.
+- **Wi-Fi through Travelmate,** used its own way: one uplink network (the
+  router's, like `wwan`), and Travelmate's list of uplinks to pick from. A
+  station the router already has for a network in `wifi.conf` is used as it is;
+  tunnel-puck makes one only where there's none. Travelmate switches each
+  station on while it uses it and off otherwise, so they all stay in LuCI.
+  `wifi add` and `wifi sync` ask first; `wifi remove all` puts the router's own
+  stations as they were.
+- **Two switches in LuCI,** under System > Startup: `tunnel-puck` (Start and
+  Stop its links and jumps; Enable and Disable them at boot: the puck on or off)
+  and `tunnel-puck-port` (Start makes the ethernet port the uplink, Stop puts it
+  back in the LAN).
 - **It changes only what's its own,** by name: its interfaces (`wggw<n>`,
   `wgrtun<n>`, ...) and uci sections named `tpk_*`. `check` shows what's on the
   router, and anything that would clash.
@@ -719,10 +726,11 @@ to the next if one fails to connect; ethernet still wins when plugged in.
 alone. Edit the file and sync again to change it; `tpk-ctl all` syncs it
 too. With no `wifi.conf`, the puck's Wi-Fi is left as it is.
 
-On an OpenWrt puck, Travelmate runs this Wi-Fi. It takes charge of every Wi-Fi
-station on the router, so `wifi add` and `wifi sync` name the ones tunnel-puck
-didn't make, ask, and set them aside (saved whole, then removed);
-`wifi remove all` puts them back as they were and turns Travelmate off.
+On an OpenWrt puck, Travelmate runs this Wi-Fi, on the router's own uplink
+network. A station the router already has for a listed network is used as it
+is, and the others stay in LuCI, switched off while Travelmate doesn't use them.
+`wifi add` and `wifi sync` name them and ask first; `wifi remove all` puts them
+as they were and turns Travelmate off.
 
 **An OpenWrt puck's port (optional):** its one ethernet port is the router's LAN
 until you move it. To plug it into the friend's router, as a Pi is:
@@ -732,6 +740,9 @@ until you move it. To plug it into the friend's router, as a Pi is:
 ../bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
 ../bin/tpk-ctl port lan      # back in the router's LAN
 ```
+
+Or in LuCI, System > Startup: `tunnel-puck-port`'s **Start** (the uplink) and
+**Stop** (the LAN). The port keeps its role across reboots either way.
 
 After `port wan`, what's plugged into the port is no longer on the router's LAN,
 so `tpk-ctl` reaches it through the gateway's link: at home, check that
@@ -978,10 +989,13 @@ the gateway through a pipe.
 |---|---|---|
 | uci `network.wggw<n>`, `wgrtun<n>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
 | uci `firewall.tpk_zone`, `tpk_up_zone`, `tpk_fwd_*` | `link`, `wifi`, `port` | tunnel-puck's zones: the links and jumps, and its own uplinks |
+| `/etc/init.d/tunnel-puck`, `/etc/init.d/tunnel-puck-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
+| `/usr/local/sbin/tunnel-puck-port` | `link` | moves the port, and puts an uplink in tunnel-puck's zone (beside `tunnel-puck-exit`) |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
-| uci `network.tpk_wwan`, `wireless.tpk_sta_*`, `travelmate.tpk_up_*` | `wifi add`, `wifi sync` | the Wi-Fi uplink, its networks (with their passwords), and Travelmate's list of them |
-| `/etc/tunnel-puck/stations-off` | `wifi add`, `wifi sync` | Wi-Fi stations set aside, saved whole (mode 600), for `wifi remove all` |
+| uci `travelmate.tpk_up_*`, `wireless.tpk_sta_*` | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
+| uci `network.tpk_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own |
+| `/etc/tunnel-puck/stations-was` | `wifi add`, `wifi sync` | how the router's own stations were, for `wifi remove all` |
 | uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | the port as the uplink, and the LAN bridge's ports as they were |
 
 **On the gateway:**

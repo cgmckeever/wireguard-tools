@@ -17,6 +17,7 @@ from .session import Session
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"     # as wgt's jump test uses (wgt/const.py)
 EXIT_SCRIPT = "/usr/local/sbin/tunnel-puck-exit"
+PORT_SCRIPT = "/usr/local/sbin/tunnel-puck-port"   # OpenWrt pucks only
 TARGETS = ("debian", "openwrt")      # puck-<target>.sh
 
 
@@ -214,3 +215,8 @@ class Reach(Session):
         place = (f"sh -c 'mkdir -p {os.path.dirname(EXIT_SCRIPT)} && cat > {new} && chmod 755 {new} "
                  f"&& mv -f {new} {EXIT_SCRIPT}'")
         self.must(self.to("puck", f"{AS_ROOT} {place}", input_text=self.exit_script()).returncode)
+        if self.puck_target() == "openwrt":       # the port's helper too (LuCI's tunnel-puck-port runs it)
+            port, new = PORT_SCRIPT, f"{PORT_SCRIPT}.new"
+            place = f"sh -c 'cat > {new} && chmod 755 {new} && mv -f {new} {port}'"
+            with open(os.path.join(self.here, "tunnel-puck-port"), encoding="utf-8") as f:
+                self.must(self.to("puck", f"{AS_ROOT} {place}", input_text=f.read()).returncode)

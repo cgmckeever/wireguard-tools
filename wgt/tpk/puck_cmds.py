@@ -215,8 +215,8 @@ class PuckCmds(Status):
         others = [n for n in self.run("puck", "puck.sh", "wifi-foreign", capture=True)[1].splitlines() if n]
         if not others or os.environ.get("TPK_YES") == "1":
             return
-        if not ask_yes(f"On {self.puck_name}, Travelmate takes over the Wi-Fi: switch off {', '.join(others)} "
-                       "(not deleted; wifi remove all turns them back on)?"):
+        if not ask_yes(f"On {self.puck_name}, Travelmate takes charge of the Wi-Fi: it switches {', '.join(others)} "
+                       "on and off as it uses them (wifi remove all puts them as they were). Continue?"):
             die("stopped; the puck's Wi-Fi is as it was")
 
     def cmd_check(self) -> int:

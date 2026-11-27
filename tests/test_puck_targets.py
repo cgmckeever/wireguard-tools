@@ -46,7 +46,8 @@ def test_puck_sh_calls_only_listed_targets():
     assert called <= listed()
 
 
-@pytest.mark.parametrize("script", ["ids.sh", "puck-lib.sh", *TARGETS, "puck.sh", "gateway.sh", "tunnel-puck-exit"])
+@pytest.mark.parametrize("script", ["ids.sh", "puck-lib.sh", *TARGETS, "puck.sh", "gateway.sh", "tunnel-puck-exit",
+                                    "tunnel-puck-port"])
 def test_parses(script):
     r = subprocess.run(["sh", "-n", str(SCRIPTS / script)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
