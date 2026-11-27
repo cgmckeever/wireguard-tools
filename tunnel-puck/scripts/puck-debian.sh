@@ -164,6 +164,8 @@ wifi_keyfile() {
     echo "$file"
 }
 
+target_wifi_foreign() { :; }    # NetworkManager keeps the others: nothing is switched off
+
 target_wifi_add() {
     need_nm; need WIFI_SSID
     wifi_keyfile "$WIFI_SSID" "$WIFI_PSK" 0 >/dev/null

@@ -27,6 +27,8 @@
 #   wifi-remove          remove the saved Wi-Fi network WIFI_SSID (all: every one)
 #   wifi-sync            make tunnel-puck's saved Wi-Fi match WIFI_LIST ("ssid::password"
 #                        lines, most preferred first): the first gets the highest priority
+#   wifi-foreign         the Wi-Fi stations a wifi-add or wifi-sync would switch off (OpenWrt:
+#                        Travelmate takes every station over), one a line
 #   status               the puck at a glance, as lines for tpk-ctl status: UPLINK=, LAN=,
 #                        WIFI=, IP=, then "HS <interface> <seconds since its handshake, none, or down>"
 #   test                 PASS/FAIL for the puck itself (cloudflared, uplink, Wi-Fi, public IP)
@@ -58,6 +60,7 @@ main() {
         wifi-add) target_wifi_add ;;
         wifi-sync) target_wifi_sync ;;
         wifi-remove) target_wifi_remove ;;
+        wifi-foreign) target_wifi_foreign ;;
         status) do_status ;;
         test) do_test ;;
         test-link) do_test_link ;;

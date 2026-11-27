@@ -206,6 +206,18 @@ class PuckCmds(Status):
                 kept.append(line)
         return "\n".join(kept)
 
+    def confirm_takeover(self) -> None:
+        """Before Wi-Fi changes on a puck whose Wi-Fi tool takes over every station (OpenWrt's
+        Travelmate): name the stations it would switch off, and ask (TPK_YES=1: yes)."""
+        if self.dry or self.puck_target() != "openwrt":
+            return
+        others = [n for n in self.run("puck", "puck.sh", "wifi-foreign", capture=True)[1].splitlines() if n]
+        if not others or os.environ.get("TPK_YES") == "1":
+            return
+        if not ask_yes(f"On {self.puck_name}, Travelmate takes over the Wi-Fi: switch off {', '.join(others)} "
+                       "(not deleted; wifi remove all turns them back on)?"):
+            die("stopped; the puck's Wi-Fi is as it was")
+
     def cmd_wifi(self, args: List[str]) -> None:
         sub = args[0] if args else "list"
         if sub == "list":
@@ -221,6 +233,7 @@ class PuckCmds(Status):
                     die("a Wi-Fi password is 8 to 63 characters")
                 self.extra["WIFI_PSK"] = pw
             self.install_exit_script()
+            self.confirm_takeover()
             self.must(self.run("puck", "puck.sh", "wifi-add")[0])
             self.extra["WIFI_PSK"] = ""
         elif sub == "remove":
@@ -232,6 +245,7 @@ class PuckCmds(Status):
         elif sub == "sync":
             self.extra["WIFI_LIST"] = self.wifi_list()
             self.install_exit_script()
+            self.confirm_takeover()
             self.must(self.run("puck", "puck.sh", "wifi-sync")[0])
             self.extra["WIFI_LIST"] = ""
         else:
