@@ -44,8 +44,8 @@ has_proto() { ubus call network get_proto_handlers 2>/dev/null | grep -q "\"$1\"
 
 target_init() {
     pkg_add curl travelmate wireguard-tools kmod-wireguard
-    # LuCI, when the router has it, shows the WireGuard interfaces with its protocol page.
-    [ ! -d /www/luci-static ] || pkg_add luci-proto-wireguard
+    # LuCI, when the router has it: its pages for WireGuard interfaces and for Travelmate.
+    [ ! -d /www/luci-static ] || pkg_add luci-proto-wireguard luci-app-travelmate
     if [ -n "$CF_TOKEN" ]; then
         die "no cloudflared on an OpenWrt puck (too big for most routers): empty SSH_CLOUDFLARE in its puck.conf"
     fi

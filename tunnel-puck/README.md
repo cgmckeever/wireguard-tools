@@ -156,7 +156,8 @@ with these differences:
 
 - **What it needs:** OpenWrt 22.03 or later (fw4), about 400 KB of free flash,
   and root ssh with your key. `init` installs WireGuard, Travelmate and curl
-  with the router's own package manager (apk or opkg).
+  with the router's own package manager (apk or opkg), and with LuCI its
+  pages for WireGuard and Travelmate.
 - **`TPK_ROUTING="wgt"` only:** `tpk` routing needs the DNS resolver, which an
   OpenWrt puck doesn't have yet.
 - **No emergency door:** cloudflared is too big for most routers, so leave
