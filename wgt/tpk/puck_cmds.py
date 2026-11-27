@@ -263,10 +263,10 @@ class PuckCmds(Status):
             die("stopped; the puck is still on")
         verb = "reboot" if what == "reboot" else "poweroff"
         if self.dry:
-            log(f"[dry-run] on {self.puck}: systemctl {verb}")
+            log(f"[dry-run] on {self.puck}: {verb}")
             return
         from .reach import AS_ROOT
-        self.to("puck", f"{AS_ROOT} systemctl {verb}", quiet_err=True)
+        self.to("puck", f"{AS_ROOT} {verb}", quiet_err=True)         # reboot(8), poweroff(8): systemd's and BusyBox's
         if what == "shutdown":
             log(f"{self.puck_name} is shutting down: unplug it once its activity light has stopped (about 10 seconds)")
             return

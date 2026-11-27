@@ -43,6 +43,7 @@ put() {
 
 # keypair <name>: make $WG/<name>.key if missing (never printed), write .pub, print the public key.
 keypair() {
+    [ -d "$WG" ] || { mkdir -p "$WG"; chmod 700 "$WG"; }    # Debian's wireguard-tools makes it; OpenWrt's doesn't
     [ -s "$WG/$1.key" ] || { wg genkey > "$WG/$1.key"; log "made $WG/$1.key"; }
     chmod 600 "$WG/$1.key"
     wg pubkey < "$WG/$1.key" > "$WG/$1.pub"

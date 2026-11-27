@@ -10,6 +10,6 @@ $ tpk-ctl home reboot
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
-  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S systemctl reboot
+  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S reboot
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 --- files
