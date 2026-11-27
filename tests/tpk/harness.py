@@ -73,7 +73,7 @@ class Bench:
         self.home = tmp / "home"
         self.fake = tmp / "fake"
         (self.repo / "bin").mkdir(parents=True)
-        for name in ("wgt", "tunnel-puck"):
+        for name in ("wgt", "tunnel-puck", "openwrt"):
             (self.repo / name).symlink_to(REPO / name)
         (self.repo / "bin" / "tpk-ctl").symlink_to(REPO / "bin" / "tpk-ctl")
         (self.fake / "bin").mkdir(parents=True)

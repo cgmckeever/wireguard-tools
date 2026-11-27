@@ -21,7 +21,8 @@ wgt/                      the package (Python 3.8+, standard library only)
                           What runs on the puck and the gateway stays shell (tunnel-puck/scripts/): ids.sh, the one
                           home of a link's names and numbers (tpk-ctl asks it with sh); puck.sh's steps, on
                           puck-lib.sh (shared) and one target per OS, puck-<target>.sh (the functions puck-lib.sh
-                          lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own
+                          lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own.
+                          On OpenWrt, openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share
   const.py, errors.py     paths (Paths, one helper per file) and constants; WgtError
   config.py               settings: flag > env > saved > default, validation
   store.py                the server files: state, clients.db, exits.db (jumps), exits.routes, devices.db, disabled,

@@ -1,0 +1,313 @@
+# openwrt-lib.sh: what OpenWrt targets share (tunnel-puck's puck-openwrt.sh, and wrt's
+# router script): packages and the clock, netifd's protocols, firewall helpers, and Wi-Fi
+# through Travelmate. Streamed by tpk-ctl and wrt-ctl ahead of the target's own script,
+# which defines first: log, die, need, put and uplink, and these names of its own:
+#   OWN       its uci prefix (tpk, wr): sections OWN_sta_*, OWN_up_*, OWN_wwan
+#   OWNER     its name in messages (tunnel-puck, wrt); CTL, its command (tpk-ctl, wrt-ctl)
+#   THING     what the router is to it (puck, router); OWN_DIR, its notes (/etc/tunnel-puck)
+#   own_uplink_zone <network>   puts a network it makes in its uplink firewall zone
+
+# --- packages and the clock ---
+
+# sync_clock: apk refuses its package lists while the clock is at the image's build
+# date (a router without a battery starts there), so set it first.
+sync_clock() {
+    ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 || log "couldn't reach pool.ntp.org for the time (no internet yet?)"
+}
+
+pkg_has() {
+    if command -v apk >/dev/null; then apk info -e "$1" >/dev/null 2>&1
+    else opkg status "$1" 2>/dev/null | grep -q '^Status:.* installed'; fi
+}
+
+# pkg_add <package>...: install the ones that are missing.
+pkg_add() {
+    missing=""
+    for p in "$@"; do pkg_has "$p" || missing="$missing $p"; done
+    [ -n "$missing" ] || return 0
+    sync_clock
+    log "installing$missing"
+    if command -v apk >/dev/null; then
+        apk update >/dev/null && apk add $missing >/dev/null || die "apk add$missing failed"
+    else
+        opkg update >/dev/null && opkg install $missing >/dev/null || die "opkg install$missing failed"
+    fi
+}
+
+# has_proto <name>: netifd has that protocol's handler (it reads them when it starts).
+has_proto() { ubus call network get_proto_handlers 2>/dev/null | grep -q "\"$1\": {"; }
+
+# --- the firewall: helpers for the owner's own zones ---
+
+# fw_zone <section> <name> <masq>: a zone of the owner's, if it isn't there.
+fw_zone() {
+    uci -q get "firewall.$1" >/dev/null && return 0
+    uci set "firewall.$1=zone"
+    uci set "firewall.$1.name=$2"
+    uci set "firewall.$1.input=$3"
+    uci set "firewall.$1.output=ACCEPT"
+    uci set "firewall.$1.forward=REJECT"
+    FW_CHANGED=1
+}
+
+# fw_forward <section> <from> <to>
+fw_forward() {
+    uci -q get "firewall.$1" >/dev/null && return 0
+    uci set "firewall.$1=forwarding"
+    uci set "firewall.$1.src=$2"
+    uci set "firewall.$1.dest=$3"
+    FW_CHANGED=1
+}
+
+fw_commit() {
+    [ "${FW_CHANGED:-0}" = 1 ] || return 0
+    uci commit firewall
+    /etc/init.d/firewall reload >/dev/null 2>&1
+    FW_CHANGED=0
+}
+
+# --- Wi-Fi, through Travelmate ---
+#
+# Travelmate's own way: one uplink network that every station is on (the router's, as
+# wwan, if it has one; else ${OWNER}'s ${OWN}_wwan, zone tpk_up), and a list of uplinks
+# it picks from (travelmate.${OWN}_up_<n>_<radio>, one per network in wifi.conf and radio).
+# A station the router already has for that network is used as it is; ${OWNER} makes
+# one (wireless.${OWN}_sta_<n>_<radio>) only where there's none. Travelmate switches each
+# station on while it uses it and off otherwise, so the others show in LuCI, disabled;
+# STATIONS_WAS notes how each of the router's own was, for wifi remove all.
+
+STATIONS_WAS="$OWN_DIR/stations-was"
+STATIONS_OFF="$OWN_DIR/stations-off"      # stations set aside before 2026-11-28: put back
+
+owrt_has_wifi() { [ -x /etc/init.d/travelmate ]; }
+need_trm() { owrt_has_wifi || die "Wi-Fi needs Travelmate (${CTL} init installs it)"; }
+
+# stations: every Wi-Fi station, "<section>:<ssid>"; radios: the radios.
+stations() {
+    uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.mode='sta'$/\1/p" | while read -r s; do
+        printf '%s:%s\n' "$s" "$(uci -q get "wireless.$s.ssid")"
+    done
+}
+radios() { uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p"; }
+# connected: the network each station is on now, "<ssid>:<device>".
+connected() {
+    iwinfo 2>/dev/null | awk '/ESSID:/ {d = $1; s = $0; sub(/.*ESSID: "/, "", s); sub(/".*/, "", s)}
+        /Mode: Client/ {print s ":" d}'
+}
+# station_on <radio> <ssid>: the station for that network on that radio, if any: the
+# router's own first, then ${OWNER}'s.
+station_on() {
+    for x in $(owrt_wifi_foreign | cut -d' ' -f1) $(stations | cut -d: -f1 | grep "^${OWN}_sta_"); do
+        [ "$(uci -q get "wireless.$x.device")" = "$1" ] && [ "$(uci -q get "wireless.$x.ssid")" = "$2" ] && { echo "$x"; return 0; }
+    done
+    return 0
+}
+# uplinks: ${OWNER}'s uplink entries, "<section>:<ssid>".
+uplinks() {
+    uci -q show travelmate | sed -n "s/^travelmate\.\(${OWN}_up_[^.]*\)=uplink\$/\1/p" | while read -r u; do
+        printf '%s:%s\n' "$u" "$(uci -q get "travelmate.$u.ssid")"
+    done
+}
+
+owrt_wifi_names() { stations | cut -d: -f2- | awk '!seen[$0]++' | awk '{printf "%s%s", s, $0; s = ", "}'; }
+
+owrt_wifi_list() {
+    need_trm
+    up=$(uplink) now=$(connected) mine=$(uplinks | cut -d: -f2-)
+    printf 'uplink now: %s\n' "$up"
+    list=$(stations | cut -d: -f2- | awk '!seen[$0]++')
+    if [ -z "$list" ]; then echo "saved Wi-Fi: none (the ${THING} uses ethernet only)"; return 0; fi
+    echo "saved Wi-Fi (Travelmate joins the listed ones in range; ethernet wins when both work):"
+    printf '%s\n' "$list" | while IFS= read -r n; do
+        d=$(printf '%s\n' "$now" | awk -F: -v n="$n" '$1 == n {print $2; exit}')
+        note=""; printf '%s\n' "$mine" | grep -qxF -- "$n" || note="  (not in the list: Travelmate keeps it off)"
+        if [ -z "$d" ]; then echo "  $n$note"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)$note"
+        else echo "  $n  (connected)$note"; fi
+    done
+}
+
+# owrt_wifi_foreign: the router's own stations, which Travelmate takes charge of (${CTL} asks first).
+owrt_wifi_foreign() { stations | awk -F: -v own="${OWN}_sta_" 'index($1, own) != 1 {print $1 " (" substr($0, length($1) + 2) ")"}'; }
+
+# stations_back_aside: stations an older ${OWNER} set aside (saved, then removed), back.
+stations_back_aside() {
+    [ -f "$STATIONS_OFF" ] || return 0
+    while IFS= read -r line; do
+        eval "uci set $line"
+        case "$line" in *=wifi-iface) x=${line%%=*}; log "Wi-Fi station ${x#wireless.} back from being set aside" ;; esac
+    done < "$STATIONS_OFF"
+    rm -f "${STATIONS_OFF:?}"
+}
+
+# uplink_net: Travelmate's uplink network: the one the router's own stations are on; else
+# the one chosen before; else ${OWNER}'s ${OWN}_wwan, made with its zone.
+uplink_net() {
+    for x in $(owrt_wifi_foreign | cut -d' ' -f1); do
+        n=$(uci -q get "wireless.$x.network" || true)
+        [ -z "$n" ] || ! uci -q get "network.$n" >/dev/null || { echo "$n"; return 0; }
+    done
+    n=$(uci -q get travelmate.global.trm_iface || true)
+    if [ -n "$n" ] && uci -q get "network.$n" >/dev/null && [ "$(uci -q get travelmate.global.trm_enabled)" = 1 ]; then echo "$n"; return 0; fi
+    if ! uci -q get network.${OWN}_wwan >/dev/null; then
+        uci set network.${OWN}_wwan=interface
+        uci set network.${OWN}_wwan.proto=dhcp
+        uci set network.${OWN}_wwan.metric=600     # behind a wired uplink when both work
+        uci commit network
+    fi
+    own_uplink_zone "${OWN}_wwan" >&2       # the caller's: its uplink zone, with this network in it
+    /etc/init.d/firewall reload >/dev/null 2>&1
+    echo ${OWN}_wwan
+}
+
+# wifi_base: Travelmate on, on its uplink network; how the router's own stations were, noted once.
+wifi_base() {
+    stations_back_aside
+    if [ ! -f "$STATIONS_WAS" ]; then
+        mkdir -p "${STATIONS_WAS%/*}"
+        for x in $(owrt_wifi_foreign | cut -d' ' -f1); do echo "$x $(uci -q get "wireless.$x.disabled" || echo -)"; done > "$STATIONS_WAS"
+    fi
+    UPNET=$(uplink_net)
+    uci set travelmate.global.trm_enabled=1
+    uci set "travelmate.global.trm_iface=$UPNET"
+    uci set travelmate.global.trm_captive=0
+    uci commit travelmate
+    [ "$UPNET" = ${OWN}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
+    if [ "$UPNET" != ${OWN}_wwan ] && uci -q get network.${OWN}_wwan >/dev/null; then
+        uci delete network.${OWN}_wwan; uci commit network                  # ${OWNER}'s own, not needed now
+        if uci -q get firewall.${OWN}_up_zone.network | tr ' ' '\n' | grep -qx ${OWN}_wwan; then
+            uci del_list firewall.${OWN}_up_zone.network=${OWN}_wwan; uci commit firewall
+        fi
+    fi
+}
+
+# wifi_entry <n> <ssid> <password or empty>: on each radio, the router's station for it
+# (as it is) or ${OWNER}'s ${OWN}_sta_<n>_<radio>, and the uplink entry ${OWN}_up_<n>_<radio>.
+wifi_entry() {
+    case "$2" in *"
+"*|'') die "a network name can't be empty or hold a line break" ;; esac
+    for r in $(radios); do
+        x=$(station_on "$r" "$2")
+        case "$x" in
+            ''|${OWN}_sta_*)
+                x="${OWN}_sta_$1_$r"
+                uci set "wireless.$x=wifi-iface"
+                uci set "wireless.$x.device=$r"
+                uci set "wireless.$x.mode=sta"
+                uci set "wireless.$x.network=$UPNET"
+                uci set "wireless.$x.ssid=$2"
+                if [ -n "$3" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci set "wireless.$x.key=$3"
+                else uci set "wireless.$x.encryption=none"; fi
+                uci set "wireless.$x.disabled=1" ;;        # Travelmate turns on the one it uses
+            *) log "Wi-Fi '$2' on $r: the router's own station $x, as it is"
+               ! uci -q get "wireless.${OWN}_sta_$1_$r" >/dev/null || uci delete "wireless.${OWN}_sta_$1_$r" ;;    # no duplicate
+        esac
+        u="${OWN}_up_$1_$r"
+        uci set "travelmate.$u=uplink"
+        uci set "travelmate.$u.device=$r"
+        uci set "travelmate.$u.ssid=$2"
+        uci set "travelmate.$u.enabled=1"
+    done
+    uci commit travelmate
+}
+
+# wifi_apply: commit, then Wi-Fi and Travelmate restart a second later, detached: the
+# ssh session this runs in may be over that Wi-Fi.
+wifi_apply() {
+    uci commit wireless
+    /etc/init.d/travelmate enable
+    ( sleep 1; wifi reload; /etc/init.d/travelmate restart ) </dev/null >/dev/null 2>&1 &
+    log "Wi-Fi and Travelmate restart in a second (a session over Wi-Fi may drop for a moment)"
+}
+
+# wifi_off: none of ${OWNER}'s uplinks left: Travelmate off, the router's own stations
+# as they were, ${OWNER}'s uplink network gone.
+wifi_off() {
+    if [ -f "$STATIONS_WAS" ]; then
+        while read -r x was; do
+            uci -q get "wireless.$x" >/dev/null || continue
+            if [ "$was" = - ]; then uci -q delete "wireless.$x.disabled" || true; else uci set "wireless.$x.disabled=$was"; fi
+            log "Wi-Fi station $x as it was"
+        done < "$STATIONS_WAS"
+        rm -f "${STATIONS_WAS:?}"
+    fi
+    uci set travelmate.global.trm_enabled=0
+    uci commit travelmate
+    uci commit wireless
+    /etc/init.d/travelmate stop >/dev/null 2>&1 || true
+    /etc/init.d/travelmate disable
+    ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
+    log "Wi-Fi restarts in a second, without Travelmate"
+}
+
+next_entry() { uplinks | sed -n "s/^${OWN}_up_\\([0-9]*\\)_.*/\\1/p" | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }
+
+owrt_wifi_add() {
+    need_trm; need WIFI_SSID
+    wifi_base
+    n=$(uplinks | awk -F: -v x="$WIFI_SSID" -v own="${OWN}_up_" 'substr($0, length($1) + 2) == x {$1 = substr($1, length(own) + 1); sub(/_.*/, "", $1); print $1; exit}')
+    [ -n "$n" ] || n=$(next_entry)
+    wifi_entry "$n" "$WIFI_SSID" "$WIFI_PSK"
+    WIFI_PSK=""
+    wifi_apply
+    log "saved Wi-Fi '$WIFI_SSID': the ${THING} joins it when it's in range (ethernet still wins when both work)"
+}
+
+# owrt_wifi_sync: ${OWNER}'s uplinks become WIFI_LIST. Its own stations for networks
+# no longer listed go, unless one is the uplink right now; the router's own stay.
+owrt_wifi_sync() {
+    need_trm
+    wifi_base
+    for u in $(uplinks | cut -d: -f1); do uci delete "travelmate.$u"; done
+    up=$(uplink) now=$(connected) n=1 keep=""
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        wifi_entry "$n" "${line%%::*}" "${line#*::}"
+        keep="$keep
+${line%%::*}"
+        log "Wi-Fi '${line%%::*}': uplink $n"
+        n=$((n + 1))
+    done <<EOF
+$WIFI_LIST
+EOF
+    WIFI_LIST=""
+    while IFS=: read -r x ssid; do
+        case "$x" in ${OWN}_sta_*) ;; *) continue ;; esac
+        printf '%s\n' "$keep" | grep -qxF -- "$ssid" && continue
+        d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
+        if [ -n "$d" ] && [ "$d" = "$up" ]; then
+            log "kept Wi-Fi '$ssid', not in the list, because it's the ${THING}'s uplink right now: plug in ethernet and sync again"
+            continue
+        fi
+        uci delete "wireless.$x"; log "removed Wi-Fi '$ssid' ($x, not in the list)"
+    done <<EOF
+$(stations)
+EOF
+    wifi_apply
+}
+
+owrt_wifi_remove() {
+    need_trm; need WIFI_SSID
+    up=$(uplink) now=$(connected) found=""
+    while IFS=: read -r u ssid; do
+        [ -n "$u" ] || continue
+        [ "$WIFI_SSID" = all ] || [ "$ssid" = "$WIFI_SSID" ] || continue
+        d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
+        if [ -n "$d" ] && [ "$d" = "$up" ] && [ "$WIFI_SSID" != all ]; then
+            die "'$ssid' is the ${THING}'s uplink right now: plug in ethernet first, then run this again"
+        fi
+        found="$found $u"
+    done <<EOF
+$(uplinks)
+EOF
+    [ -n "$found" ] || { log "no Wi-Fi of ${OWNER}'s named '$WIFI_SSID' (${CTL} wifi lists them)"; return 0; }
+    for u in $found; do
+        ssid=$(uci -q get "travelmate.$u.ssid"); x="${OWN}_sta_${u#${OWN}_up_}"
+        uci delete "travelmate.$u"
+        if uci -q get "wireless.$x" >/dev/null; then uci delete "wireless.$x"; log "removed Wi-Fi '$ssid' ($x)"
+        else log "Wi-Fi '$ssid' off Travelmate's list (the router's own station stays)"; fi
+    done
+    uci commit travelmate
+    if [ -z "$(uplinks)" ]; then wifi_off; return 0; fi
+    wifi_apply
+}
+

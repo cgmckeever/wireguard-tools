@@ -51,3 +51,9 @@ def test_puck_sh_calls_only_listed_targets():
 def test_parses(script):
     r = subprocess.run(["sh", "-n", str(SCRIPTS / script)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_the_openwrt_library_parses():
+    lib = SCRIPTS.parent.parent / "openwrt" / "scripts" / "openwrt-lib.sh"
+    r = subprocess.run(["sh", "-n", str(lib)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

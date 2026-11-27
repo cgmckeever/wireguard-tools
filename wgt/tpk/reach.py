@@ -162,10 +162,17 @@ class Reach(Session):
             if not quiet_err:
                 log(f"[dry-run] on {where}: {script} {joined}")
             return 0, ""
-        parts = ["ids.sh", *(["puck-lib.sh", f"puck-{self.puck_target()}.sh"] if who == "puck" else []), script]
+        parts = [os.path.join(self.here, "ids.sh")]
+        if who == "puck":
+            target = self.puck_target()
+            parts.append(os.path.join(self.here, "puck-lib.sh"))
+            if target == "openwrt":          # what OpenWrt targets share, ahead of the puck's own
+                parts.append(os.path.join(self.repo, "openwrt", "scripts", "openwrt-lib.sh"))
+            parts.append(os.path.join(self.here, f"puck-{target}.sh"))
+        parts.append(os.path.join(self.here, script))
         text = self.sent_vars()
         for part in parts:
-            with open(os.path.join(self.here, part), encoding="utf-8") as f:
+            with open(part, encoding="utf-8") as f:
                 text += f.read()
         r = self.to(who, f"{AS_ROOT} sh -s -- {joined}", input_text=text, capture=capture or quiet_out,
                     quiet_err=quiet_err)
