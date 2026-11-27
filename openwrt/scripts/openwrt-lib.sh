@@ -76,8 +76,9 @@ fw_commit() {
 # station on while it uses it and off otherwise, so the others show in LuCI, disabled;
 # STATIONS_WAS notes how each of the router's own was, for wifi remove all.
 
-STATIONS_WAS="$OWN_DIR/stations-was"
-STATIONS_OFF="$OWN_DIR/stations-off"      # stations set aside before 2026-11-28: put back
+# notes: where they are, from the target's OWN_DIR (set after this file is read, so
+# worked out when used). STATIONS_OFF: stations set aside before 2026-11-28, put back.
+notes() { STATIONS_WAS="${OWN_DIR:?}/stations-was" STATIONS_OFF="${OWN_DIR:?}/stations-off"; }
 
 owrt_has_wifi() { [ -x /etc/init.d/travelmate ]; }
 need_trm() { owrt_has_wifi || die "Wi-Fi needs Travelmate (${CTL} init installs it)"; }
@@ -131,6 +132,7 @@ owrt_wifi_foreign() { stations | awk -F: -v own="${OWN}_sta_" 'index($1, own) !=
 
 # stations_back_aside: stations an older ${OWNER} set aside (saved, then removed), back.
 stations_back_aside() {
+    notes
     [ -f "$STATIONS_OFF" ] || return 0
     while IFS= read -r line; do
         eval "uci set $line"
@@ -161,6 +163,7 @@ uplink_net() {
 
 # wifi_base: Travelmate on, on its uplink network; how the router's own stations were, noted once.
 wifi_base() {
+    notes
     stations_back_aside
     if [ ! -f "$STATIONS_WAS" ]; then
         mkdir -p "${STATIONS_WAS%/*}"
@@ -222,6 +225,7 @@ wifi_apply() {
 # wifi_off: none of ${OWNER}'s uplinks left: Travelmate off, the router's own stations
 # as they were, ${OWNER}'s uplink network gone.
 wifi_off() {
+    notes
     if [ -f "$STATIONS_WAS" ]; then
         while read -r x was; do
             uci -q get "wireless.$x" >/dev/null || continue

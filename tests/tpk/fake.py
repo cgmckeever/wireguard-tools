@@ -42,7 +42,7 @@ def lookup(table, key, prefix=False):
 def script_run(where, remote, data):
     """A puck.sh or gateway.sh streamed in: log it, answer it."""
     step = remote.split(" sh -s -- ", 1)[1].strip()
-    name = "puck.sh" if "\n# puck.sh <step>" in data else "gateway.sh" if "\n# gateway.sh <step>" in data else "?"
+    name = next((n for n in ("puck.sh", "gateway.sh", "router.sh") if f"\n# {n} <step>" in data), "?")
     sent = []
     for line in data.splitlines():
         if line.startswith("#"):           # ids.sh starts: the settings are all before it

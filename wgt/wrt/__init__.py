@@ -1,0 +1,431 @@
+"""wrt-ctl: an OpenWrt router's WireGuard routing, from your computer (bin/wrt-ctl).
+
+A router is a device in the store: its tunnels are the configs in
+devices/<device>/config/ (wgt-ctl delivers them and keeps them current), and its own
+settings are fleet/openwrt/<device>/ (router.conf: how to reach it; wifi.conf:
+name::password lines). wrt-ctl streams openwrt/scripts/router.sh (after the shared
+openwrt-lib.sh) to it over ssh, and installs the wrt helper and LuCI's WireGuard
+Routing page there."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from typing import Dict, List, Optional, Tuple
+
+from ..ctl import home
+from ..errors import WgtError
+from ..tpk.core import (
+    Stop,
+    ask_yes,
+    die,
+    have_tty,
+    log,
+    out,
+    private_dir,
+    q,
+    read_settings,
+    shown,
+    valid_psk,
+    write_private,
+)
+
+PROG = "wrt-ctl"
+COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ssh",
+            "reboot", "undo"]
+AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
+HELPER = "/usr/local/sbin/wrt"
+LUCI_FILES = (
+    ("luci/wrt.js", "/www/luci-static/resources/view/wrt.js", "644"),
+    ("luci/menu.json", "/usr/share/luci/menu.d/luci-app-wrt.json", "644"),
+    ("luci/acl.json", "/usr/share/rpcd/acl.d/luci-app-wrt.json", "644"),
+)
+SENT = ["DEVICE", "WANT_WIFI", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST", "TUNNELS"]
+TEMPLATE = '''# wrt-ctl settings for one OpenWrt router: an OpenWrt router as a WireGuard client router.
+# The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
+# that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
+SSH="root@{address}"           # how ssh reaches it: root, with your key
+'''
+
+
+def usage() -> str:
+    return f"""{PROG} new <router> [<address>] [--wifi]   its settings, fleet/openwrt/<router>/ (named as its device)
+{PROG} [<router>] config                  the settings, and the tunnels the device's configs make
+{PROG} [<router>] check                   on the router, reads only: what's there, and what would clash
+{PROG} [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
+{PROG} [<router>] sync                    the device's configs become its tunnels (wr_*); the wrt helper, services, page
+{PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
+{PROG} [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
+{PROG} [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down)
+{PROG} [<router>] killswitch [on|off]      on: the LAN reaches the internet only through a tunnel
+{PROG} [<router>] status                  the tunnels, the one in use, the kill switch
+{PROG} [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
+{PROG} [<router>] ssh [<command>]          a shell (or a command) on the router
+{PROG} [<router>] reboot                  restart it
+{PROG} [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
+
+configured routers: {' '.join(routers()) or 'none yet (wrt-ctl new <router>)'}"""
+
+
+# --- the store ---
+
+def routers_dir() -> str:
+    try:
+        return home.openwrt_dir()
+    except WgtError as e:
+        raise Stop(1, f"{PROG}: {e}") from None
+
+
+def routers() -> List[str]:
+    d = routers_dir()
+    try:
+        return sorted(n for n in os.listdir(d) if os.path.exists(os.path.join(d, n, "router.conf")))
+    except OSError:
+        return []
+
+
+def clean(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def tunnel_names(files: List[str], device: str) -> List[Tuple[str, str]]:
+    """(tunnel, file) for each config: wr_<server>[_wp][<the rest>], 15 characters at most
+    (Linux's limit), as fruitsalad's were named: dengar.warp.chi-us -> wr_dengar_wpchi."""
+    taken: Dict[str, str] = {}
+    found = []
+    for f in sorted(files):
+        base = os.path.basename(f)[:-len(".conf")]
+        if base.endswith("." + device):
+            base = base[:-len(device) - 1]
+        words = base.split(".")
+        server, rest = clean(words[0])[:6], words[1:]
+        wp = "wp" if "warp" in rest else ""
+        tail = clean("".join(w for w in rest if w != "warp"))
+        name = f"wr_{server}" + (f"_{wp}{tail}" if wp or tail else "")
+        if len(name) > 15:
+            head = f"wr_{server}_{wp}"
+            keep = 15 - len(head)
+            name = head + (tail[:2] + tail[-3:] if keep >= 5 else tail[:keep])
+        n, base_name = 2, name
+        while name in taken:
+            name = base_name[:15 - len(str(n))] + str(n)
+            n += 1
+        taken[name] = f
+        found.append((name, f))
+    return found
+
+
+def device_configs(device: str) -> List[str]:
+    """The configs a router's tunnels come from: devices/<device>/config/*.conf, without
+    wireguard-tunnels' warped.* (those run inside their carrier, on its Mac)."""
+    d = home.config_dir(device)
+    try:
+        names = os.listdir(d)
+    except OSError:
+        return []
+    return sorted(os.path.join(d, n) for n in names if n.endswith(".conf") and not n.lower().startswith("warped."))
+
+
+# --- one run ---
+
+class Wrt:
+    def __init__(self, repo: str):
+        self.repo = repo
+        self.scripts = os.path.join(repo, "openwrt", "scripts")
+        self.wgt_ctl = os.path.join(repo, "bin", "wgt-ctl")
+        self.dry = bool(os.environ.get("TPK_DRY_RUN", "") or os.environ.get("WRT_DRY_RUN", ""))
+        self.name = ""
+        self.conf = ""
+        self.ssh = ""
+        self.extra: Dict[str, str] = dict.fromkeys(SENT, "")
+
+    def load(self, name: str) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
+            die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
+        self.name, self.conf = name, os.path.join(routers_dir(), name, "router.conf")
+        if not os.path.exists(self.conf):
+            die(f"no router '{name}': {shown(self.conf)} doesn't exist (configured: {' '.join(routers())}; "
+                f"{PROG} new {name} <address>)")
+        log(f"router: {name} ({shown(self.conf)})")
+        os.chmod(os.path.dirname(self.conf), 0o700)
+        os.chmod(self.conf, 0o600)
+        self.ssh = read_settings(self.conf).get("SSH", "")
+        if not self.ssh or "<" in self.ssh:
+            die(f"SSH in {shown(self.conf)} is empty or still the example")
+        self.extra["DEVICE"] = name
+        self.extra["WANT_WIFI"] = "1" if os.path.exists(self.wifi_file()) else ""
+
+    def wifi_file(self) -> str:
+        return os.path.join(routers_dir(), self.name, "wifi.conf")
+
+    def tunnels(self) -> List[Tuple[str, str]]:
+        return tunnel_names(device_configs(self.name), self.name)
+
+    # --- reaching it ---
+
+    def ssh_argv(self, *flags: str) -> List[str]:
+        return ["ssh", *flags, self.ssh]
+
+    def to(self, remote: str, input_text: Optional[str] = None, capture: bool = False) -> subprocess.CompletedProcess:
+        sys.stdout.flush()
+        return subprocess.run(self.ssh_argv() + [remote], input=input_text, text=True,
+                              stdout=subprocess.PIPE if capture else None)
+
+    def run(self, step: str, *args: str, capture: bool = False) -> Tuple[int, str]:
+        """router.sh <step> there as root, after its settings and openwrt-lib.sh."""
+        joined = " ".join(args)
+        if self.dry:
+            log(f"[dry-run] on {self.ssh}: router.sh {step} {joined}")
+            return 0, ""
+        text = "".join(f"{k}={q(v)}\n" for k, v in self.extra.items())
+        for part in ("openwrt-lib.sh", "router.sh"):
+            with open(os.path.join(self.scripts, part), encoding="utf-8") as f:
+                text += f.read()
+        r = self.to(f"{AS_ROOT} sh -s -- {step} {joined}", input_text=text, capture=capture)
+        return r.returncode, r.stdout or ""
+
+    def must(self, rc: int) -> None:
+        if rc:
+            raise Stop(rc)
+
+    def place(self, local: str, remote: str, mode: str, luci: bool = False) -> None:
+        """openwrt/scripts/<local> on the router as <remote>, written whole then moved;
+        luci: only where LuCI is installed."""
+        if self.dry:
+            log(f"[dry-run] on {self.ssh}: install {remote}")
+            return
+        new, only = f"{remote}.new", ("[ -d /www/luci-static ] || exit 0; " if luci else "")
+        place = (f"sh -c '{only}mkdir -p {os.path.dirname(remote)} && cat > {new} && chmod {mode} {new} "
+                 f"&& mv -f {new} {remote}'")
+        with open(os.path.join(self.scripts, local), encoding="utf-8") as f:
+            self.must(self.to(f"{AS_ROOT} {place}", input_text=f.read()).returncode)
+
+    def install(self) -> None:
+        """The wrt helper, and LuCI's WireGuard Routing page where LuCI is."""
+        self.place("wrt", HELPER, "755")
+        for local, remote, mode in LUCI_FILES:
+            self.place(local, remote, mode, luci=True)
+        if not self.dry:
+            refresh = "rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload"
+            self.must(self.to(f"{AS_ROOT} sh -c '[ -d /www/luci-static ] || exit 0; {refresh}'").returncode)
+
+    def wgt(self, server: str, *args: str) -> int:
+        if self.dry:
+            log(f"[dry-run] bin/wgt-ctl {server} {' '.join(args)}")
+            return 0
+        sys.stdout.flush()
+        return subprocess.run([self.wgt_ctl, server, *args]).returncode
+
+    # --- commands ---
+
+    def cmd_config(self) -> None:
+        out(f"router: {self.conf}")
+        out(f"  {'SSH':<15} {self.ssh}")
+        out(f"  {'wifi.conf':<15} {shown(self.wifi_file()) if self.extra['WANT_WIFI'] else '(none: ethernet only)'}")
+        tunnels = self.tunnels()
+        out(f"tunnels, from {shown(home.config_dir(self.name))}:")
+        for name, f in tunnels:
+            out(f"  {name:<16} {os.path.basename(f)}")
+        if not tunnels:
+            out(f"  none yet: {PROG} {self.name} add <server> (wgt-ctl makes a config for {self.name})")
+
+    def cmd_sync(self) -> None:
+        tunnels = self.tunnels()
+        if not tunnels:
+            die(f"no configs in {shown(home.config_dir(self.name))}: {PROG} {self.name} add <server> makes one")
+        self.install()
+        payload = []
+        for name, f in tunnels:
+            with open(f, encoding="utf-8") as c:
+                payload.append(f"@@@ {name}\n{c.read().rstrip()}\n")
+        self.extra["TUNNELS"] = "".join(payload)       # over ssh's stdin, never a command line
+        self.must(self.run("sync")[0])
+        self.extra["TUNNELS"] = ""
+
+    def wifi_list_text(self) -> str:
+        file = self.wifi_file()
+        if not os.access(file, os.R_OK):
+            die(f"no Wi-Fi list for {self.name}: {shown(file)}, one name::password a line")
+        os.chmod(file, 0o600)
+        kept = []
+        with open(file, encoding="utf-8") as f:
+            for n, line in enumerate(f.read().splitlines(), 1):
+                if not line or line.startswith("#"):
+                    continue
+                where = f"{shown(file)} line {n}"
+                if "::" not in line:
+                    die(f"{where}: want name::password (password empty for an open network)")
+                ssid, pw = line.split("::", 1)
+                if not ssid:
+                    die(f"{where}: the network name is empty")
+                if not valid_psk(pw):
+                    die(f"{where}: a Wi-Fi password is 8 to 63 characters")
+                kept.append(line)
+        return "\n".join(kept)
+
+    def confirm_takeover(self) -> None:
+        if self.dry:
+            return
+        others = [n for n in self.run("wifi-foreign", capture=True)[1].splitlines() if n]
+        if not others or os.environ.get("WRT_YES") == "1" or os.environ.get("TPK_YES") == "1":
+            return
+        if not ask_yes(f"On {self.name}, Travelmate takes charge of the Wi-Fi: it switches {', '.join(others)} "
+                       "on and off as it uses them (wifi remove all puts them as they were). Continue?"):
+            die("stopped; the router's Wi-Fi is as it was")
+
+    def cmd_wifi(self, args: List[str]) -> None:
+        sub = args[0] if args else "list"
+        if sub == "list":
+            self.must(self.run("wifi-list")[0])
+        elif sub == "sync":
+            self.extra["WIFI_LIST"] = self.wifi_list_text()
+            self.confirm_takeover()
+            self.must(self.run("wifi-sync")[0])
+            self.extra["WIFI_LIST"] = ""
+        elif sub == "add":
+            self.extra["WIFI_SSID"] = args[1] if len(args) > 1 else ""
+            if not self.extra["WIFI_SSID"]:
+                die(f"{PROG} wifi add <network name>")
+            from ..tpk.puck_cmds import read_password
+            pw = read_password(f"Password for '{self.extra['WIFI_SSID']}' (empty for an open network): ")
+            if not valid_psk(pw):
+                die("a Wi-Fi password is 8 to 63 characters")
+            self.extra["WIFI_PSK"] = pw
+            self.confirm_takeover()
+            self.must(self.run("wifi-add")[0])
+            self.extra["WIFI_PSK"] = ""
+        elif sub == "remove":
+            self.extra["WIFI_SSID"] = args[1] if len(args) > 1 else ""
+            if not self.extra["WIFI_SSID"]:
+                die(f"{PROG} wifi remove <network name>|all")
+            self.must(self.run("wifi-remove")[0])
+        else:
+            die(f"{PROG} wifi [list] | add <name> | remove <name>|all | sync")
+
+    def cmd_add(self, args: List[str]) -> None:
+        """A config for the router on a wgt server, through wgt-ctl (which delivers it to the
+        device's folder), then the router's tunnels again."""
+        if not args:
+            die(f"{PROG} {self.name} add <server> [<wgt client add options>], e.g. --exit chi-us")
+        server, rest = args[0], args[1:]
+        yes = ["--yes"] if os.environ.get("WRT_YES") == "1" else []
+        self.must(self.wgt(server, "client", "add", self.name, *rest, "--no-qr", *yes))
+        self.cmd_sync()
+
+    def cmd_remove(self, args: List[str]) -> None:
+        if len(args) != 2:
+            die(f"{PROG} {self.name} remove <server> <config> (the config's name on that server, as "
+                f"wgt-ctl <server> client lists it)")
+        yes = ["--yes"] if os.environ.get("WRT_YES") == "1" else []
+        self.must(self.wgt(args[0], "client", "remove", args[1], *yes))
+        self.cmd_sync()
+
+
+def cmd_new(args: List[str]) -> None:
+    rest = [a for a in args if a != "--wifi"]
+    if not rest:
+        die(f"{PROG} new <router> [<address>] [--wifi] (the router's device name in ~/wg-tunnels/devices/)")
+    name, address = rest[0], (rest[1] if len(rest) > 1 else "<address>")
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
+        die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
+    d = os.path.join(routers_dir(), name)
+    f = os.path.join(d, "router.conf")
+    if os.path.exists(f):
+        die(f"{shown(f)} already exists")
+    try:
+        home.make_dir(d)
+    except WgtError as e:
+        raise Stop(1, f"{PROG}: {e}") from None
+    write_private(f, TEMPLATE.format(address=address))
+    log(f"made {shown(f)}" + (": fill in SSH" if address == "<address>" else ""))
+    w = os.path.join(d, "wifi.conf")
+    if "--wifi" in args and not os.path.exists(w):
+        write_private(w, "# One name::password per line, most preferred first; an empty password is an open network.\n")
+        log(f"made {shown(w)}: one name::password a line")
+    if not device_configs(name):
+        log(f"no configs in {shown(home.config_dir(name))} yet: {PROG} {name} add <server> makes one")
+    log(f"then: {PROG} {name} check, init, sync")
+
+
+def dispatch(args: List[str], repo: str) -> int:
+    first = args[0] if args else ""
+    if first in ("", "-h", "--help", "help"):
+        out(usage())
+        return 0
+    if first == "new":
+        cmd_new(args[1:])
+        return 0
+    w = Wrt(repo)
+    if first not in COMMANDS:
+        w_name, args = first, args[1:]
+    else:
+        names = routers()
+        if len(names) != 1:
+            default = os.environ.get("WRT_ROUTER", "")
+            if default not in names:
+                die(f"which router? {PROG} <router> {first}, or WRT_ROUTER=<router> (one of: {' '.join(names)})")
+            names = [default]
+        w_name = names[0]
+    w.load(w_name)
+    cmd, rest = (args[0], args[1:]) if args else ("", [])
+    if cmd == "config":
+        w.cmd_config()
+    elif cmd == "check":
+        rc = w.run("check")[0]
+        log("nothing on the router clashes with wrt" if rc == 0 else "fix each CLASH above first")
+        return rc
+    elif cmd == "init":
+        w.must(w.run("init")[0])
+    elif cmd == "sync":
+        w.cmd_sync()
+    elif cmd == "add":
+        w.cmd_add(rest)
+    elif cmd == "remove":
+        w.cmd_remove(rest)
+    elif cmd == "use":
+        if not rest:
+            die(f"{PROG} use <tunnel>|none (wrt-ctl {w.name} status lists them)")
+        w.must(w.run("use", rest[0])[0])
+    elif cmd == "killswitch":
+        w.must(w.run("killswitch", *rest[:1])[0])
+    elif cmd == "status":
+        w.must(w.run("status")[0])
+    elif cmd == "wifi":
+        w.cmd_wifi(rest)
+    elif cmd == "ssh":
+        flags = ["-t"] if sys.stdin.isatty() else []
+        w.must(subprocess.run(w.ssh_argv(*flags) + rest).returncode)
+    elif cmd == "reboot":
+        w.to(f"{AS_ROOT} reboot")
+        log(f"{w.name} is rebooting")
+    elif cmd == "undo":
+        if not w.dry and os.environ.get("WRT_YES") != "1" and not ask_yes(
+                f"Take wrt off {w.name}: its tunnels, zone, kill switch, services and page (the router's own "
+                "LAN-to-wan paths come back as they were)?"):
+            die("stopped; nothing was changed")
+        w.must(w.run("undo")[0])
+    else:
+        out(usage())
+        return 2
+    return 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[0])))
+    try:
+        return dispatch(sys.argv[1:] if argv is None else argv, repo)
+    except Stop as e:
+        sys.stdout.flush()
+        if e.text:
+            print(e.text.replace("tpk-ctl:", f"{PROG}:", 1), file=sys.stderr)
+        return e.code
+    except WgtError as e:
+        print(f"{PROG}: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+__all__ = ["main", "tunnel_names", "have_tty", "private_dir"]

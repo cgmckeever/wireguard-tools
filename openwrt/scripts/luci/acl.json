@@ -1,0 +1,15 @@
+{
+	"luci-app-wrt": {
+		"description": "wrt: WireGuard routing: the tunnel in use and the kill switch",
+		"read": {
+			"file": {
+				"/usr/local/sbin/wrt": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/usr/local/sbin/wrt": [ "exec" ]
+			}
+		}
+	}
+}

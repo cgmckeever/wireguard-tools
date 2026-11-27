@@ -1,0 +1,104 @@
+'use strict';
+'require view';
+'require fs';
+'require ui';
+
+// WireGuard Routing (Services > WireGuard Routing): which tunnel this router's LAN goes
+// out through, and the kill switch. Installed by bin/wrt-ctl; its ACL lets it run only
+// /usr/local/sbin/wrt. The tunnels come from wrt-ctl sync.
+
+var WRT = '/usr/local/sbin/wrt';
+
+function readStatus() {
+	return fs.exec(WRT, [ 'status' ]).then(function(r) {
+		var s = { tunnels: [] };
+		(r.stdout || '').trim().split('\n').forEach(function(line) {
+			var f = line.split(' ');
+			if (f[0] == 'TUNNEL')
+				s.tunnels.push({ name: f[1], up: f[2], age: f[3], active: f[4] == 'active', desc: f.slice(5).join(' ').replace(/^wrt: /, '') });
+			else if (line.indexOf('=') > 0)
+				s[line.substr(0, line.indexOf('='))] = line.substr(line.indexOf('=') + 1);
+		});
+		return s;
+	});
+}
+
+function ago(age) {
+	if (age == 'none') return _('never');
+	var n = +age;
+	if (n < 120) return n + 's ' + _('ago');
+	if (n < 7200) return Math.floor(n / 60) + 'm ' + _('ago');
+	return Math.floor(n / 3600) + 'h ' + _('ago');
+}
+
+return view.extend({
+	load: readStatus,
+
+	run: function(args, wait) {
+		return fs.exec(WRT, args).then(function(r) {
+			var said = ((r.stderr || '') + (r.stdout || '')).trim();
+			if (said) ui.addNotification(null, E('p', said), 'info');
+			return new Promise(function(done) { setTimeout(done, wait || 1500); });
+		}).catch(function(e) {
+			ui.addNotification(null, E('p', e.message), 'danger');
+		}).then(function() { location.reload(); });
+	},
+
+	render: function(s) {
+		var self = this, on = s.KILLSWITCH == 'on';
+
+		var rows = s.tunnels.map(function(t) {
+			return E('tr', { 'class': 'tr' }, [
+				E('td', { 'class': 'td' }, t.active ? E('strong', t.name) : t.name),
+				E('td', { 'class': 'td' }, t.desc),
+				E('td', { 'class': 'td' }, t.up),
+				E('td', { 'class': 'td' }, ago(t.age)),
+				E('td', { 'class': 'td' }, t.active ? E('em', _('in use')) : E('button', {
+					'class': 'btn cbi-button cbi-button-apply',
+					'click': function() { return self.run([ 'use', t.name ], 5000); }
+				}, _('Use')))
+			]);
+		});
+		if (!rows.length)
+			rows = [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 5 }, _('No tunnels yet: wrt-ctl <router> sync')) ]) ];
+
+		return E('div', { 'class': 'cbi-map' }, [
+			E('h2', _('WireGuard Routing')),
+			E('div', { 'class': 'cbi-map-descr' }, _('Which WireGuard tunnel this router\'s LAN goes out through, one at a time, and the kill switch: with it on, the LAN reaches the internet only through a tunnel. The tunnels come from wrt-ctl on your computer.')),
+			E('div', { 'class': 'cbi-section' }, [
+				E('table', { 'class': 'table' }, [
+					E('tr', { 'class': 'tr' }, [
+						E('td', { 'class': 'td left', 'width': '33%' }, _('Kill switch')),
+						E('td', { 'class': 'td left' }, [
+							on ? _('on: the LAN goes out only through a tunnel') : _('off: the LAN also goes straight out'), ' ',
+							E('button', {
+								'class': 'btn cbi-button ' + (on ? 'cbi-button-reset' : 'cbi-button-apply'),
+								'click': function() { return self.run([ 'killswitch', on ? 'off' : 'on' ]); }
+							}, on ? _('Turn off') : _('Turn on'))
+						])
+					]),
+					E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Uplink now')), E('td', { 'class': 'td left' }, s.UPLINK || _('none')) ])
+				])
+			]),
+			E('div', { 'class': 'cbi-section' }, [
+				E('h3', _('Tunnels')),
+				E('table', { 'class': 'table' }, [
+					E('tr', { 'class': 'tr table-titles' }, [
+						E('th', { 'class': 'th' }, _('Tunnel')), E('th', { 'class': 'th' }, _('From')),
+						E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')), E('th', { 'class': 'th' }, '')
+					])
+				].concat(rows)),
+				E('div', { 'class': 'cbi-page-actions' }, [
+					E('button', {
+						'class': 'btn cbi-button',
+						'click': function() { return self.run([ 'use', 'none' ]); }
+					}, _('No tunnel'))
+				])
+			])
+		]);
+	},
+
+	handleSave: null,
+	handleSaveApply: null,
+	handleReset: null
+});

@@ -8,6 +8,7 @@ kept in the checkout. Folders are 0700, files 0600.
   fleet/servers/<server>/carriers/   jump files staged for it (tunnels.py, jumpfiles.py)
   fleet/device-list.json             each device's static number, fleet-wide (fleet.py)
   fleet/pucks/<puck>/                tunnel-puck's settings for one puck (tpk-ctl)
+  fleet/openwrt/<device>/            wrt-ctl's settings for one OpenWrt router (router.conf, wifi.conf)
 
 A server is listed when its folder has a login file; wireguard-tunnels' nord.sh
 offers the same servers. devices/ and fleet/ each get a README-tools.md saying
@@ -63,6 +64,11 @@ def carriers_dir(server: str) -> str:
 
 def devices_file() -> str:
     return os.path.join(root(), "fleet", "device-list.json")
+
+
+def openwrt_dir() -> str:
+    """wrt-ctl's: each OpenWrt router's settings in <this>/<device>/ (router.conf, wifi.conf)."""
+    return os.path.join(root(), "fleet", "openwrt")
 
 
 def pucks_dir() -> str:

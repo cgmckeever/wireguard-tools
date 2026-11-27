@@ -1,0 +1,88 @@
+#!/bin/sh
+# wrt: an OpenWrt router's WireGuard routing: which tunnel its LAN goes out through, and
+# the kill switch. Installed as /usr/local/sbin/wrt by bin/wrt-ctl; run by wrt-ctl, by
+# LuCI's WireGuard Routing page, and by System > Startup's wrt-tunnel and wrt-killswitch.
+#   status                  KEY=value lines, then "TUNNEL <name> <up|down> <handshake age|none>
+#                           <active|-> <description>" per tunnel (reads only)
+#   use <tunnel>|none       bring that tunnel up (the others down), noted as the one to use
+#   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
+#   killswitch [on|off]     on: the LAN reaches the internet only through a tunnel (the
+#                           blackhole); off: straight out too. No argument: say which.
+# The router's tunnels are wr_* interfaces in zone wr_tun (only one up at a time: each
+# takes the default route). The kill switch: wrt's own forwarding wr_bypass (lan -> wan)
+# is off with it on, and the router's own lan -> wan paths (forwardings, and ACCEPT rules
+# from lan to wan) are switched off too, noted as they were in WAS for undo.
+set -e
+DIR=/etc/wrt
+ACTIVE=$DIR/active
+WAS=$DIR/lan-wan-was
+
+say() { echo "wrt: $*" >&2; logger -t wrt "$*" 2>/dev/null || true; }
+tunnels() { uci -q show network | sed -n "s/^network\.\(wr_[^.]*\)=interface$/\1/p"; }
+is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true'; }
+age() {
+    t=$(wg show "$1" latest-handshakes 2>/dev/null | awk '$2 > m {m = $2} END {print m + 0}')
+    if [ "${t:-0}" -gt 0 ]; then echo $(( $(date +%s) - t )); else echo none; fi
+}
+
+# The router's own ways from the LAN straight to wan: forwardings and ACCEPT rules.
+lan_wan_paths() {
+    uci -q show firewall | awk -F'[.=]' '/^firewall\.[^.]*=(forwarding|rule)$/ {print $2, $3}' | while read -r s kind; do
+        [ "$s" != wr_bypass ] || continue
+        [ "$(uci -q get "firewall.$s.src")" = lan ] && [ "$(uci -q get "firewall.$s.dest")" = wan ] || continue
+        [ "$kind" = forwarding ] || [ "$(uci -q get "firewall.$s.target")" = ACCEPT ] || continue
+        echo "$s"
+    done
+}
+
+killswitch_on() { [ "$(uci -q get firewall.wr_bypass.enabled)" = 0 ]; }
+
+killswitch() {
+    case "${1:-}" in
+        '') if killswitch_on; then echo "KILLSWITCH=on"; else echo "KILLSWITCH=off"; fi ;;
+        on)
+            mkdir -p "$DIR"
+            for s in $(lan_wan_paths); do
+                grep -q "^$s " "$WAS" 2>/dev/null || echo "$s $(uci -q get "firewall.$s.enabled" || echo -)" >> "$WAS"
+                uci set "firewall.$s.enabled=0"
+            done
+            uci set firewall.wr_bypass.enabled=0
+            uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
+            say "kill switch on: the LAN reaches the internet only through a tunnel" ;;
+        off)
+            uci set firewall.wr_bypass.enabled=1
+            uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
+            say "kill switch off: the LAN also reaches the internet straight out" ;;
+        *) echo "usage: $0 killswitch [on|off]" >&2; exit 2 ;;
+    esac
+}
+
+use() {
+    want="$1"
+    [ "$want" = none ] || tunnels | grep -qx "$want" || { say "no tunnel $want (wrt-ctl sync makes them)"; exit 1; }
+    for t in $(tunnels); do [ "$t" = "$want" ] || ! is_up "$t" || ifdown "$t"; done
+    mkdir -p "$DIR"
+    echo "$want" > "$ACTIVE"
+    if [ "$want" = none ]; then say "no tunnel up"; return 0; fi
+    is_up "$want" || ifup "$want"          # ifup on one that's up restarts it
+    say "$want up: the LAN goes out through it"
+}
+
+case "${1:-}" in
+    status)
+        active=$(cat "$ACTIVE" 2>/dev/null || echo none)
+        for t in $(tunnels); do
+            if is_up "$t"; then st=up; else st=down; fi
+            mark=-; [ "$t" != "$active" ] || mark=active
+            echo "TUNNEL $t $st $(age "$t") $mark $(uci -q get "network.${t}_peer.description" || echo -)"
+        done
+        echo "ACTIVE=$active"
+        killswitch
+        echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}' | head -n 1)"
+        ;;
+    use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" ;;
+    up) a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;
+    down) for t in $(tunnels); do ! is_up "$t" || ifdown "$t"; done; say "every tunnel down" ;;
+    killswitch) killswitch "${2:-}" ;;
+    *) echo "usage: $0 status | use <tunnel>|none | up | down | killswitch [on|off]" >&2; exit 2 ;;
+esac
