@@ -72,6 +72,12 @@ def dispatch(t: Tpk, args: List[str]) -> int:
             t.status_watch(True, rest[1:])
         else:
             t.cmd_status()
+    elif cmd == "check":
+        t.pick_puck()
+        return t.cmd_check()
+    elif cmd == "port":
+        t.pick_puck()
+        t.cmd_port(rest)
     elif cmd == "wifi":
         t.pick_puck()
         t.cmd_wifi(rest)

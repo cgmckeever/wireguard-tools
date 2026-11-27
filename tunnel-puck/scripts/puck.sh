@@ -29,6 +29,10 @@
 #                        lines, most preferred first): the first gets the highest priority
 #   wifi-foreign         the Wi-Fi stations a wifi-add or wifi-sync would switch off (OpenWrt:
 #                        Travelmate takes every station over), one a line
+#   check                what's on the puck, and anything that clashes with tunnel-puck
+#                        (PASS/INFO/WARN/CLASH; reads only, changes nothing)
+#   port [wan|lan]       the ethernet port: PORT=wan (the uplink) or lan; or move it (OpenWrt:
+#                        out of the LAN bridge to be the uplink, or back)
 #   status               the puck at a glance, as lines for tpk-ctl status: UPLINK=, LAN=,
 #                        WIFI=, IP=, then "HS <interface> <seconds since its handshake, none, or down>"
 #   test                 PASS/FAIL for the puck itself (cloudflared, uplink, Wi-Fi, public IP)
@@ -61,6 +65,8 @@ main() {
         wifi-sync) target_wifi_sync ;;
         wifi-remove) target_wifi_remove ;;
         wifi-foreign) target_wifi_foreign ;;
+        port) target_port "${1:-}" ;;
+        check) target_check ;;
         status) do_status ;;
         test) do_test ;;
         test-link) do_test_link ;;

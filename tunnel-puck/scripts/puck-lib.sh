@@ -20,6 +20,8 @@
 #   target_wifi_names            the saved Wi-Fi networks, on one line
 #   target_wifi_list|add|sync|remove   the wifi-* steps
 #   target_wifi_foreign          stations a wifi add or sync would switch off (asked first)
+#   target_check                 what's here and what would clash (reads only)
+#   target_port [wan|lan]        the ethernet port: PORT=wan|lan, or move it (OpenWrt; Phase 4)
 #   target_test_cloudflared      PASS/FAIL/INFO for the emergency door
 #   target_test_link_tpk         PASS/FAIL for a tpk link's DNS
 #   target_undo_link             a link's own extras (its DNS)

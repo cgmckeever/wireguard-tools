@@ -116,7 +116,9 @@ test 2 (test 4 also keeps IPv6 from leaking past it), 2 is test 3, 3 is tests
   - ssh with your public key, and `sudo` without a password for its user;
   - a hardware watchdog (`/dev/watchdog`) is used when there is one.
 
-  **Tested only on a Raspberry Pi**, and the steps below use one: Raspberry Pi
+  **Or an OpenWrt router:** see [An OpenWrt Puck](#an-openwrt-puck).
+
+  **Tested on a Raspberry Pi**, and the steps below use one: Raspberry Pi
   Imager and Raspberry Pi OS Lite (64-bit), Bookworm or later. Another board
   that meets the list above should work, but hasn't been tried; flash its
   Debian image your usual way instead of 1.1.
@@ -144,6 +146,46 @@ test 2 (test 4 also keeps IPv6 from leaking past it), 2 is test 3, 3 is tests
 - **For the emergency door:** a domain whose DNS is on Cloudflare, a Cloudflare
   Zero Trust account (free; signing up may ask for a card), and `cloudflared`
   on your computer (macOS: `brew install cloudflared`).
+
+## An OpenWrt Puck
+
+A travel router running OpenWrt can be the puck instead: tested on a TP-Link
+TL-WR902AC v3 (8 MB flash, 64 MB RAM) with OpenWrt 25.12. `tpk-ctl` asks the
+puck which it is and sends it its own scripts, so the steps below are the same,
+with these differences:
+
+- **What it needs:** OpenWrt 22.03 or later (fw4), about 400 KB of free flash,
+  and root ssh with your key. `init` installs WireGuard, Travelmate and curl
+  with the router's own package manager (apk or opkg).
+- **`TPK_ROUTING="wgt"` only:** `tpk` routing needs the DNS resolver, which an
+  OpenWrt puck doesn't have yet.
+- **No emergency door:** cloudflared is too big for most routers, so leave
+  `SSH_CLOUDFLARE` empty.
+- **No automatic updates:** a new OpenWrt release is a reflash; procd already
+  runs the hardware watchdog.
+- **Its one ethernet port starts as the router's LAN:** keep it that way while
+  you build it at home, reaching it over the cable, and move it to be the uplink
+  before drop-off if the friend has a free port ([4.1](#41-network-connectivity-computer)).
+- **Wi-Fi through Travelmate,** which takes charge of every Wi-Fi station on the
+  router: `wifi add` and `wifi sync` ask first, then set aside the stations
+  tunnel-puck didn't make (saved whole on the router, then removed), and
+  `wifi remove all` puts them back as they were.
+- **It changes only what's its own,** by name: its interfaces (`wgpk<n>`,
+  `wgrtun<n>`, ...) and uci sections named `tpk_*`. `check` shows what's on the
+  router, and anything that would clash.
+
+**Flash it** clean, with the current stable release's sysupgrade image and the
+settings not kept (`sysupgrade -n`), then set a root password and add your ssh
+key. Two things to watch:
+
+- A fresh OpenWrt is at `192.168.1.1`. If your home network is too, reach the
+  router over the cable at its IPv6 link-local address instead:
+  `ssh root@fe80::<its address>%<your ethernet interface>`.
+- Give its LAN a prefix: `uci set network.lan.ipaddr=<address>/24`. A bare
+  address leaves the LAN a /32, with no DHCP.
+
+Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`,
+and in [1.2c](#12c-check-and-init) `check` comes before `init`.
 
 ## How to Read This
 
@@ -258,6 +300,7 @@ menus now and then; follow the nearest match.
 
 ```sh
 ../bin/tpk-ctl config        # the settings: ends with "settings look complete"
+../bin/tpk-ctl check         # reads only: what's on the puck, and anything that would clash
 ../bin/tpk-ctl init          # updates, automatic security updates, watchdog, cloudflared
 ../bin/tpk-ctl reboot        # once, so the hardware watchdog starts
 ../bin/tpk-ctl ssh-config install   # emergency door only: so your own ssh reaches it
@@ -275,7 +318,12 @@ any other host. It:
 
 To see the entry without changing anything: `../bin/tpk-ctl ssh-config`.
 
-**Check:** `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
+On an OpenWrt puck `init` installs WireGuard, Travelmate and curl instead, then
+restarts the router's network once (its network daemon loads WireGuard only
+when it starts): the session pauses, and the router is back in about 30
+seconds. No `reboot` is needed there.
+
+**Check:** `check` ends with `nothing on the puck clashes with tunnel-puck`. `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
 **Healthy**, and `ssh SSH_CLOUDFLARE` opens a browser login once **[Browser]**,
 then a shell.
 
@@ -671,6 +719,25 @@ to the next if one fails to connect; ethernet still wins when plugged in.
 alone. Edit the file and sync again to change it; `tpk-ctl all` syncs it
 too. With no `wifi.conf`, the puck's Wi-Fi is left as it is.
 
+On an OpenWrt puck, Travelmate runs this Wi-Fi. It takes charge of every Wi-Fi
+station on the router, so `wifi add` and `wifi sync` name the ones tunnel-puck
+didn't make, ask, and set them aside (saved whole, then removed);
+`wifi remove all` puts them back as they were and turns Travelmate off.
+
+**An OpenWrt puck's port (optional):** its one ethernet port is the router's LAN
+until you move it. To plug it into the friend's router, as a Pi is:
+
+```sh
+../bin/tpk-ctl port          # which it is now
+../bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
+../bin/tpk-ctl port lan      # back in the router's LAN
+```
+
+After `port wan`, what's plugged into the port is no longer on the router's LAN,
+so `tpk-ctl` reaches it through the gateway's link: at home, check that
+`../bin/tpk-ctl test` passes `via the link to ...` before you unplug. With no
+free port at the friend's, keep it the LAN and use Wi-Fi alone.
+
 **Check:** `../bin/tpk-ctl test` shows `INFO  uplink: eth0. Saved Wi-Fi: ...`
 as you expect.
 
@@ -817,7 +884,9 @@ asks):
 | `config` | prints the settings, the puck's and each gateway's, and checks them |
 | `ssh-config` | the `~/.ssh/config` entry for `SSH_CLOUDFLARE`, printed |
 | `ssh-config install` | every puck's entry into your ssh config (its own file, plus one `Include` line); not needed by `tpk-ctl` itself |
-| `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared |
+| `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH) |
+| `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: WireGuard, Travelmate and curl, then the network restarts once) |
+| `port [wan\|lan]` | the ethernet port: which it is; OpenWrt moves it out of the router's LAN to be the uplink, or back (asks first) ([4.1](#41-network-connectivity-computer)) |
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `../bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
@@ -901,6 +970,19 @@ the gateway through a pipe.
 | Cloudflare's apt repository, `/etc/systemd/system/tunnel-puck-cloudflared.service` (when a Cloudflare Tunnel is configured, [1.2b](#12b-optional-the-emergency-door-cloudflare-browser)) | `tpk` or `wgt` | `init` | cloudflared and its service |
 | `/etc/cloudflared/tunnel-puck.env` (when a Cloudflare Tunnel is configured, [1.2b](#12b-optional-the-emergency-door-cloudflare-browser)) | `tpk` or `wgt` | `init` | the tunnel token (mode 600) |
 | `/etc/NetworkManager/system-connections/tunnel-puck-*.nmconnection` | `tpk` or `wgt` | `wifi add`, `wifi sync` | a saved Wi-Fi network, with its password (mode 600) |
+
+**On an OpenWrt puck,** instead of the systemd, NetworkManager and apt rows above
+(the `/etc/wireguard` files and `tunnel-puck-exit` are the same):
+
+| File or setting | Made by | What it is |
+|---|---|---|
+| uci `network.wgpk<n>`, `wgrtun<n>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
+| uci `firewall.tpk_zone`, `tpk_up_zone`, `tpk_fwd_*` | `link`, `wifi`, `port` | tunnel-puck's zones: the links and jumps, and its own uplinks |
+| nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
+| `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
+| uci `network.tpk_wwan`, `wireless.tpk_sta_*`, `travelmate.tpk_up_*` | `wifi add`, `wifi sync` | the Wi-Fi uplink, its networks (with their passwords), and Travelmate's list of them |
+| `/etc/tunnel-puck/stations-off` | `wifi add`, `wifi sync` | Wi-Fi stations set aside, saved whole (mode 600), for `wifi remove all` |
+| uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | the port as the uplink, and the LAN bridge's ports as they were |
 
 **On the gateway:**
 

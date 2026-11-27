@@ -26,3 +26,10 @@ For the steps in the [tunnel-puck README](README.md).
 | FAIL `wgt jump routes <code> gave nothing` | the LAN-only jump isn't on the gateway (`exit` adds it), or wgt there is older than routes-only jumps: `../bin/wgt-ctl <gateway> pull` |
 | traffic stops after the puck changes networks | **[Puck]** `journalctl -t tunnel-puck-exit -n 20` shows each move; if none, reboot the puck |
 | with the LAN: some LAN addresses don't answer | the friend's LAN overlaps the client's own network (a café on `192.168.1.0/24` too), a subnet of `WG_IF`, or the link's addresses ([Fixed values](README.md#fixed-values)). Try the client from another network |
+| OpenWrt: `netifd doesn't have WireGuard yet` | run `../bin/tpk-ctl init` (it restarts the router's network once), then the step again |
+| OpenWrt: `apk` can't read its package lists | the clock is at the image's build date (no battery): `init` and `link` set it; by hand, `ntpd -n -q -p pool.ntp.org` |
+| OpenWrt: no DHCP on the LAN, `unable to set dhcp-range` | the LAN has no prefix (a /32): `uci set network.lan.ipaddr=<address>/24; uci commit network; reload_config` |
+| OpenWrt: a fresh router at `192.168.1.1` answers as your home router | the same subnet as home: reach it at its IPv6 link-local address over the cable (`ssh root@fe80::...%<interface>`), then move its LAN |
+| OpenWrt: `Wi-Fi stations tunnel-puck didn't make` / they went off | Travelmate takes charge of every station: `wifi sync` sets the others aside (asking first) and `wifi remove all` puts them back |
+| OpenWrt: after `port wan` the cable doesn't reach the router | as meant: reach it through the link (`../bin/tpk-ctl test` says `via the link to ...`), and `port lan` puts the port back |
+| OpenWrt: the Wi-Fi uplink is gone after `init` | `wifi up` on the router (a network restart can leave the stations down; `init` does this itself now) |

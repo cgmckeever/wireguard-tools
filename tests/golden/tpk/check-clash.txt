@@ -1,0 +1,16 @@
+# check-clash
+$ tpk-ctl home check
+--- exit 1
+--- stdout
+CLASH something
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> fix each CLASH above before init (WARN and INFO are for your information)
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh check  [PUCK_NAME='home']
+--- files

@@ -1,0 +1,14 @@
+# port-wan-no-tty
+$ tpk-ctl home port wan
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh port wan  [PUCK_NAME='home']
+--- files

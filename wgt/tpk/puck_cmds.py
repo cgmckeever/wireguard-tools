@@ -26,6 +26,7 @@ from .core import (
     puck_file,
     pucks,
     read_settings,
+    result,
     shown,
     tty_line,
     valid_psk,
@@ -217,6 +218,33 @@ class PuckCmds(Status):
         if not ask_yes(f"On {self.puck_name}, Travelmate takes over the Wi-Fi: switch off {', '.join(others)} "
                        "(not deleted; wifi remove all turns them back on)?"):
             die("stopped; the puck's Wi-Fi is as it was")
+
+    def cmd_check(self) -> int:
+        """What's on the puck, and what would clash with tunnel-puck: the puck's own step."""
+        rc = self.run("puck", "puck.sh", "check")[0]
+        log("nothing on the puck clashes with tunnel-puck" if rc == 0 else
+            "fix each CLASH above before init (WARN and INFO are for your information)")
+        return rc
+
+    def cmd_port(self, args: List[str]) -> None:
+        """The ethernet port: show it, or move it (OpenWrt: out of the LAN bridge to be the
+        uplink, or back). Moving it to the uplink ends a session over that cable."""
+        where = args[0] if args else ""
+        if where not in ("", "wan", "lan"):
+            die("tpk-ctl port [wan|lan]")
+        if not where:
+            role = result("PORT", self.run("puck", "puck.sh", "port", capture=True)[1])
+            out(f"{self.puck_name}: the ethernet port is " +
+                ("the uplink" if role == "wan" else "the router's LAN" if role == "lan" else "unknown"))
+            return
+        moves = not self.dry and self.puck_target() == "openwrt"     # a Debian puck's step says why it can't
+        if where == "wan" and moves and os.environ.get("TPK_YES") != "1" and not ask_yes(
+                f"The ethernet port becomes {self.puck_name}'s uplink: what's plugged into it stops being on its "
+                "LAN, so reach it through a gateway's link (or its Wi-Fi) afterwards. Continue?"):
+            die("stopped; the port is as it was")
+        self.must(self.run("puck", "puck.sh", "port", where)[0])
+        if moves and where == "wan" and self.puck_route == "lan":
+            log(f"{self.puck_name} may now answer only through a gateway's link: tpk-ctl finds it there next time")
 
     def cmd_wifi(self, args: List[str]) -> None:
         sub = args[0] if args else "list"

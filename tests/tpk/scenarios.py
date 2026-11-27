@@ -160,6 +160,13 @@ SCENARIOS = {
     "gateway-add-exists": (["home", "gateway", "add", "boba"], YES, "", None),
     "gateway-add-dry": (["home", "gateway", "add", "dengar"], DRY, "", None),
     "gateway-add-none": (["home", "gateway", "add"], YES, "", None),
+    "check": (["home", "check"], {}, "", _reply("script", "puck.sh check",
+                                                "PASS  Debian\nINFO  the ethernet port is the uplink\n")),
+    "check-clash": (["home", "check"], {}, "", _reply("script", "puck.sh check", "CLASH something\n", 1)),
+    "port-show": (["home", "port"], {}, "", _reply("script", "puck.sh port", "PORT=wan\n")),
+    "port-wan-no-tty": (["home", "port", "wan"], {}, "", None),
+    "port-wan": (["home", "port", "wan"], YES, "", None),
+    "port-bad": (["home", "port", "up"], {}, "", None),
     "missing-gateway": (["home.nope", "link"], YES, "", None),
     "wgt-server-missing": (["home.boba", "config"], {}, "", _boba(WGT_SERVER="ghost")),
 }

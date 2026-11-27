@@ -402,6 +402,125 @@ EOF
     wifi_apply
 }
 
+# --- the ethernet port: the router's LAN, or the uplink (Phase 4) ---
+#
+# A travel router's one port is in the LAN bridge (br-lan). port wan takes it out, noting
+# the bridge's ports in PORT_SAVED, and makes it tunnel-puck's uplink tpk_wan (DHCP,
+# zone tpk_up, metric 100: ahead of the Wi-Fi's 600). port lan puts the bridge back as it
+# was. Applied two seconds later, detached: the cable may be this very session.
+PORT_SAVED=/etc/tunnel-puck/port-lan
+
+lan_bridge() { uci show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n 1; }
+
+port_apply() {
+    uci commit network
+    fw_commit
+    ( sleep 2; ubus call network reload; /etc/init.d/firewall reload ) </dev/null >/dev/null 2>&1 &
+    log "the network changes in two seconds (a session over that cable ends)"
+}
+
+port_lan() {
+    [ -f "$PORT_SAVED" ] || { log "the port is the LAN's already"; return 0; }
+    read -r b ports < "$PORT_SAVED"
+    uci set "network.$b.ports=$ports"
+    uci -q delete network.tpk_wan || true
+    if uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wan; then
+        uci del_list firewall.tpk_up_zone.network=tpk_wan; FW_CHANGED=1
+    fi
+    rm -f "${PORT_SAVED:?}"
+    port_apply
+    log "the port ($ports) is in the LAN again"
+}
+
+target_port() {
+    case "${1:-}" in
+        '') if [ -f "$PORT_SAVED" ]; then echo "PORT=wan"; else echo "PORT=lan"; fi ;;
+        wan)
+            if [ -f "$PORT_SAVED" ]; then log "the port is the uplink already"; return 0; fi
+            b=$(lan_bridge)
+            [ -n "$b" ] || die "no br-lan bridge to take the port from"
+            ports=$(uci -q get "network.$b.ports" || true)
+            [ -n "$ports" ] || die "br-lan has no ports to move"
+            set -- $ports
+            mkdir -p "${PORT_SAVED%/*}"
+            echo "$b $ports" > "$PORT_SAVED"
+            uci -q delete "network.$b.ports" || true
+            uci set network.tpk_wan=interface
+            uci set network.tpk_wan.proto=dhcp
+            uci set "network.tpk_wan.device=$1"
+            uci set network.tpk_wan.metric=100
+            fw_zone tpk_up_zone tpk_up REJECT
+            uci add_list firewall.tpk_up_zone.network=tpk_wan; FW_CHANGED=1
+            fw_forward tpk_fwd_up tpk tpk_up
+            port_apply
+            log "the port ($1) is the uplink now, by DHCP; port lan puts it back in the LAN" ;;
+        lan) port_lan ;;
+        *) die "port [wan|lan]" ;;
+    esac
+}
+
+# --- check: what's here, and what would clash (reads only) ---
+
+CLASHES=0
+clash() { printf 'CLASH %s\n' "$*"; CLASHES=1; }
+warn() { printf 'WARN  %s\n' "$*"; }
+info() { printf 'INFO  %s\n' "$*"; }
+
+# ours_if <section>: an interface tunnel-puck made (a WireGuard one, its peer described by puck.sh).
+ours_if() {
+    [ "$(uci -q get "network.$1.proto")" = wireguard ] && uci -q get "network.$1_peer.description" | grep -q '^tunnel-puck:'
+}
+
+target_check() {
+    . /etc/openwrt_release
+    major=${DISTRIB_RELEASE%%.*}
+    if [ "${major:-0}" -ge 22 ] 2>/dev/null; then pass "OpenWrt $DISTRIB_RELEASE ($DISTRIB_TARGET)"
+    else clash "OpenWrt ${DISTRIB_RELEASE:-?}: an OpenWrt puck needs 22.03 or later (fw4)"; fi
+    if command -v apk >/dev/null; then info "packages: apk"; else info "packages: opkg"; fi
+    [ -x /sbin/fw4 ] && pass "firewall: fw4" || clash "no fw4 (the nftables firewall): reflash a current release"
+    [ "$(date +%Y)" -ge 2025 ] && pass "clock: $(date '+%Y-%m-%d %H:%M')" \
+        || warn "the clock is at $(date +%Y-%m-%d) (no battery): init sets it, which the package lists need"
+    free_kb=$(df -k /overlay 2>/dev/null | awk 'NR == 2 {print $4}')
+    if [ "${free_kb:-0}" -ge 400 ]; then pass "free flash: $free_kb KB"
+    else clash "free flash: ${free_kb:-?} KB; WireGuard and Travelmate need about 400 KB"; fi
+    info "free memory: $(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo) MB"
+    missing=""
+    for p in wireguard-tools kmod-wireguard travelmate curl; do pkg_has "$p" || missing="$missing $p"; done
+    if [ -n "$missing" ]; then info "init installs:$missing"; else pass "packages: wireguard-tools kmod-wireguard travelmate curl"; fi
+    has_proto wireguard && pass "netifd has WireGuard" || info "netifd hasn't WireGuard yet: init restarts the network once"
+    lan=$(uci -q get network.lan.ipaddr || true) mask=$(uci -q get network.lan.netmask || true)
+    case "$lan" in
+        '') info "no LAN interface" ;;
+        */32) clash "the LAN is $lan: no subnet, so no DHCP (set network.lan.ipaddr to <address>/24)" ;;
+        */*) pass "LAN $lan" ;;
+        *) if [ -n "$mask" ]; then pass "LAN $lan/$mask"; else clash "the LAN is $lan with no netmask: no subnet, so no DHCP (set it as $lan/24)"; fi ;;
+    esac
+    case "${lan%/*}" in 10.99.0.*|10.98.*) clash "the LAN ${lan%/*} is in tunnel-puck's own ranges (links 10.99.0.0/24, jumps 10.98.0.0/16): move it" ;; esac
+    for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=interface$/\1/p"); do
+        case "$s" in
+            wgpk*|wgrtun*) ours_if "$s" || clash "network.$s isn't tunnel-puck's, but tunnel-puck needs that name: rename it" ;;
+            *) [ "$(uci -q get "network.$s.proto")" = wireguard ] || continue
+               [ "$(uci -q get "network.$s.auto")" != 0 ] || { info "WireGuard $s: off at boot (auto 0)"; continue; }
+               takes=""
+               for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$s\$/\1/p"); do
+                   [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
+                   uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' | grep -qx '0.0.0.0/0' && takes=1
+               done
+               if [ -n "$takes" ]; then
+                   clash "WireGuard $s comes up at boot and may take the default route: the puck's exit traffic would go into it (set it auto 0, or route_allowed_ips 0)"
+               else info "WireGuard $s: not tunnel-puck's, no default route"; fi ;;
+        esac
+    done
+    others=$(target_wifi_foreign | awk '{printf "%s%s", s, $0; s = ", "}')
+    [ -z "$others" ] || info "Wi-Fi stations tunnel-puck didn't make: $others (wifi sync sets them aside, and wifi remove all puts them back)"
+    foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -v '^tpk_up_' | tr '\n' ' ')
+    [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
+    if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
+    else info "the ethernet port is in the LAN (port wan makes it the uplink: Phase 4)"; fi
+    [ "$CLASHES" = 0 ] && pass "nothing clashes with tunnel-puck"
+    return "$CLASHES"
+}
+
 # --- tests and undo ---
 
 target_test_cloudflared() {
@@ -414,6 +533,7 @@ target_test_link_tpk() { fail "TPK_ROUTING=tpk isn't on OpenWrt pucks yet: use T
 target_undo_link() { :; }
 
 target_undo() {
+    [ ! -f "$PORT_SAVED" ] || port_lan
     rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
     # The links' zone goes; tunnel-puck's Wi-Fi uplink (tpk_up) stays with the Wi-Fi.
     for s in tpk_fwd_wan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done

@@ -1,0 +1,11 @@
+# port-bad
+$ tpk-ctl home port up
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: tpk-ctl port [wan|lan]
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

@@ -227,6 +227,26 @@ $list
 EOF
 }
 
+target_check() {
+    . /etc/os-release
+    pass "${PRETTY_NAME:-Linux}"
+    command -v systemctl >/dev/null && pass "systemd" || fail "no systemd: puck.sh's Debian target needs it"
+    if command -v nmcli >/dev/null; then pass "NetworkManager (Wi-Fi)"
+    else printf 'INFO  no NetworkManager: no Wi-Fi steps, and the exit follows a new network only after a reboot\n'; fi
+    if dpkg -l wireguard-tools 2>/dev/null | grep -q '^ii'; then pass "wireguard-tools"
+    else printf 'INFO  link installs wireguard-tools and iptables\n'; fi
+    printf 'INFO  the ethernet port is the uplink\n'
+    return "$FAILED"
+}
+
+# A Pi's ethernet is its uplink already (its LAN is the friend's network).
+target_port() {
+    case "${1:-}" in
+        '') echo "PORT=wan" ;;
+        *) die "a Debian puck's ethernet port is its uplink already: nothing to move" ;;
+    esac
+}
+
 # --- tests and undo ---
 
 target_test_cloudflared() {

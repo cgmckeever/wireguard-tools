@@ -22,7 +22,7 @@ from ..errors import WgtError
 PROG = "tpk-ctl"
 COMMANDS = [
     "new", "config", "ssh-config", "init", "gateway", "link", "exit", "client", "mode", "disable", "enable",
-    "status", "wifi", "test", "ssh", "reboot", "shutdown", "all", "undo",
+    "status", "wifi", "test", "ssh", "reboot", "shutdown", "all", "undo", "check", "port",
 ]
 GATEWAY_VARS = [
     "TPK_ROUTING", "PUCK_PORT", "TPK_LINK", "GATEWAY_SSH", "GATEWAY_HOST", "CLIENT_IPS", "CLIENT_IP6S",

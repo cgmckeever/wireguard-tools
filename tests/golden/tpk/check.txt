@@ -1,0 +1,17 @@
+# check
+$ tpk-ctl home check
+--- exit 0
+--- stdout
+PASS  Debian
+INFO  the ethernet port is the uplink
+--- stderr
+==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> nothing on the puck clashes with tunnel-puck
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh check  [PUCK_NAME='home']
+--- files
