@@ -1,0 +1,11 @@
+# sync-bad-config
+$ WRT_YES=1 wrt-ctl r1 sync
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: <T>/store/devices/r1/config/dengar.r1.conf won't do as a tunnel: no Endpoint host:port (port 1-65535). Nothing was sent; the router's tunnels are as they were
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh names  [DEVICE='r1']
+--- files

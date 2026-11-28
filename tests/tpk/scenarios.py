@@ -158,6 +158,10 @@ SCENARIOS = {
     "test": (["home", "test"], {}, "", None),
     "test-fails": (["home.boba", "test"], {}, "", _reply("wgt", "jump test home", "jump home: FAIL no answer\n")),
     "test-dry": (["home", "test"], DRY, "", None),
+    # M9: a dry run changes nothing: no shell on the puck, no store files; either tool's flag.
+    "ssh-dry": (["home", "ssh", "sudo", "reboot"], DRY, "", None),
+    "new-dry": (["new", "kid", "--wifi"], DRY, "", None),
+    "new-dry-wrt-flag": (["new", "kid"], {"WRT_DRY_RUN": "1"}, "", None),
     "wifi-list": (["home", "wifi"], {}, "", None),
     "wifi-add": (["home", "wifi", "add", "Bespin"], {}, "correct-horse\n", None),
     "wifi-add-short": (["home", "wifi", "add", "Bespin"], {}, "short\n", None),

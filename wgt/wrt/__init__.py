@@ -10,6 +10,8 @@ Routing page there."""
 
 from __future__ import annotations
 
+import hashlib
+import ipaddress
 import os
 import re
 import subprocess
@@ -25,6 +27,7 @@ from ..tpk.core import (
     ago,
     ask_yes,
     die,
+    dry_run,
     have_tty,
     log,
     out,
@@ -116,18 +119,35 @@ def description(f: str) -> str:
     return os.path.basename(f)[:-len(".conf")]
 
 
+def fingerprint(f: str) -> str:
+    """A config's key fingerprint: the first 16 hex of its PrivateKey's SHA-256 (router.sh
+    names gives the same for each tunnel). Never the key itself. "" when it has none."""
+    try:
+        with open(f, encoding="utf-8") as c:
+            for line in c:
+                k, eq, v = line.partition("=")
+                if eq and k.strip() == "PrivateKey":
+                    return hashlib.sha256(f"{v.strip()}\n".encode()).hexdigest()[:16]
+    except OSError:
+        pass
+    return ""
+
+
 def tunnel_names(files: List[str], device: str, have: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
     """(tunnel, file) for each config: wg_<server>[_wp][<the rest>], 15 characters at most
     (Linux's limit), as fruitsalad's were named: dengar.warp.chi-us -> wg_dengar_wpchi.
-    have: the router's tunnels, description -> name; a config it already has keeps its
-    tunnel's name, so a new config never renames one (the one in use, say)."""
+    have: the router's tunnels, "fp:<key fingerprint>" and description -> name; a config it
+    already has keeps its tunnel's name, by its key first (a renamed config is the same
+    tunnel, the one in use say), then by its description, so a new config never renames one."""
     taken: Dict[str, str] = {}
     named: Dict[str, str] = {}
     for f in sorted(files):
-        name = (have or {}).get(description(f), "")
+        fp = fingerprint(f)
+        name = (have or {}).get(f"fp:{fp}", "") if fp else ""
+        name = name or (have or {}).get(description(f), "")
         if name and name not in taken:
             taken[name], named[f] = f, name
-    for name in (have or {}).values():       # a tunnel going away: its name isn't another's this time
+    for name in set((have or {}).values()):  # a tunnel going away: its name isn't another's this time
         taken.setdefault(name, "")
     found = []
     for f in sorted(files):
@@ -155,6 +175,40 @@ def tunnel_names(files: List[str], device: str, have: Optional[Dict[str, str]] =
     return found
 
 
+KEY_RE = re.compile(r"[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=")
+
+
+def config_problem(text: str) -> str:
+    """Why a config can't be a router's tunnel ("" when it can): checked before it's sent,
+    so a bad one never replaces a working tunnel (router.sh checks the same, conf_problem)."""
+    got: Dict[str, List[str]] = {}
+    for line in text.splitlines():
+        k, eq, v = line.partition("=")
+        if eq and not line.lstrip().startswith("#"):
+            got.setdefault(k.strip(), []).append(v.strip())
+    one = lambda k: (got.get(k) or [""])[0]  # noqa: E731
+    if "'" in text:
+        return "a ' in it (the router's uci can't take that)"
+    for k in ("PrivateKey", "PublicKey"):
+        if not KEY_RE.fullmatch(one(k)):
+            return f"no {k} (or not a WireGuard key)"
+    if one("PresharedKey") and not KEY_RE.fullmatch(one("PresharedKey")):
+        return "a PresharedKey that's not a key"
+    for k in ("Address", "AllowedIPs"):
+        nets = [n.strip() for v in got.get(k, []) for n in v.split(",") if n.strip()]
+        if not nets:
+            return f"no {k}"
+        for n in nets:
+            try:
+                ipaddress.ip_network(n, strict=False)
+            except ValueError:
+                return f"{k} {n} isn't an address or network"
+    host, _, port = one("Endpoint").rpartition(":")
+    if not host or not port.isdigit() or not 1 <= int(port) <= 65535:
+        return "no Endpoint host:port (port 1-65535)"
+    return ""
+
+
 def device_configs(device: str) -> List[str]:
     """The configs a router's tunnels come from: devices/<device>/config/*.conf, without
     wireguard-tunnels' warped.* (those run inside their carrier, on its Mac). None there
@@ -180,7 +234,7 @@ class Wrt:
         self.repo = repo
         self.scripts = os.path.join(repo, "appliances", "routers", "openwrt", "scripts")
         self.wgt_ctl = os.path.join(repo, "bin", "wgt-ctl")
-        self.dry = bool(os.environ.get("TPK_DRY_RUN", "") or os.environ.get("WRT_DRY_RUN", ""))
+        self.dry = dry_run()
         self.name = ""
         self.conf = ""
         self.ssh = ""
@@ -210,16 +264,19 @@ class Wrt:
         return tunnel_names(device_configs(self.name), self.name, have)
 
     def router_tunnels(self) -> Dict[str, str]:
-        """The router's tunnels now: description -> name (router.sh names)."""
+        """The router's tunnels now (router.sh names): "fp:<key fingerprint>" -> name, and
+        description -> name."""
         if self.dry:
             return {}
         rc, text = self.run("names", capture=True)
         self.must(rc)
         have = {}
         for line in text.splitlines():
-            name, _, desc = line.partition(" ")
-            if desc.startswith("wrt: "):
-                have[desc[len("wrt: "):]] = name
+            f = line.split(" ", 2)
+            if len(f) == 3 and f[2].startswith("wrt: "):
+                have[f[2][len("wrt: "):]] = f[0]
+                if f[1] != "-":
+                    have[f"fp:{f[1]}"] = f[0]
         return have
 
     # --- reaching it ---
@@ -320,8 +377,12 @@ class Wrt:
         tunnels = self.tunnels(have)
         for _, f in tunnels:
             with open(f, encoding="utf-8") as c:
-                if any(line.startswith("@@@ ") for line in c):
-                    die(f"{shown(f)} has a line starting '@@@ ', which wrt-ctl's message to the router uses")
+                text = c.read()
+            if any(line.startswith("@@@ ") for line in text.splitlines()):
+                die(f"{shown(f)} has a line starting '@@@ ', which wrt-ctl's message to the router uses")
+            why = config_problem(text)
+            if why:
+                die(f"{shown(f)} won't do as a tunnel: {why}. Nothing was sent; the router's tunnels are as they were")
         if not tunnels and self.dry:
             die(f"no configs in {shown(home.config_dir(self.name))} (a real sync would take any tunnels the "
                 "router has off it)")
@@ -330,7 +391,7 @@ class Wrt:
             # Every tunnel would go, and with none the kill switch is held off: the LAN goes
             # straight out the uplink. Only on purpose: a folder that's missing (WG_CONFIG_HOME
             # pointed elsewhere?) never; an empty one with --allow-empty (WRT_YES doesn't).
-            them = ", ".join(sorted(have.values()))
+            them = ", ".join(sorted(set(have.values())))
             if not os.path.isdir(folder):
                 die(f"{shown(folder)} doesn't exist (is WG_CONFIG_HOME right?), but {self.name} has tunnels ({them}): "
                     "nothing was changed. To take them all off, make that folder empty and sync "
@@ -488,6 +549,9 @@ def cmd_new(args: List[str], repo: str) -> None:
     f = os.path.join(d, "router.conf")
     if os.path.exists(f):
         die(f"{shown(f)} already exists")
+    if dry_run():
+        log(f"[dry-run] would make {shown(f)}" + (" and its wifi.conf" if "--wifi" in args else ""))
+        return
     try:
         home.make_dir(d)
     except WgtError as e:
@@ -589,8 +653,7 @@ def dispatch(args: List[str], repo: str) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     repo = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[0])))
     try:
-        dry = bool(os.environ.get("TPK_DRY_RUN") or os.environ.get("WRT_DRY_RUN"))
-        for line in home.migrate_appliances(dry):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
+        for line in home.migrate_appliances(dry_run()):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)
         return dispatch(sys.argv[1:] if argv is None else argv, repo)
     except Stop as e:

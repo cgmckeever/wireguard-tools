@@ -47,7 +47,7 @@ def _both(*fns):
 
 def _has_tunnels(b):
     """The router has wrt's tunnels (router.sh names lists them)."""
-    b.replies["script"]["router.sh names"] = ["wg_dengar_wpchi wrt: dengar.warp.chi-us.r1 on dengar\n", 0]
+    b.replies["script"]["router.sh names"] = ["wg_dengar_wpchi - wrt: dengar.warp.chi-us.r1 on dengar\n", 0]
 
 
 def _emptied(b):
@@ -59,6 +59,12 @@ def _emptied(b):
 def _unreadable(b):
     """The device's config folder is there but can't be listed."""
     (b.store / "devices" / "r1" / "config").chmod(0)
+
+
+def _bad_config(b):
+    """One of the device's configs has no Endpoint."""
+    f = b.store / "devices" / "r1" / "config" / "dengar.r1.conf"
+    f.write_text("".join(line for line in f.read_text().splitlines(True) if not line.startswith("Endpoint")))
 
 
 def _only_one(b):
@@ -76,6 +82,7 @@ SCENARIOS = {
     "help": ([], {}, "", None),
     "new": (["new", "r2", "10.0.0.1"], {}, "", None),
     "new-wifi": (["new", "r2", "10.0.0.1", "--wifi"], {}, "", None),
+    "new-dry": (["new", "r2", "10.0.0.1", "--wifi"], {"WRT_DRY_RUN": "1"}, "", None),
     "new-exists": (["new", "r1"], {}, "", None),
     "new-bad-name": (["new", "R2"], {}, "", None),
     "new-no-name": (["new"], {}, "", None),
@@ -94,6 +101,8 @@ SCENARIOS = {
     "sync-empty-allowed": (["r1", "sync", "--allow-empty"], YES, "", _both(_emptied, _has_tunnels)),
     "sync-missing-has-tunnels": (["r1", "sync", "--allow-empty"], YES, "", _both(_no_configs, _has_tunnels)),
     "sync-unreadable": (["r1", "sync"], YES, "", _unreadable),
+    # M12: a config that can't be a tunnel stops the sync before anything is sent.
+    "sync-bad-config": (["r1", "sync"], YES, "", _bad_config),
     "remove-last": (["r1", "remove", "dengar", "r1"], YES, "", _both(_only_one, _has_tunnels)),
     "remove-last-allowed": (["r1", "remove", "dengar", "r1", "--allow-empty"], YES, "", _both(_only_one, _has_tunnels)),
     "use": (["r1", "use", "wg_dengar"], {}, "", None),
@@ -186,3 +195,17 @@ def test_status_says_a_kill_switch_held_off():
     assert "kill switch: off (set on: held off while there are no tunnels)" in got
     assert "kill switch: on " in status_text("ACTIVE=none\nKILLSWITCH=on\nKILLSWITCH_SET=on\n")
     assert "kill switch: off " in status_text("ACTIVE=none\nKILLSWITCH=off\nKILLSWITCH_SET=off\n")
+
+
+def test_a_renamed_config_keeps_its_tunnel_by_its_key(tmp_path):
+    """M13: the router knows a tunnel by its key's fingerprint first: a config renamed on the
+    server (a new header, a new file name) is the same tunnel, its name and its being in use kept."""
+    from wgt.wrt import fingerprint, tunnel_names
+    key = "cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA="
+    old = tmp_path / "dengar.warp.r1.conf"
+    old.write_text(f"# wireguard-tools client: warp.r1 on dengar\n[Interface]\nPrivateKey = {key}\n")
+    new = tmp_path / "dengar.warp.home.r1.conf"
+    new.write_text(f"# wireguard-tools client: warp.home.r1 on dengar\n[Interface]\nPrivateKey = {key}\n")
+    have = {"warp.r1 on dengar": "wg_dengar_wp", f"fp:{fingerprint(str(old))}": "wg_dengar_wp"}
+    assert tunnel_names([str(new)], "r1", have) == [("wg_dengar_wp", str(new))]
+    assert len(fingerprint(str(new))) == 16 and key not in fingerprint(str(new))

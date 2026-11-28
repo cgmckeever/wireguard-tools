@@ -245,6 +245,9 @@ class Reach(Session):
     def place(self, local: str, remote: str, mode: str, luci: bool = False) -> None:
         """scripts/<local> on the puck as <remote> (written whole, then moved); luci: only
         where LuCI is installed."""
+        if self.dry:
+            log(f"[dry-run] on {self.puck}: install {remote}")
+            return
         new = f"{remote}.new"
         only = "[ -d /www/luci-static ] || exit 0; " if luci else ""
         place = (f"sh -c '{only}mkdir -p {os.path.dirname(remote)} && cat > {new} && chmod {mode} {new} "

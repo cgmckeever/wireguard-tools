@@ -57,6 +57,14 @@ GATEWAY_KEYS = [
 ]
 
 
+def fake_key(seed: str) -> str:
+    """A WireGuard-shaped key (32 bytes, base64), the same for the same seed: wrt-ctl checks a
+    config's keys before sending it."""
+    import base64
+    import hashlib
+    return base64.b64encode(hashlib.sha256(seed.encode()).digest()).decode()
+
+
 def settings(**values) -> str:
     return "".join(f'{k}="{v}"\n' for k, v in values.items())
 
@@ -110,8 +118,9 @@ class Bench:
         for name, exit_ in configs:
             (c / f"{name}.conf").write_text(
                 f"# wireguard-tools client: {name.rsplit('.', 1)[0]} on {name.split('.')[0]}\n"
-                f"# exit: {exit_}\n[Interface]\nPrivateKey = key-of-{name}=\nAddress = 10.77.1.2/32\n"
-                "DNS = 1.1.1.1\n\n[Peer]\nPublicKey = server=\nEndpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n")
+                f"# exit: {exit_}\n[Interface]\nPrivateKey = {fake_key(name)}\nAddress = 10.77.1.2/32\n"
+                f"DNS = 1.1.1.1\n\n[Peer]\nPublicKey = {fake_key('server')}\nEndpoint = 203.0.113.9:51820\n"
+                "AllowedIPs = 0.0.0.0/0\n")
         (c / "warped.x.r1.conf").write_text("[Interface]\n")
 
     def put(self, rel: str, text: str):

@@ -319,6 +319,12 @@ def server_of(routing: str, wgt_server: str, ssh: str) -> str:
     return f"wgt:{wgt_server}" if routing == "wgt" else f"ssh:{ssh}"
 
 
+def dry_run() -> bool:
+    """A dry run (TPK_DRY_RUN=1 or WRT_DRY_RUN=1, either tool): shows what would run, changes
+    nothing, here or on a box."""
+    return bool(os.environ.get("TPK_DRY_RUN") or os.environ.get("WRT_DRY_RUN"))
+
+
 def valid_psk(pw: str) -> bool:
     return len(pw) == 0 or 8 <= len(pw) <= 63
 

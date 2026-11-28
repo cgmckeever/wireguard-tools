@@ -1,0 +1,8 @@
+# new-dry-wrt-flag
+$ WRT_DRY_RUN=1 tpk-ctl new kid
+--- exit 0
+--- stdout
+--- stderr
+==> [dry-run] would make <T>/store/fleet/appliances/kid/puck/puck.conf
+--- calls
+--- files

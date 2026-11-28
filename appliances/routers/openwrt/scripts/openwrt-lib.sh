@@ -142,7 +142,9 @@ fw_commit() {
 #     another network that had that number).
 # The router's own Travelmate entries and stations, for networks not in the list, are
 # switched off while the box's list is in charge, and how each was is noted in $WDIR
-# (stations-was, uplinks-was); wifi remove all puts them back.
+# (stations-was, uplinks-was); wifi remove all puts them back. Its own entry for a listed
+# network is used as it is (on), with no entry of the box's beside it: Travelmate pairs a
+# station with the first entry for it, so a second would never be used.
 #
 # The steps, each from any state:
 #   wifi sync    the box's entries and stations become the list (an empty list is refused:
@@ -369,6 +371,15 @@ wifi_entry() {
         esac
         u="${W}_up_$1_$r"
         uci -q delete "travelmate.$u" || true
+        # The router's own Travelmate entry for this network on this radio is used as it is,
+        # switched on (wifi_base had it off): Travelmate pairs a station with the first entry
+        # for it, so a second one of the box's beside it would never be used.
+        theirs=$(trm_theirs | awk -v r="$r" -v n="$2" '$2 == r && substr($0, length($1) + length($2) + 3) == n {print $1; exit}')
+        if [ -n "$theirs" ]; then
+            uci set "travelmate.$theirs.enabled=1"
+            log "Wi-Fi '$2' on $r: Travelmate's own entry for it, as it is"
+            continue
+        fi
         uci set "travelmate.$u=uplink"
         uci set "travelmate.$u.device=$r"
         uci set "travelmate.$u.ssid=$2"
@@ -557,8 +568,17 @@ owrt_wifi_remove() {
     done <<EOF
 $(uplinks)
 EOF
+    # A listed network can be joined through the router's own Travelmate entry (wifi_entry):
+    # removing it switches that entry off.
+    mine=$(trm_theirs | awk -v n="$WIFI_SSID" -v all="$WIFI_SSID" 'all == "all" || substr($0, length($1) + length($2) + 3) == n {print $1}')
+    for t in $mine; do
+        [ "$(uci -q get "travelmate.$t.enabled")" = 0 ] && continue
+        uci set "travelmate.$t.enabled=0"; log "Wi-Fi '$(uci -q get "travelmate.$t.ssid")': Travelmate's own entry off"
+        found="$found -"
+    done
     [ -n "$found" ] || { log "no Wi-Fi named '$WIFI_SSID' in the box's list (${CTL} wifi lists them)"; return 0; }
     for u in $found; do
+        [ "$u" != - ] || continue
         ssid=$(uci -q get "travelmate.$u.ssid"); x="${W}_sta_${u#${W}_up_}"
         uci delete "travelmate.$u"
         if uci -q get "wireless.$x" >/dev/null; then uci delete "wireless.$x"; log "removed Wi-Fi '$ssid' ($x)"

@@ -11,8 +11,8 @@
 #   sync                  TUNNELS (the device's configs) become the router's wg_* tunnels, in
 #                         zone wr_tun; ones no longer there go; the router's own DNS through
 #                         the tunnel in use; the services and hook
-#   names                 "<tunnel> <description>" for each of wrt's tunnels (reads only:
-#                         wrt-ctl keeps their names)
+#   names                 "<tunnel> <key fingerprint> <description>" for each of wrt's
+#                         tunnels (reads only: wrt-ctl keeps their names)
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
@@ -153,6 +153,22 @@ do_init() {
 val() { tr -d '\r' < "$1" | sed -n "s/^$2 *= *//p" | sed 's/[[:space:]]*$//' | head -n 1; }
 vals() { tr -d '\r' < "$1" | sed -n "s/^$2 *= *//p" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep .; }
 
+# conf_problem <file>: why a config can't be a tunnel ("" when it can): wrt-ctl checks the
+# same before sending, so this is the router's own guard against a half-written tunnel.
+conf_problem() {
+    k='[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]='
+    val "$1" PrivateKey | grep -qxE "$k" || { echo "no PrivateKey (or not a WireGuard key)"; return; }
+    val "$1" PublicKey | grep -qxE "$k" || { echo "no PublicKey (or not a WireGuard key)"; return; }
+    v=$(val "$1" PresharedKey); [ -z "$v" ] || printf '%s\n' "$v" | grep -qxE "$k" || { echo "a PresharedKey that's not a key"; return; }
+    vals "$1" Address | grep -q . || { echo "no Address"; return; }
+    vals "$1" AllowedIPs | grep -q . || { echo "no AllowedIPs"; return; }
+    v=$(val "$1" Endpoint)
+    case "$v" in *:[0-9]*) [ "${v##*:}" -ge 1 ] 2>/dev/null && [ "${v##*:}" -le 65535 ] || { echo "Endpoint's port isn't 1-65535"; return; } ;;
+                 *) echo "no Endpoint host:port"; return ;; esac
+    tr -d '\r' < "$1" | grep -q "'" && { echo "a ' in it (uci can't take that here)"; return; }
+    return 0
+}
+
 apply_tunnel() {
     i="$1" f="$2" p="$1_peer"
     before=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
@@ -197,11 +213,23 @@ drop_tunnel() {
         uci del_list "firewall.wr_tun_zone.network=$1"; FW_CHANGED=1
     fi
     rm -f "${DIR:?}/tunnels/${1:?}.conf" "$DIR/tunnels/$1.desc"
-    [ "$(cat "$DIR/active" 2>/dev/null)" != "$1" ] || echo none > "$DIR/active"
     log "tunnel $1 gone (its config isn't in the device's folder any more)"
+    if [ "$(cat "$DIR/active" 2>/dev/null)" = "$1" ]; then
+        echo none > "$DIR/active"
+        if [ "$(ks_state)" = 1 ]; then how="the kill switch is on, so the LAN has no internet"
+        else how="the LAN goes straight out the uplink"; fi
+        log "WARN: $1 was the tunnel in use: none is now ($how); ${CTL} use <tunnel> picks another"
+    fi
 }
 
 do_sync() {
+    # The helper's lock (use, up, down, killswitch), for the whole sync: tunnels aren't brought
+    # up or down under it while they're rebuilt. Its own calls to the helper don't wait.
+    if [ -z "${WRT_LOCKED:-}" ] && command -v flock >/dev/null; then
+        export WRT_LOCKED=1
+        mkdir -p /var/run; exec 9> /var/run/wrt.lock
+        flock 9
+    fi
     pkg_add wireguard-tools kmod-wireguard
     has_proto wireguard || die "netifd doesn't have WireGuard yet: run wrt-ctl init (it restarts the network once), then this again"
     mkdir -p "$DIR/tunnels"; chmod 700 "$DIR" "$DIR/tunnels"
@@ -223,6 +251,15 @@ do_sync() {
             die "the router has its own $t (not wrt's): rename or retire it, then sync again (nothing was changed)"
         fi
     done
+    # Every config checked before any tunnel is touched: a bad one stops the sync with the
+    # router's tunnels as they were.
+    for t in $wanted; do
+        why=$(conf_problem "$DIR/tunnels/$t.conf.new")
+        [ -z "$why" ] || { rm -f "$DIR"/tunnels/*.new; die "the config for $t won't do: $why (nothing was changed)"; }
+    done
+    # From here, a stop before the commits takes back what uci has staged (network, firewall):
+    # a working tunnel isn't left half rebuilt.
+    trap '[ "$?" = 0 ] || { uci revert network; uci revert firewall; log "stopped: uci changes taken back"; }' EXIT
     for t in $wanted; do
         for x in conf desc; do chmod 600 "$DIR/tunnels/$t.$x.new"; mv -f "$DIR/tunnels/$t.$x.new" "$DIR/tunnels/$t.$x"; done
     done
@@ -267,6 +304,7 @@ do_sync() {
     uci commit network
     [ "$DNS_CHANGED" = 0 ] || FW_CHANGED=1
     if [ "$FW_CHANGED" = 1 ]; then uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1; FW_CHANGED=0; fi
+    trap - EXIT                      # committed: nothing staged to take back
     ubus call network reload
     active=$(cat "$DIR/active" 2>/dev/null || echo none)
     case " $CHANGED_TUNNELS " in
@@ -438,7 +476,13 @@ main() {
         check) do_check ;;
         init) do_init ;;
         sync) do_sync ;;
-        names) for t in $(tunnels); do echo "$t $(uci -q get "network.${t}_peer.description")"; done ;;
+        # "<tunnel> <key fingerprint> <description>": the fingerprint is the first 16 hex of
+        # the private key's SHA-256 (never the key), how wrt-ctl knows a config it has
+        # whatever its name now.
+        names) for t in $(tunnels); do
+                   fp=$(uci -q get "network.$t.private_key" | sha256sum | cut -c1-16)
+                   echo "$t ${fp:--} $(uci -q get "network.${t}_peer.description")"
+               done ;;
         status) helper status ;;
         use) helper use "${1:-}" ;;
         killswitch) helper killswitch "${1:-}" ;;

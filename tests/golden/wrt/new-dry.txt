@@ -1,0 +1,8 @@
+# new-dry
+$ WRT_DRY_RUN=1 wrt-ctl new r2 10.0.0.1 --wifi
+--- exit 0
+--- stdout
+--- stderr
+==> [dry-run] would make <T>/store/fleet/appliances/r2/router/router.conf and its wifi.conf
+--- calls
+--- files

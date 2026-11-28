@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from ..ctl import home
 from ..errors import WgtError
-from .core import PROG, Stop, die, is_command, log, pucks
+from .core import PROG, Stop, die, dry_run, is_command, log, pucks
 from .puck_cmds import PuckCmds, cmd_new, cmd_ssh_install
 
 USAGE = os.path.join(os.path.dirname(__file__), "usage.txt")   # what help prints
@@ -116,8 +116,7 @@ def main(argv: Optional[List[str]] = None, prog: str = "") -> int:
     repo = os.path.dirname(bin_dir)
     t = Tpk(repo, os.path.join(repo, "appliances", "tunnel-puck", "scripts"))
     try:
-        dry = bool(os.environ.get("TPK_DRY_RUN") or os.environ.get("WRT_DRY_RUN"))
-        for line in home.migrate_appliances(dry):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
+        for line in home.migrate_appliances(dry_run()):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)
         return dispatch(t, sys.argv[1:] if argv is None else argv)
     except Stop as e:

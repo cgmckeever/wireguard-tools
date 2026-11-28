@@ -1,0 +1,8 @@
+# new-dry
+$ TPK_DRY_RUN=1 tpk-ctl new kid --wifi
+--- exit 0
+--- stdout
+--- stderr
+==> [dry-run] would make <T>/store/fleet/appliances/kid/puck/puck.conf and <T>/store/fleet/appliances/kid/wifi.conf
+--- calls
+--- files

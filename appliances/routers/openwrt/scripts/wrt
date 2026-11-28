@@ -158,6 +158,18 @@ use() {
     say "$want up: the LAN goes out through it"
 }
 
+# One change at a time: wrt-ctl, LuCI's page, wrt-tunnel and the hotplug hook can all run
+# this (and router.sh's sync) at once, and two uses could leave two tunnels up. The lock is
+# taken once: a caller holding it (sync) exports WRT_LOCKED, and its calls here don't wait.
+case "${1:-}" in
+    use|up|down|killswitch)
+        if [ -z "${WRT_LOCKED:-}" ] && command -v flock >/dev/null; then
+            export WRT_LOCKED=1
+            exec 9> /var/run/wrt.lock
+            flock 9
+        fi ;;
+esac
+
 case "${1:-}" in
     status)
         active=$(cat "$ACTIVE" 2>/dev/null || echo none)

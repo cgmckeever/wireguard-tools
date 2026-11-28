@@ -21,6 +21,7 @@ from .core import (
     Stop,
     choose,
     die,
+    dry_run,
     gateway_file,
     gateways_of,
     have_tty,
@@ -55,7 +56,7 @@ class Session:
         self.examples = os.path.join(os.path.dirname(here), "examples")
         self.wgt_ctl = os.path.join(repo, "bin", "wgt-ctl")
         self.idsh = Ids(here)
-        self.dry = bool(os.environ.get("TPK_DRY_RUN", ""))
+        self.dry = dry_run()
         self.gateway_pick = ""
         self.puck_name = ""
         self.puck_conf = ""

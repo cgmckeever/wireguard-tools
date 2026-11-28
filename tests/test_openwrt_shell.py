@@ -323,7 +323,10 @@ def test_the_routers_own_station_is_used_and_its_other_entries_go_off_then_back(
     assert rc == 0, err
     assert "owrt_sta_1_radio0" not in sections(b, "wireless", "owrt_sta_")       # the router's own, as it is
     assert b.get("wireless.trm_uplink4.ssid") == "Bespin" and b.get("travelmate.global.trm_iface") == "wwan"
-    assert b.get("travelmate.@uplink[0].enabled") == "0" and b.get("travelmate.@uplink[1].enabled") == "0"
+    # Its own entry for Bespin (listed) is used, on, with none of the box's beside it (Travelmate
+    # pairs a station with the first entry for it: found on fruitsalad); MedallionNet's is off.
+    assert b.get("travelmate.@uplink[0].enabled") == "1" and b.get("travelmate.@uplink[1].enabled") == "0"
+    assert "owrt_up_1_radio0" not in sections(b, "travelmate", "owrt_up_")
     b.state(iwinfo="", route="default via 192.168.1.1 dev eth1\n")              # on ethernet now
     rc, _, err = wifi(b, "remove", WIFI_SSID="all")
     assert rc == 0, err
@@ -409,3 +412,66 @@ def test_the_routers_own_ap_is_taken_in_hand_and_put_back_exactly(tmp_path):
     rc, _, err = b.router("ap-sync", AP_LIST="")
     assert rc == 0, err
     assert b.show("wireless") == before and b.file("etc/owrt/aps-was") is None
+
+
+# --- M12: a bad config never replaces a working tunnel ---
+
+def test_a_bad_config_stops_the_sync_with_the_tunnels_as_they_were(tmp_path):
+    b = fresh_router(tmp_path)
+    b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{CONF}")
+    before = (b.show("network"), b.show("firewall"))
+    for bad in (CONF.replace("Endpoint = dengar.example:51820\n", ""),
+                CONF.replace("PublicKey = cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA=", "PublicKey = nope"),
+                CONF.replace("AllowedIPs = 0.0.0.0/0, ::/0\n", "")):
+        rc, _, err = b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{bad}")
+        assert rc == 1 and "won't do" in err and "nothing was changed" in err, err
+        assert (b.show("network"), b.show("firewall")) == before
+
+
+# --- M13: a tunnel is known by its key ---
+
+def test_names_gives_each_tunnel_its_key_fingerprint(tmp_path):
+    import sys
+    sys.path.insert(0, str(REPO))
+    from wgt.wrt import fingerprint
+    b = fresh_router(tmp_path)
+    b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{CONF}")
+    conf = tmp_path / "c.conf"
+    conf.write_text(CONF)
+    _, out, _ = b.router("names")
+    assert out.strip() == f"wg_dengar_wp {fingerprint(str(conf))} wrt: dengar.warp.r1"
+
+
+def test_dropping_the_tunnel_in_use_warns(tmp_path):
+    b = fresh_router(tmp_path)
+    b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{CONF}")
+    b.wrt("use", "wg_dengar_wp")
+    rc, _, err = b.router("sync", TUNNELS="")
+    assert rc == 0 and "WARN: wg_dengar_wp was the tunnel in use" in err
+    assert b.file("etc/wrt/active") == "none\n"
+
+
+# --- M14: one change at a time ---
+
+@pytest.mark.skipif(not shutil.which("flock") and SHELL[0] != "busybox", reason="no flock here (BusyBox has one)")
+def test_use_waits_while_another_change_holds_the_lock(tmp_path):
+    import time
+    b = router_with(tmp_path)
+    lock = b.root / "var/run/wrt.lock"
+    holder = subprocess.Popen([*SHELL, "-c", f'exec 9> "{lock}"; flock 9; sleep 2'])
+    time.sleep(0.5)
+    started = time.monotonic()
+    rc, _, err = b.wrt("use", "wg_t1")
+    holder.wait()
+    assert rc == 0, err
+    assert time.monotonic() - started >= 1.0
+
+
+def test_removing_a_network_joined_through_the_routers_own_entry_turns_that_off(tmp_path):
+    b = wifi_box(tmp_path)
+    b.uci("add travelmate uplink", "set travelmate.@uplink[0].device=radio0", "set travelmate.@uplink[0].ssid=Cafe",
+          "set travelmate.@uplink[0].enabled=1")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nCafe::")
+    assert b.get("travelmate.@uplink[0].enabled") == "1"
+    rc, _, err = wifi(b, "remove", WIFI_SSID="Cafe")
+    assert rc == 0 and b.get("travelmate.@uplink[0].enabled") == "0", err

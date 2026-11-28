@@ -1,0 +1,10 @@
+# ssh-dry
+$ TPK_DRY_RUN=1 tpk-ctl home ssh sudo reboot
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN (dry run: not tried)
+==> [dry-run] on pi@home.local: sudo reboot
+--- calls
+--- files

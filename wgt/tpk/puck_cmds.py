@@ -59,6 +59,9 @@ def cmd_new(session, args: List[str]) -> None:
     f, w = puck_file(name), wifi_file(name)
     if os.path.exists(f):
         die(f"{shown(f)} already exists")
+    if session.dry:
+        log(f"[dry-run] would make {shown(f)}" + (f" and {shown(w)}" if wifi else ""))
+        return
     try:
         home.make_dir(os.path.dirname(f))
     except WgtError as e:
@@ -309,7 +312,11 @@ class PuckCmds(Status):
     # --- a shell, power ---
 
     def cmd_ssh(self, args: List[str]) -> None:
-        """A shell on the puck (or one command), the way pick_puck found."""
+        """A shell on the puck (or one command), the way pick_puck found. Not in a dry run:
+        a command could change anything."""
+        if self.dry:
+            log(f"[dry-run] on {self.puck}: {' '.join(args) if args else 'a shell'}")
+            return
         sys.stdout.flush()
         flags = ["-t"] if sys.stdin.isatty() else []      # a terminal only when there's one to give it
         self.must(subprocess.run(self.puck_argv(*flags) + args).returncode)
