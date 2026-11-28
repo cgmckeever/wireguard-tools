@@ -114,6 +114,8 @@ def tunnel_names(files: List[str], device: str, have: Optional[Dict[str, str]] =
         name = (have or {}).get(description(f), "")
         if name and name not in taken:
             taken[name], named[f] = f, name
+    for name in (have or {}).values():       # a tunnel going away: its name isn't another's this time
+        taken.setdefault(name, "")
     found = []
     for f in sorted(files):
         if f in named:
@@ -271,6 +273,13 @@ class Wrt:
     def cmd_sync(self) -> None:
         have = self.router_tunnels()
         tunnels = self.tunnels(have)
+        for _, f in tunnels:
+            with open(f, encoding="utf-8") as c:
+                if any(line.startswith("@@@ ") for line in c):
+                    die(f"{shown(f)} has a line starting '@@@ ', which wrt-ctl's message to the router uses")
+        if not tunnels and self.dry:
+            die(f"no configs in {shown(home.config_dir(self.name))} (a real sync would take any tunnels the "
+                "router has off it)")
         if not tunnels and have:
             if not (self.dry or os.environ.get("WRT_YES") == "1" or ask_yes(
                     f"No configs in {shown(home.config_dir(self.name))}: take every tunnel off {self.name} "

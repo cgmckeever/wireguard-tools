@@ -41,7 +41,9 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   the router's own lets the LAN out ahead of them, and the router's own sections are
   left as they are: with no tunnel up, the LAN has no internet. Off, `wr_block` is off
   and wrt's forwardings `wr_bypass` (and `wr_bypass_up`) let the LAN out. Connections
-  already open when it goes on can carry on until they close.
+  already open when it goes on can carry on until they close. It also keeps the LAN
+  from the router's other zones (a guest network, say), and from a hotel's login
+  page: turn it off to log in, then on.
 - **The device network.** A config's `# device-network:` line (wgt's static
   addresses, `10.9.8.0/24`) lets ssh and ping reach the router through its tunnel.
 
@@ -77,7 +79,7 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
   a **Use** button for each (and **No tunnel**), and the kill switch with its
   button.
 - **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
-  every tunnel down, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
+  every tunnel down until Start or a Use, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
   Stop off; it shows Enabled while it's on, and keeps its state across reboots).
 
 Both run the helper `wrt-ctl` installs on the router, `/usr/local/sbin/wrt`, which is
@@ -100,7 +102,7 @@ and back in: a new page shows from the next login.
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/openwrt/<router>/wifi.conf` (`name::password` lines, most preferred first) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
-| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
+| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay (with wrt's own Wi-Fi uplink, its way out `wr_bypass_up` is left on) |
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); `WRT_DRY_RUN=1` shows what would run.

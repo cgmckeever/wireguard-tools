@@ -14,8 +14,8 @@ nft_base() {
 }
 
 # rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh in
-# one transaction (nft -f), so its traffic is never let through between the old rules
-# and the new; then the map's element for it, which points at the same chain.
+# one transaction (nft -f), so a chain already in use never stands empty; then the map's
+# element for it (the same each time: adding it again is no error).
 rules_up() {
     nft_base
     c="x_$1"
@@ -30,8 +30,7 @@ rules_up() {
             echo "add rule $NFT_TABLE $c oifname != \"$2\" drop"
         fi
     } | nft -f -
-    nft add element $NFT_TABLE exits "{ $1 : jump $c }" 2>/dev/null || true
-    nft list map $NFT_TABLE exits | grep -q "\"$1\" : jump $c" || nft add element $NFT_TABLE exits "{ $1 : jump $c }"
+    nft add element $NFT_TABLE exits "{ $1 : jump $c }"
 }
 
 rules_down() {

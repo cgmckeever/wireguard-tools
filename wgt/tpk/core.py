@@ -172,7 +172,7 @@ def save_setting(path: str, key: str, value: str) -> None:
         lines.pop()
     line, done = f'{key}="{value}"', False
     for i, old in enumerate(lines):
-        if old.startswith(key + "="):
+        if old.lstrip().startswith(key + "="):
             lines[i], done = line, True
             break
     if not done:

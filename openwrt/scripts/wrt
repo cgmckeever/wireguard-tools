@@ -63,6 +63,7 @@ use() {
     for t in $(tunnels); do [ "$t" = "$want" ] || ! coming "$t" || ifdown "$t"; done
     mkdir -p "$DIR"
     echo "$want" > "$ACTIVE"
+    rm -f /var/run/wrt.stopped
     if [ "$want" = none ]; then say "no tunnel up"; return 0; fi
     coming "$want" || ifup "$want"
     say "$want up: the LAN goes out through it"
@@ -81,8 +82,9 @@ case "${1:-}" in
         echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}' | head -n 1)"
         ;;
     use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" ;;
-    up) a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;
-    down) for t in $(tunnels); do ! coming "$t" || ifdown "$t"; done; say "every tunnel down" ;;
+    up) rm -f /var/run/wrt.stopped; a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;
+    down) touch /var/run/wrt.stopped      # until up or use: the hook and sync leave the tunnel down
+          for t in $(tunnels); do ! coming "$t" || ifdown "$t"; done; say "every tunnel down" ;;
     killswitch) killswitch "${2:-}" ;;
     *) echo "usage: $0 status | use <tunnel>|none | up | down | killswitch [on|off]" >&2; exit 2 ;;
 esac

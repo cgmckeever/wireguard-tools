@@ -39,7 +39,9 @@ need() { for v in "$@"; do eval "x=\${$v:-}"; [ -n "$x" ] || die "$v is not set"
 CHANGED=0
 put() {
     mkdir -p "$(dirname "$2")"
-    tmp=$(mktemp "$2.XXXXXX"); cat > "$tmp"         # beside it, so the move is a rename
+    # Beside it, so the move is a rename; a dot file, which hotplug's and init's lists skip.
+    tmp=$(mktemp "$(dirname "$2")/.$(basename "$2").XXXXXX")
+    cat > "$tmp" || { rm -f "$tmp"; return 1; }
     if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
     chmod "$1" "$tmp"; mv -f "$tmp" "$2"; CHANGED=1; log "wrote $2"
 }

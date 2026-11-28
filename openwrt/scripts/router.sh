@@ -13,8 +13,8 @@
 #                         wrt-ctl keeps their names)
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
-#   undo                  every wrt tunnel, zone, forwarding, rule and service, and the
-#                         router's own LAN-to-wan paths as they were; Wi-Fi stays
+#   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
+#                         older wrt switched off of the router's, as it was); Wi-Fi stays
 #
 # wrt changes only what's its own: its tunnels (interfaces wg_* whose peer it described,
 # "wrt: ..."), uci sections named wr_*, and /etc/wrt. Everything else is read, never
@@ -30,7 +30,9 @@ FAILED=0
 # put <mode> <path>: stdin to <path> if it differs.
 put() {
     mkdir -p "$(dirname "$2")"
-    tmp=$(mktemp "$2.XXXXXX"); cat > "$tmp"         # beside it, so the move is a rename
+    # Beside it, so the move is a rename; a dot file, which hotplug's and init's lists skip.
+    tmp=$(mktemp "$(dirname "$2")/.$(basename "$2").XXXXXX")
+    cat > "$tmp" || { rm -f "$tmp"; return 1; }
     if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
     chmod "$1" "$tmp"; mv -f "$tmp" "$2"; log "wrote $2"
 }
@@ -68,7 +70,7 @@ ks_state() {
 # kill_rules <state>: wr_tun_ok and wr_block, the firewall's first two rules, so no rule
 # or forwarding of the router's own lets the LAN out ahead of them.
 kill_rules() {
-    uci -q delete firewall.wr_block_up || true                  # an older wrt's, for wr_up alone
+    ! uci -q get firewall.wr_block_up >/dev/null || { uci delete firewall.wr_block_up; FW_CHANGED=1; }   # an older wrt's
     if ! uci -q get firewall.wr_block >/dev/null || [ "$(uci -q get firewall.wr_block.dest)" != '*' ]; then
         uci -q delete firewall.wr_block || true
         uci set firewall.wr_block=rule
@@ -78,7 +80,6 @@ kill_rules() {
         uci set firewall.wr_block.proto=all
         uci set firewall.wr_block.target=REJECT
         uci set "firewall.wr_block.enabled=$1"
-        uci reorder firewall.wr_block=0
         FW_CHANGED=1
     fi
     if ! uci -q get firewall.wr_tun_ok >/dev/null; then
@@ -90,7 +91,11 @@ kill_rules() {
         uci set firewall.wr_tun_ok.target=ACCEPT
         FW_CHANGED=1
     fi
-    uci reorder firewall.wr_tun_ok=0                            # ahead of wr_block
+    # First and second among the rules, put back there if anything moved ahead of them.
+    first=$(uci -q show firewall | awk -F'[.=]' '$3 == "rule" {print $2}' | head -n 2 | tr '\n' ' ')
+    if [ "$first" != "wr_tun_ok wr_block " ]; then
+        uci reorder firewall.wr_block=0; uci reorder firewall.wr_tun_ok=0; FW_CHANGED=1
+    fi
 }
 
 # bypass <section> <to zone> <state>: wrt's way straight out, off while the kill switch is on.
@@ -150,12 +155,12 @@ do_init() {
 # --- sync: the device's configs as tunnels ---
 
 # val <file> <key>: its first value; vals: all of them, one a line (comma lists split).
-val() { sed -n "s/^$2 *= *//p" "$1" | head -n 1; }
-vals() { sed -n "s/^$2 *= *//p" "$1" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep .; }
+val() { tr -d '\r' < "$1" | sed -n "s/^$2 *= *//p" | sed 's/[[:space:]]*$//' | head -n 1; }
+vals() { tr -d '\r' < "$1" | sed -n "s/^$2 *= *//p" | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep .; }
 
 apply_tunnel() {
     i="$1" f="$2" p="$1_peer"
-    before=$(uci -q show "network.$i"; uci -q show "network.$p" || true)
+    before=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
     uci -q delete "network.$i" || true
     uci -q delete "network.$p" || true
     uci set "network.$i=interface"
@@ -184,7 +189,7 @@ apply_tunnel() {
     uci set "network.$i.ip4table=$TABLE"
     uci set "network.$i.ip6table=$TABLE"
     v=$(val "$f" PersistentKeepalive); [ -z "$v" ] || uci set "network.$p.persistent_keepalive=$v"
-    after=$(uci -q show "network.$i"; uci -q show "network.$p" || true)
+    after=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
     uci -q get firewall.wr_tun_zone.network | tr ' ' '\n' | grep -qx "$i" || { uci add_list "firewall.wr_tun_zone.network=$i"; FW_CHANGED=1; }
     [ "$before" = "$after" ] || { log "tunnel $i: ${desc:-$i}"; CHANGED_TUNNELS="$CHANGED_TUNNELS $i"; }
 }
@@ -209,7 +214,7 @@ do_sync() {
     # TUNNELS: "@@@ <tunnel> <description>" lines, each followed by its config (private key
     # and all); empty: no configs left, so every tunnel goes.
     printf '%s\n' "$TUNNELS" | awk -v d="$DIR/tunnels" '
-        /^@@@ / {f = d "/" $2 ".conf.new"; printf "" > f
+        /^@@@ / && $2 ~ /^wg_[a-z0-9_]+$/ {f = d "/" $2 ".conf.new"; printf "" > f
                  s = $0; sub(/^@@@ [^ ]* ?/, "", s); print s > (d "/" $2 ".desc.new"); close(d "/" $2 ".desc.new"); next}
         f {print >> f}'
     TUNNELS=""
@@ -227,7 +232,9 @@ do_sync() {
         for x in conf desc; do chmod 600 "$DIR/tunnels/$t.$x.new"; mv -f "$DIR/tunnels/$t.$x.new" "$DIR/tunnels/$t.$x"; done
     done
     # The zone the tunnels are in, and the LAN's ways out: into a tunnel, and straight out
-    # (wr_bypass), with the kill switch's rule (wr_block) ahead of everything.
+    # (wr_bypass), with the kill switch's rule (wr_block) ahead of everything. uci notes a
+    # set even to the same value, so the firewall is compared whole at the end.
+    fw_was=$(uci -q show firewall || true)
     ks=$(ks_state)
     fw_zone wr_tun_zone wr_tun REJECT
     uci set firewall.wr_tun_zone.masq=1
@@ -246,7 +253,6 @@ do_sync() {
     # The device network (# device-network: in the configs): ssh and ping into the router
     # through a tunnel, as wgt's other devices reach each other.
     net=$(sed -n 's/^# device-network: //p' "$DIR"/tunnels/*.conf 2>/dev/null | head -n 1)
-    before=$(uci -q show firewall.wr_devnet_ssh; uci -q show firewall.wr_devnet_ping || true)
     for r in "wr_devnet_ssh tcp 22" "wr_devnet_ping icmp -"; do
         set -- $r
         uci -q delete "firewall.$1" || true
@@ -259,13 +265,17 @@ do_sync() {
         if [ "$3" = - ]; then uci set "firewall.$1.icmp_type=echo-request"; else uci set "firewall.$1.dest_port=$3"; fi
         uci set "firewall.$1.target=ACCEPT"
     done
-    after=$(uci -q show firewall.wr_devnet_ssh; uci -q show firewall.wr_devnet_ping || true)
-    [ "$before" = "$after" ] || FW_CHANGED=1
+    if [ "$fw_was" = "$(uci -q show firewall || true)" ]; then uci revert firewall; FW_CHANGED=0
+    else FW_CHANGED=1; fi
     uci commit network
     fw_commit
     ubus call network reload
     active=$(cat "$DIR/active" 2>/dev/null || echo none)
-    case " $CHANGED_TUNNELS " in *" $active "*) log "the tunnel in use ($active) changed: bringing it up again"; ifup "$active" ;; esac
+    case " $CHANGED_TUNNELS " in
+        *" $active "*)
+            if [ -e /var/run/wrt.stopped ]; then log "the tunnel in use ($active) changed; wrt-tunnel is stopped, so it stays down"
+            else log "the tunnel in use ($active) changed: bringing it up again"; ifup "$active"; fi ;;
+    esac
     services
     if [ -n "$wanted" ]; then log "tunnels:$wanted (wrt-ctl use <tunnel> brings one up)"
     else log "no tunnels (no configs in the device's folder)"; fi
@@ -317,10 +327,10 @@ EOF
     put 755 "$HOTPLUG" <<'EOF'
 #!/bin/sh
 # wrt: when an uplink comes up, the tunnel in use comes back if it's down (its endpoint may
-# not have resolved at boot), unless wrt-tunnel is disabled.
+# not have resolved at boot), unless wrt-tunnel is disabled or stopped.
 [ "$ACTION" = ifup ] || exit 0
 case "$INTERFACE" in wg_*|loopback|lan) exit 0 ;; esac
-/etc/init.d/wrt-tunnel enabled || exit 0
+/etc/init.d/wrt-tunnel enabled && [ ! -e /var/run/wrt.stopped ] || exit 0
 a=$(cat /etc/wrt/active 2>/dev/null || echo none)
 [ "$a" != none ] || exit 0
 ubus call "network.interface.$a" status 2>/dev/null | grep -qE '"(up|pending)": true' || ifup "$a"
@@ -350,7 +360,7 @@ do_check() {
     if [ -n "$missing" ]; then info "init installs:$missing"; else pass "packages there"; fi
     has_proto wireguard && pass "netifd has WireGuard" || info "netifd hasn't WireGuard yet: init restarts the network once"
     uci -q get network.lan >/dev/null && pass "LAN $(uci -q get network.lan.ipaddr)" || clash "no lan interface: wrt routes a LAN"
-    uci -q show firewall | grep -q "\.name='wan'" && pass "firewall zone wan" || clash "no wan firewall zone: wrt's bypass and kill switch use it"
+    uci -q show firewall | grep -q "\.name='wan'" && pass "firewall zone wan" || clash "no wan firewall zone: wrt's way straight out (wr_bypass) uses it"
     for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='wireguard'$/\1/p"); do
         case "$s" in
             wg_*) if tunnels | grep -qx "$s"; then info "wrt's tunnel $s"; continue; fi

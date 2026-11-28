@@ -12,7 +12,7 @@ import sys
 import time
 from typing import List
 
-from .core import ago, die, out, size
+from .core import Stop, ago, die, out, size
 from .gateway_cmds import GatewayCmds
 
 # A jump's state in wgt's jump list: the column before CLIENTS and ENDPOINT, the row's last
@@ -75,7 +75,12 @@ class Status(GatewayCmds):
 
     def cmd_status(self) -> None:
         self.reset_gateway()
-        st = self.run("puck", "puck.sh", "status", capture=True, quiet_err=True)[1]
+        try:
+            st = self.run("puck", "puck.sh", "status", capture=True, quiet_err=True)[1]
+        except Stop as e:                 # the puck unreachable: the gateways' half still says a lot
+            if e.text:
+                print(e.text, file=sys.stderr)
+            st = ""
 
         def get(key):
             return next((line[len(key) + 1:] for line in st.splitlines() if line.startswith(key + "=")), "")

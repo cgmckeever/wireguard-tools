@@ -156,6 +156,7 @@ target_wg_ensure() {
 # target_wg_restart <if>: the hotplug hook redoes its exit as it comes back up, a
 # moment after ifup: wait (10s at most) for the exit to note the new mode, then say it.
 target_wg_restart() {
+    if [ -e /var/run/tunnel-puck.stopped ]; then log "$1: tunnel-puck is off, so it stays down (its new mode applies when it starts)"; return 0; fi
     ifdown "$1"; ifup "$1"
     want=$(current_mode "$1") n=0
     while [ "$n" -lt 10 ] && [ "$(cut -d' ' -f3 "/run/tunnel-puck-exit.$1" 2>/dev/null)" != "$want" ]; do
@@ -165,8 +166,8 @@ target_wg_restart() {
 }
 
 target_wg_down() {
-    "$EXIT_SCRIPT" down "$1" 2>/dev/null || true     # now, not when the hotplug hook gets to it
     ! uci -q get "network.$1" >/dev/null || ifdown "$1" >/dev/null 2>&1 || true
+    "$EXIT_SCRIPT" down "$1" 2>/dev/null || true     # after it's down (never unfiltered while up); now, not when the hook gets to it
     uci -q delete "network.$1" || true
     uci -q delete "network.$1_peer" || true
     uci commit network

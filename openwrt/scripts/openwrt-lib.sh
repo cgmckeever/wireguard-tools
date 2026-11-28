@@ -175,12 +175,7 @@ wifi_base() {
     uci set travelmate.global.trm_captive=0
     uci commit travelmate
     [ "$UPNET" = ${OWN}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
-    if [ "$UPNET" != ${OWN}_wwan ] && uci -q get network.${OWN}_wwan >/dev/null; then
-        uci delete network.${OWN}_wwan; uci commit network                  # ${OWNER}'s own, not needed now
-        if uci -q get firewall.${OWN}_up_zone.network | tr ' ' '\n' | grep -qx ${OWN}_wwan; then
-            uci del_list firewall.${OWN}_up_zone.network=${OWN}_wwan; uci commit firewall
-        fi
-    fi
+    [ "$UPNET" = ${OWN}_wwan ] || uplink_net_gone      # ${OWNER}'s own, not needed now
 }
 
 # wifi_entry <n> <ssid> <password or empty>: on each radio, the router's station for it
@@ -225,19 +220,24 @@ wifi_apply() {
 # uplink_net_gone: ${OWNER}'s own uplink network ${OWN}_wwan gone, out of zone ${OWN}_up;
 # with nothing left in that zone, the zone and ${OWNER}'s forwardings and rules to it too.
 uplink_net_gone() {
-    uci -q get network.${OWN}_wwan >/dev/null || return 0
-    uci delete network.${OWN}_wwan; uci commit network
+    if uci -q get network.${OWN}_wwan >/dev/null; then
+        uci delete network.${OWN}_wwan; uci commit network
+        log "${OWNER}'s Wi-Fi uplink network ${OWN}_wwan gone"
+    fi
     z=${OWN}_up_zone
-    if uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx ${OWN}_wwan; then uci del_list "firewall.$z.network=${OWN}_wwan"; fi
-    if uci -q get "firewall.$z" >/dev/null && [ -z "$(uci -q get "firewall.$z.network" || true)" ]; then
+    uci -q get "firewall.$z" >/dev/null || return 0
+    c=""
+    if uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx ${OWN}_wwan; then uci del_list "firewall.$z.network=${OWN}_wwan"; c=1; fi
+    if [ -z "$(uci -q get "firewall.$z.network" || true)" ]; then
+        c=1
         for x in $(uci -q show firewall | awk -F'[.=]' -v o="${OWN}_" '$3 ~ /^(forwarding|rule)$/ && index($2, o) == 1 {print $2}'); do
             [ "$(uci -q get "firewall.$x.src")" != ${OWN}_up ] && [ "$(uci -q get "firewall.$x.dest")" != ${OWN}_up ] || uci delete "firewall.$x"
         done
         uci delete "firewall.$z"
     fi
+    [ -n "$c" ] || return 0
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
-    log "${OWNER}'s Wi-Fi uplink network ${OWN}_wwan gone"
 }
 
 # wifi_off: none of ${OWNER}'s uplinks left: Travelmate off, the router's own stations
