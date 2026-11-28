@@ -87,8 +87,11 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
 
 ## In LuCI
 
-- **Services > WireGuard Routing:** each tunnel with its path (LAN → bossk → WARP, say:
-  the server, its jump, WARP; the config's name when you point at it), its state, last handshake and
+- **Services > WireGuard Routing:** each tunnel with its path (LAN → bossk → WARP, or
+  LAN → dengar → Proton Chicago, IL (chi-us) → WARP: the server, its jump by its label
+  and code, WARP, so a jump's [label](../../../README.md#jumps) is best its provider
+  then its place; a provider's own config by its file's name, LAN → proton
+  (chicago-US-IL-802); the config's name when you point at it), its state, last handshake and
   traffic (received, sent, how long it's been up, its address, as Network > Interfaces
   shows them),
   a **Use** button for each (and **No tunnel**), and the kill switch with its

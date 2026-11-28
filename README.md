@@ -536,13 +536,30 @@ the city; Create; download (one per server per city).
 
 **Add the jump** on the server, giving it a code (2-6 of a-z, 0-9 and `-`,
 starting with a letter, not ending in `-`, and not `host`, `warp` or `all`) and a
-`--label`, its full name shown in client lists (a server can have up to 20 jumps):
+`--label`, its full name (a server can have up to 20 jumps):
 
 ```bash
 scp paris.conf root@<server>:                     # from your machine, first
-wgt jump add par-fr paris.conf --label "Paris, France"
-wgt jump add par-fr - --label "Paris, France" < paris.conf    # or read it from stdin
+wgt jump add par-fr paris.conf --label "Proton Paris, France"
+wgt jump add par-fr - --label "Proton Paris, France" < paris.conf    # or read it from stdin
 rm paris.conf                                     # it holds the jump's key
+```
+
+**The label: the provider, then the place** (`Proton Paris, France`, `Nord
+Anchorage, AK`; a tunnel-puck jump is named for its puck). It's what people see of
+the jump: client lists and the exit menu, `wgt jump list`, each config's `# exit:`
+line (`# exit: par-fr = Proton Paris, France (jump -> Cloudflare WARP)`), and an
+OpenWrt router's path for that tunnel (`LAN → boba → Proton Paris, France (par-fr) →
+WARP`, in `wrt-ctl status` and LuCI's WireGuard Routing page). Naming the provider
+there says at a glance whose network the traffic leaves from.
+
+**To change a label** later, add the jump again from its stored copy with the new
+one: the same keys and WARP account, no restart (the tunnel's settings don't
+change), and its configs' `# exit:` lines are rewritten. Then `wgt-ctl <server>
+sync` brings those configs to your machine, and `wrt-ctl <router> sync` to a router:
+
+```bash
+wgt jump add par-fr /etc/wireguard/exits/par-fr.proton.conf --label "Proton Paris, France"
 ```
 
 `jump add` registers a separate WARP account for the jump, wires its routing
