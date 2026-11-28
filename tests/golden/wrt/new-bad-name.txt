@@ -1,0 +1,8 @@
+# new-bad-name
+$ wrt-ctl new R2
+--- exit 1
+--- stdout
+--- stderr
+wrt-ctl: a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: R2)
+--- calls
+--- files

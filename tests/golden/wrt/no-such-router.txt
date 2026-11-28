@@ -1,0 +1,8 @@
+# no-such-router
+$ wrt-ctl r9 config
+--- exit 1
+--- stdout
+--- stderr
+wrt-ctl: no router 'r9': <T>/store/fleet/openwrt/r9/router.conf doesn't exist (configured: r1; wrt-ctl new r9 <address>)
+--- calls
+--- files

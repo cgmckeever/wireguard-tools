@@ -1,0 +1,10 @@
+# undo-no-tty
+$ wrt-ctl r1 undo
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+Take wrt off r1: its tunnels, zone, kill switch, services and page (the router's own LAN-to-wan paths come back as they were)? [y/N] (no terminal to answer on: no)
+wrt-ctl: stopped; nothing was changed
+--- calls
+--- files

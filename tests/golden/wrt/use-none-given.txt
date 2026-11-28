@@ -1,0 +1,9 @@
+# use-none-given
+$ wrt-ctl r1 use
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+wrt-ctl: wrt-ctl use <tunnel>|none (wrt-ctl r1 status lists them)
+--- calls
+--- files

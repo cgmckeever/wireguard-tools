@@ -1,0 +1,8 @@
+# new-exists
+$ wrt-ctl new r1
+--- exit 1
+--- stdout
+--- stderr
+wrt-ctl: <T>/store/fleet/openwrt/r1/router.conf already exists
+--- calls
+--- files

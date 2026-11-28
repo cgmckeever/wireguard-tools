@@ -1,0 +1,100 @@
+"""bin/wrt-ctl does what it did: each scenario's exit code, output, calls and changed
+files match its golden (tests/golden/wrt/<name>.txt). TPK_RECORD=1 rewrites them, for
+a deliberate change: read the diff. Same harness as tpk-ctl's (tests/tpk/)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+from tpk.harness import fresh
+
+GOLDEN = Path(__file__).resolve().parent / "golden" / "wrt"
+YES = {"WRT_YES": "1"}
+
+
+def _reply(kind, key, out, rc=0):
+    def setup(b):
+        b.replies[kind][key] = [out, rc]
+    return setup
+
+
+def _wifi(text):
+    def setup(b):
+        (b.store / "fleet" / "openwrt" / "r1" / "wifi.conf").write_text(text)
+    return setup
+
+
+STATUS = ("TUNNEL wg_dengar 'up' 30 active wrt: dengar.r1 on dengar\nACTIVE=wg_dengar\nKILLSWITCH=on\n"
+          "UPLINK=wwan\n")
+
+# name: (args, env, stdin, setup)
+SCENARIOS = {
+    "help": ([], {}, "", None),
+    "new": (["new", "r2", "10.0.0.1"], {}, "", None),
+    "new-wifi": (["new", "r2", "10.0.0.1", "--wifi"], {}, "", None),
+    "new-exists": (["new", "r1"], {}, "", None),
+    "new-bad-name": (["new", "R2"], {}, "", None),
+    "new-no-name": (["new"], {}, "", None),
+    "config": (["r1", "config"], {}, "", None),
+    "config-only-router": (["config"], {}, "", None),
+    "no-such-router": (["r9", "config"], {}, "", None),
+    "check": (["r1", "check"], {}, "", _reply("script", "router.sh check", "PASS  OpenWrt 25.12\n")),
+    "check-clash": (["r1", "check"], {}, "", _reply("script", "router.sh check", "CLASH x\n", 1)),
+    "init": (["r1", "init"], {}, "", None),
+    "init-wifi": (["r1", "init"], {}, "", _wifi("Bespin::correct-horse\n")),
+    "sync": (["r1", "sync"], {}, "", None),
+    "use": (["r1", "use", "wg_dengar"], {}, "", None),
+    "use-none-given": (["r1", "use"], {}, "", None),
+    "killswitch": (["r1", "killswitch"], {}, "", _reply("script", "router.sh killswitch", "KILLSWITCH=on\n")),
+    "killswitch-on": (["r1", "killswitch", "on"], {}, "", None),
+    "status": (["r1", "status"], {}, "", _reply("script", "router.sh status", STATUS)),
+    "add": (["r1", "add", "dengar", "--exit", "chi-us"], YES, "", None),
+    "add-no-server": (["r1", "add"], YES, "", None),
+    "remove": (["r1", "remove", "dengar", "warp.chi-us.r1"], YES, "", None),
+    "remove-bad": (["r1", "remove", "dengar"], YES, "", None),
+    "wifi-sync": (["r1", "wifi", "sync"], YES, "", _wifi("# mine\nBespin::correct-horse\nCafe::\n")),
+    "wifi-sync-bad": (["r1", "wifi", "sync"], YES, "", _wifi("Bespin::short\n")),
+    "wifi-sync-missing": (["r1", "wifi", "sync"], YES, "", None),
+    "wifi-list": (["r1", "wifi"], {}, "", None),
+    "undo-no-tty": (["r1", "undo"], {}, "", None),
+    "undo": (["r1", "undo"], YES, "", None),
+    "unknown": (["r1", "bogus"], {}, "", None),
+}
+
+
+def header(name, args, env, stdin):
+    shown_env = " ".join(f"{k}={v}" for k, v in sorted(env.items()))
+    return f"# {name}\n$ {shown_env + ' ' if shown_env else ''}wrt-ctl {' '.join(args)}\n" + (
+        f"< {stdin!r}\n" if stdin else "")
+
+
+@pytest.mark.parametrize("name", sorted(SCENARIOS))
+def test_scenario(name, tmp_path):
+    args, env, stdin, setup = SCENARIOS[name]
+    bench = fresh(tmp_path / "bench")
+    if setup:
+        setup(bench)
+    got = header(name, args, env, stdin) + bench.run(args, env, stdin, prog="wrt-ctl")
+    path = GOLDEN / f"{name}.txt"
+    if os.environ.get("TPK_RECORD"):
+        GOLDEN.mkdir(parents=True, exist_ok=True)
+        path.write_text(got)
+        return
+    assert got == path.read_text()
+
+
+def test_tunnel_names():
+    """As fruitsalad's were named by hand, 15 characters at most, distinct."""
+    from wgt.wrt import tunnel_names
+    files = ["dengar.warp.chi-us.r.conf", "dengar.warp.r.conf", "ig88.warp.r.conf",
+             "proton.chicago-US-IL-802.r.conf", "proton.chicago-US-IL-902.r.conf", "warp.r.conf",
+             "averyverylongservername.x.r.conf", "averyverylongservername.y.r.conf"]
+    names = {f: n for n, f in tunnel_names(files, "r")}
+    assert names["dengar.warp.chi-us.r.conf"] == "wg_dengar_wpchi"
+    assert names["dengar.warp.r.conf"] == "wg_dengar_wp"
+    assert names["proton.chicago-US-IL-802.r.conf"] == "wg_proton_ch802"
+    assert names["warp.r.conf"] == "wg_warp"
+    assert all(len(n) <= 15 for n in names.values())
+    assert len(set(names.values())) == len(names)

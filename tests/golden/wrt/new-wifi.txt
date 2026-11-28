@@ -1,0 +1,18 @@
+# new-wifi
+$ wrt-ctl new r2 10.0.0.1 --wifi
+--- exit 0
+--- stdout
+--- stderr
+==> made <T>/store/fleet/openwrt/r2/router.conf
+==> made <T>/store/fleet/openwrt/r2/wifi.conf: one name::password a line
+==> no configs in <T>/store/devices/r2/config yet: wrt-ctl r2 add <server> makes one
+==> then: wrt-ctl r2 check, init, sync
+--- calls
+--- files
+store/fleet/openwrt/r2/router.conf:
+# wrt-ctl settings for one OpenWrt router: an OpenWrt router as a WireGuard client router.
+# The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
+# that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
+SSH="root@10.0.0.1"           # how ssh reaches it: root, with your key
+store/fleet/openwrt/r2/wifi.conf:
+# One name::password per line, most preferred first; an empty password is an open network.

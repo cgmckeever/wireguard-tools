@@ -75,7 +75,8 @@ class Bench:
         (self.repo / "bin").mkdir(parents=True)
         for name in ("wgt", "tunnel-puck", "openwrt"):
             (self.repo / name).symlink_to(REPO / name)
-        (self.repo / "bin" / "tpk-ctl").symlink_to(REPO / "bin" / "tpk-ctl")
+        for prog in ("tpk-ctl", "wrt-ctl"):
+            (self.repo / "bin" / prog).symlink_to(REPO / "bin" / prog)
         (self.fake / "bin").mkdir(parents=True)
         for name in ("ssh", "ssh-keygen", "sleep", "cloudflared", "osascript"):
             (self.fake / "bin" / name).symlink_to(FAKE)
@@ -97,6 +98,19 @@ class Bench:
             TPK_ROUTING="tpk", GATEWAY_SSH="root@vps.test", GATEWAY_HOST="vps.test",
             CLIENT_IPS="10.20.30.50 10.20.30.51", WG_IF="wg0"))
         self.put("mom/puck.conf", settings(SSH_LAN="pi@mom.local", SSH_CLOUDFLARE="", CF_TOKEN_FILE=""))
+        # A router (wrt-ctl): its settings, and its device's configs in the store.
+        r = self.store / "fleet" / "openwrt" / "r1"
+        r.mkdir(parents=True)
+        (r / "router.conf").write_text('SSH="root@r1.lan"\n')
+        c = self.store / "devices" / "r1" / "config"
+        c.mkdir(parents=True)
+        configs = (("dengar.warp.chi-us.r1", "chi-us"), ("dengar.r1", "host"), ("proton.chicago-US-IL-802.r1", ""))
+        for name, exit_ in configs:
+            (c / f"{name}.conf").write_text(
+                f"# wireguard-tools client: {name.rsplit('.', 1)[0]} on {name.split('.')[0]}\n"
+                f"# exit: {exit_}\n[Interface]\nPrivateKey = key-of-{name}=\nAddress = 10.77.1.2/32\n"
+                "DNS = 1.1.1.1\n\n[Peer]\nPublicKey = server=\nEndpoint = 203.0.113.9:51820\nAllowedIPs = 0.0.0.0/0\n")
+        (c / "warped.x.r1.conf").write_text("[Interface]\n")
 
     def put(self, rel: str, text: str):
         p = self.store / "fleet" / "pucks" / rel
@@ -105,16 +119,16 @@ class Bench:
 
     def snapshot(self) -> dict:
         out = {}
-        for root in (self.store / "fleet" / "pucks", self.home):
+        for root in (self.store / "fleet" / "pucks", self.store / "fleet" / "openwrt", self.home):
             for p in sorted(root.rglob("*")):
                 if p.is_file() and "Library" not in p.relative_to(root).parts:   # the Mac's caches
                     out[str(p)] = p.read_text(errors="replace")
         return out
 
-    def run(self, args, env=None, stdin="") -> str:
+    def run(self, args, env=None, stdin="", prog="tpk-ctl") -> str:
         (self.fake / "replies.json").write_text(json.dumps(self.replies))
         (self.fake / "calls.log").write_text("")
-        argv = [str(self.repo / "bin" / "tpk-ctl"), *args]
+        argv = [str(self.repo / "bin" / prog), *args]
         e = {"PATH": f"{self.fake / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(self.home),
              "WG_CONFIG_HOME": str(self.store), "FAKE_DIR": str(self.fake), "LC_ALL": "C", "TERM": "dumb",
              "PYTHONDONTWRITEBYTECODE": "1", "TPK_TEST_NOWAIT": "1"}

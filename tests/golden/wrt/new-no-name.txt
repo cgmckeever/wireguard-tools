@@ -1,0 +1,8 @@
+# new-no-name
+$ wrt-ctl new
+--- exit 1
+--- stdout
+--- stderr
+wrt-ctl: wrt-ctl new <router> [<address>] [--wifi] (the router's device name in ~/wg-tunnels/devices/)
+--- calls
+--- files

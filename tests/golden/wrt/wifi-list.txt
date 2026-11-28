@@ -1,0 +1,10 @@
+# wifi-list
+$ wrt-ctl r1 wifi
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh wifi-list  [DEVICE='r1']
+--- files

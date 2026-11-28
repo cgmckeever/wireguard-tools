@@ -8,6 +8,7 @@
 - [Quick start](#quick-start): a single server, or [from your own machine](#or-from-your-own-machine); [conventions](#conventions)
 - [Server management](#server-management): setup and its settings, [devices and configs](#devices-and-configs), [static addresses](#static-device-addresses), [groups](#groups-who-can-reach-what), [why route through Cloudflare?](#why-route-through-cloudflare), [jumps](#jumps), [backups and restore](#check-back-up-restore-clean-up), [history](#history-what-changed-when-and-who-did-it), [rotating WARP accounts](#rotate-warp-accounts)
 - [Fleet management](#fleet-management): `wgt-ctl`, your servers from your own machine, [moving or rebuilding one](#moving-or-rebuilding-a-server)
+- [Pucks and OpenWrt routers](#pucks-and-openwrt-routers): tunnel-puck and wrt-ctl, their own READMEs
 - [Updating servers](#updating-servers)
 - [Troubleshooting](TROUBLESHOOTING.md) (its own file)
 - [How it works](#how-it-works): interfaces, routing, [files](#files)
@@ -771,6 +772,7 @@ and nothing in your clone:
       backups/     archives fetched by backup and move
       carriers/    jump files waiting to be pushed
     pucks/home/    tunnel-puck's settings for one puck
+    openwrt/fruitsalad-tm/   wrt-ctl's settings for one OpenWrt router
     device-list.json each device's static number, across servers
 ```
 
@@ -1023,6 +1025,26 @@ before it purges anything.
 /opt/wireguard-tools/bin/wgt summary`). If it isn't healthy, follow the step above. If
 it is, point the server's `login` at it, delete the uploaded archive
 from its `/root`, and run `wgt rollback --purge` on the old machine.
+
+## Pucks and OpenWrt routers
+
+Two companions, each with its own README, use the same servers and the same
+`~/wg-tunnels`:
+
+- **[tunnel-puck](tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
+  OpenWrt router left on a friend's home network, so your clients can exit from
+  that home (a wgt **jump**, or tunnel-puck's own routing). Its settings are
+  `fleet/pucks/<puck>/`; on each end its interfaces are `wgpk` and the other end's
+  name (`wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway).
+- **[wrt-ctl](openwrt/README.md)**: an OpenWrt router as a WireGuard client router,
+  its LAN through one of its configs at a time, with a kill switch and a LuCI page.
+  The router is a device here: its tunnels are `devices/<device>/config/`, which
+  `wrt-ctl <router> add <server>` fills through `wgt-ctl client add`. Its settings are
+  `fleet/openwrt/<device>/`.
+
+Both stream their scripts to the router or puck over ssh, as `wgt-ctl` does; on
+OpenWrt they share `openwrt/scripts/openwrt-lib.sh` (packages, netifd, Travelmate's
+Wi-Fi).
 
 ## Updating servers
 

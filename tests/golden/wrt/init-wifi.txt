@@ -1,0 +1,10 @@
+# init-wifi
+$ wrt-ctl r1 init
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh init  [DEVICE='r1' WANT_WIFI='1']
+--- files

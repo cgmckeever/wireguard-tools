@@ -1,0 +1,10 @@
+# use
+$ wrt-ctl r1 use wg_dengar
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh use wg_dengar  [DEVICE='r1']
+--- files

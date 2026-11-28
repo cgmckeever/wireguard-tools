@@ -1,0 +1,24 @@
+# unknown
+$ wrt-ctl r1 bogus
+--- exit 2
+--- stdout
+wrt-ctl new <router> [<address>] [--wifi]   its settings, fleet/openwrt/<router>/ (named as its device)
+wrt-ctl [<router>] config                  the settings, and the tunnels the device's configs make
+wrt-ctl [<router>] check                   on the router, reads only: what's there, and what would clash
+wrt-ctl [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
+wrt-ctl [<router>] sync                    the device's configs become its tunnels (wr_*); the wrt helper, services, page
+wrt-ctl [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
+wrt-ctl [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
+wrt-ctl [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down)
+wrt-ctl [<router>] killswitch [on|off]      on: the LAN reaches the internet only through a tunnel
+wrt-ctl [<router>] status                  the tunnels, the one in use, the kill switch
+wrt-ctl [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
+wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router
+wrt-ctl [<router>] reboot                  restart it
+wrt-ctl [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
+
+configured routers: r1
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+--- calls
+--- files

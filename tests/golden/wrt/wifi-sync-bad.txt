@@ -1,0 +1,9 @@
+# wifi-sync-bad
+$ WRT_YES=1 wrt-ctl r1 wifi sync
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+wrt-ctl: <T>/store/fleet/openwrt/r1/wifi.conf line 1: a Wi-Fi password is 8 to 63 characters
+--- calls
+--- files
