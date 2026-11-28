@@ -351,7 +351,7 @@ case "$INTERFACE" in wg_*|loopback|lan) exit 0 ;; esac
 /etc/init.d/wrt-tunnel enabled && [ ! -e /var/run/wrt.stopped ] || exit 0
 a=$(cat /etc/wrt/active 2>/dev/null || echo none)
 [ "$a" != none ] || exit 0
-ubus call "network.interface.$a" status 2>/dev/null | grep -qE '"(up|pending)": true' || ifup "$a"
+ubus call "network.interface.$a" status 2>/dev/null | grep -qE '"(up|pending)": true' || /usr/local/sbin/wrt up
 EOF
 }
 
@@ -382,18 +382,10 @@ do_check() {
     for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='wireguard'$/\1/p"); do
         case "$s" in
             wg_*) if tunnels | grep -qx "$s"; then info "wrt's tunnel $s"; continue; fi
-                  takes=""
-                  for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$s\$/\1/p"); do
-                      [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
-                      uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' | grep -qx '0.0.0.0/0' && takes=1
-                  done
+                  takes=""; ! owrt_takes_default "$s" || takes=1
                   if [ -n "$takes" ]; then clash "WireGuard $s isn't wrt's, takes the default route, and has a name wrt's tunnels use: retire or rename it"
                   else info "WireGuard $s (not wrt's): doesn't take the default route; sync won't replace it (a config that would be named $s is refused)"; fi ;;
-            *) takes=""
-               for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$s\$/\1/p"); do
-                   [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
-                   uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' | grep -qx '0.0.0.0/0' && takes=1
-               done
+            *) takes=""; ! owrt_takes_default "$s" || takes=1
                if [ -z "$takes" ]; then info "WireGuard $s (not wrt's): doesn't take the default route"
                elif [ "$(uci -q get "network.$s.auto")" = 0 ]; then info "WireGuard $s (not wrt's): takes the default route, off at boot"
                else warn "WireGuard $s (not wrt's) takes the default route and comes up at boot: with a wrt tunnel up too, they'd fight over it (set it auto 0)"; fi ;;

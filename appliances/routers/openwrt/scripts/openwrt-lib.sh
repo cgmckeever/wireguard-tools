@@ -103,6 +103,20 @@ owrt_uplink_migrate() {
     log "an older tool's own uplink zone ${um}_up gone: its networks are in wan now"
 }
 
+# owrt_takes_default <interface>: a WireGuard interface that takes the default route: an
+# enabled peer with the whole internet (/0, or the halves 0.0.0.0/1 + 128.0.0.0/1, and
+# IPv6's) and its routes allowed, into the main table (not one with an ip4table of its
+# own). The wrt helper keeps a copy (rivals): it's installed on its own.
+owrt_takes_default() {
+    [ -z "$(uci -q get "network.$1.ip4table")" ] || return 1
+    for td in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$1\$/\1/p"); do
+        [ "$(uci -q get "network.$td.route_allowed_ips")" = 1 ] && [ "$(uci -q get "network.$td.disabled")" != 1 ] || continue
+        uci -q get "network.$td.allowed_ips" | tr ' ' '\n' \
+            | grep -qxE '0\.0\.0\.0/0|::/0|0\.0\.0\.0/1|128\.0\.0\.0/1|::/1|8000::/1' && return 0
+    done
+    return 1
+}
+
 fw_commit() {
     [ "${FW_CHANGED:-0}" = 1 ] || return 0
     uci commit firewall
@@ -292,6 +306,10 @@ wifi_entry() {
         x=$(station_on "$r" "$2")
         case "$x" in
             ''|${W}_sta_*)
+                # One station of the box's per network and radio: another number's goes.
+                for dup in $(stations | awk -F: -v w="${W}_sta_" -v s="$2" 'index($1, w) == 1 && substr($0, length($1) + 2) == s {print $1}'); do
+                    [ "$dup" = "${W}_sta_$1_$r" ] || [ "$(uci -q get "wireless.$dup.device")" != "$r" ] || uci delete "wireless.$dup"
+                done
                 x="${W}_sta_$1_$r"
                 uci set "wireless.$x=wifi-iface"
                 uci set "wireless.$x.device=$r"

@@ -246,11 +246,7 @@ target_check() {
             wgpk*) ours_if "$s" || clash "network.$s isn't tunnel-puck's, but tunnel-puck needs that name: rename it" ;;
             *) [ "$(uci -q get "network.$s.proto")" = wireguard ] || continue
                [ "$(uci -q get "network.$s.auto")" != 0 ] || { info "WireGuard $s: off at boot (auto 0)"; continue; }
-               takes=""
-               for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$s\$/\1/p"); do
-                   [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
-                   uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' | grep -qx '0.0.0.0/0' && takes=1
-               done
+               takes=""; ! owrt_takes_default "$s" || takes=1
                if [ -n "$takes" ]; then
                    clash "WireGuard $s comes up at boot and may take the default route: the puck's exit traffic would go into it (set it auto 0, or route_allowed_ips 0)"
                else info "WireGuard $s: not tunnel-puck's, no default route"; fi ;;

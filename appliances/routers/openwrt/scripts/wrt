@@ -30,7 +30,9 @@ tunnels() {
     done
     return 0
 }
-# rivals: the router's other WireGuard interfaces that take the default route (a peer with
+# rivals: the router's other WireGuard interfaces that take the default route (the same
+# rule as openwrt-lib.sh's owrt_takes_default, which check uses: this helper is installed
+# on its own) (a peer with
 # 0.0.0.0/0 or ::/0 and its routes allowed), which would pull the router's own traffic,
 # and wrt's tunnels with it, into another VPN. A puck's links and jumps, or a tunnel to
 # one network, don't take it, and are never touched.
@@ -79,7 +81,10 @@ path() {
         *" on "*)
             c=${h% on *} p="LAN -> ${h##* on }"
             case "$x" in
-                *" = "*"(jump"*) j=${x%% = *} l=${x#* = }; p="$p -> ${l%% (jump*} ($j)" ;;
+                *" = "*"(jump"*)
+                    j=${x%% = *} l=${x#* = }; l=${l% (jump*}
+                    case "$x" in *"(jump for "*) j="$j, some routes" ;; esac    # a routes-only jump
+                    p="$p -> ${l:+$l }($j)" ;;
             esac
             case "$c" in warp.*) p="$p -> WARP" ;; esac ;;
         *)  case "${d:-$1}" in

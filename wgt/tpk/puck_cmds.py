@@ -181,8 +181,8 @@ class PuckCmds(Status):
         if not self.dry and self.puck_target() == "openwrt" and os.path.exists(wifi_file(self.puck_name)):
             try:
                 self.extra["WIFI_LIST"] = self.wifi_list()   # with no uplink yet, init joins its first network
-            except Stop as e:
-                log(f"the Wi-Fi list can't be used for init ({e.text}): init goes on without it")
+            except (Stop, ValueError) as e:              # ValueError: a list that isn't UTF-8
+                log(f"the Wi-Fi list can't be used for init ({getattr(e, 'text', e)}): init goes on without it")
         self.must(self.run("puck", "puck.sh", "init")[0])
         self.extra["WIFI_LIST"] = ""
         self.extra["CF_TOKEN"] = ""

@@ -122,7 +122,9 @@ and `remove`); `WRT_DRY_RUN=1` shows what would run.
 
 wrt runs one of its own tunnels at a time, and keeps its hands off the rest, with one
 exception: another WireGuard interface that **takes the default route** (a hand-made
-VPN, a peer with `0.0.0.0/0` or `::/0` and its routes allowed). Left up, it pulls the
+VPN: a peer with the whole internet, `0.0.0.0/0`, `::/0` or the halves `0.0.0.0/1` and
+`128.0.0.0/1`, and its routes allowed; not one routing into a table of its own, or a
+disabled peer). `check` reports it the same way. Left up, it pulls the
 router's own traffic, and wrt's tunnels with it, into that VPN.
 
 - **Whenever a wrt tunnel comes up**, such an interface goes down first: on **Use**
@@ -130,11 +132,11 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
   tunnel in use back), and on `wrt-tunnel`'s **Start**. It's taken down for now, its
   settings unchanged, and the log says which.
 - **It's left alone** with no tunnel in use (`use none`), with `wrt-tunnel` stopped or
-  disabled, and when you bring it up yourself afterwards (the next Use takes it down
-  again).
+  disabled, and when you bring it up yourself while the tunnel is up (the next Use, or
+  the tunnel coming back after an uplink change, takes it down again).
 - **One that starts at boot** is up for the few seconds before `wrt-tunnel` starts:
-  the router's own traffic goes through it then (the LAN doesn't: the kill switch keeps
-  it from that interface's zone). `check` warns about it; turn its "Bring up on boot"
+  the router's own traffic goes through it then (and the LAN's, unless the kill switch
+  is on: it keeps the LAN from that interface's zone). `check` warns about it; turn its "Bring up on boot"
   off (Network > Interfaces > it > Edit) if you only want wrt's.
 - **Never touched:** WireGuard interfaces that don't take the default route, like a
   tunnel-puck's link and jumps (`wgpk*`) or a tunnel to one network.

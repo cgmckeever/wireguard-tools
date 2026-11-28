@@ -2,10 +2,9 @@
 $ wrt-ctl r1 status
 --- exit 0
 --- stdout
-TUNNEL wg_dengar 'up' 30 active wrt: dengar.r1 on dengar
-ACTIVE=wg_dengar
-KILLSWITCH=on
-UPLINK=wwan
+TUNNEL           STATE   HANDSHAKE   TRAFFIC (rx/tx)   PATH
+wg_dengar *      'up'    30s ago     -                 
+in use: wg_dengar (*)   kill switch: on   uplink: wwan
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
