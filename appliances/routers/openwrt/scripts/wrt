@@ -5,7 +5,8 @@
 #   status                  KEY=value lines, then "TUNNEL <name> <up|down> <handshake age|none>
 #                           <active|-> <description>" and a STATS line (stats, below) per
 #                           tunnel (reads only)
-#   use <tunnel>|none       bring that tunnel up (the others down), noted as the one to use
+#   use <tunnel>|none       bring that tunnel up (the others down, and any other WireGuard
+#                           interface that takes the default route), noted as the one to use
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
 #   killswitch [on|off]     on: all traffic required through WireGuard (the blackhole: with
 #                           no tunnel up, no internet); off: traffic is not required through
@@ -26,6 +27,21 @@ say() { echo "wrt: $*" >&2; logger -t wrt "$*" 2>/dev/null || true; }
 tunnels() {
     uci -q show network | sed -n "s/^network\.\(wg_[^.]*\)=interface$/\1/p" | while read -r t; do
         uci -q get "network.${t}_peer.description" 2>/dev/null | grep -q '^wrt: ' && echo "$t"
+    done
+    return 0
+}
+# rivals: the router's other WireGuard interfaces that take the default route (a peer with
+# 0.0.0.0/0 or ::/0 and its routes allowed), which would pull the router's own traffic,
+# and wrt's tunnels with it, into another VPN. A puck's links and jumps, or a tunnel to
+# one network, don't take it, and are never touched.
+rivals() {
+    mine=" $(tunnels | tr '\n' ' ') "
+    for i in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='wireguard'$/\1/p"); do
+        case "$mine" in *" $i "*) continue ;; esac
+        for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$i\$/\1/p"); do
+            [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
+            uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' | grep -qxE '0\.0\.0\.0/0|::/0' && { echo "$i"; break; }
+        done
     done
     return 0
 }
@@ -77,6 +93,9 @@ use() {
     echo "$want" > "$ACTIVE"
     rm -f /var/run/wrt.stopped
     if [ "$want" = none ]; then say "no tunnel up"; return 0; fi
+    for r in $(rivals); do
+        ! coming "$r" || { ifdown "$r"; say "$r down: another WireGuard interface taking the default route (its settings unchanged)"; }
+    done
     coming "$want" || ifup "$want"
     say "$want up: the LAN goes out through it"
 }

@@ -107,7 +107,7 @@ and back in: a new page shows from the next login.
 | `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
-| `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none |
+| `use <tunnel>\|none` | the LAN goes out through that tunnel, or none. The others go down: wrt's, and any other WireGuard interface that takes the default route (a hand-made VPN would pull the router's own traffic, and wrt's tunnels, into it), taken down for now with its settings unchanged. A puck's link and jumps, or a tunnel to one network, are left alone |
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` (`name::password` lines, most preferred first) |
