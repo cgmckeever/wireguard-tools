@@ -1,0 +1,8 @@
+# new-command-word
+$ wrt-ctl new status
+--- exit 1
+--- stdout
+--- stderr
+wrt-ctl: 'status' is one of wrt-ctl's commands: name the router something else
+--- calls
+--- files

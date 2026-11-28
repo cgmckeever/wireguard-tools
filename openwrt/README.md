@@ -30,33 +30,38 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   `warp.fruitsalad-tm.conf` (WARP direct) is `wg_warp`. LuCI and `status` show
   each one's full name (`warp.chi-us.fruitsalad-tm on dengar`).
 - **Its own routing table.** A tunnel's routes go into table 2600, and one rule
-  sends what arrives from the LAN there first. The main table (the uplink's default
+  (with its IPv6 twin) sends what arrives from the LAN there first. The main table (the uplink's default
   route, the router's own traffic and DNS, each tunnel's way to its server) is never
   touched, so switching tunnels never loses the uplink, and a
   [tunnel-puck](../tunnel-puck/README.md) on the same router keeps its exit.
-- **The kill switch.** Off, the LAN also goes straight out (wrt's own forwarding
-  `wr_bypass`, LAN to wan). On, that forwarding is off, and so are the router's own
-  ways from the LAN to wan (its forwardings, and ACCEPT rules from LAN to wan), each
-  noted as it was so `undo` puts it back: with no tunnel up, the LAN has no internet.
+- **The kill switch.** On, wrt's rule `wr_block` rejects whatever the LAN sends
+  straight to wan. It's the firewall's first rule, so no rule or forwarding of the
+  router's own lets the LAN out ahead of it, and the router's own sections are left
+  as they are: with no tunnel up, the LAN has no internet. Off, the rule is off and
+  wrt's forwarding `wr_bypass` lets the LAN out. With wrt's own Wi-Fi uplink (zone
+  `wr_up`), `wr_block_up` and `wr_bypass_up` do the same for it. Connections already
+  open when it goes on can carry on until they close.
 - **The device network.** A config's `# device-network:` line (wgt's static
   addresses, `10.9.8.0/24`) lets ssh and ping reach the router through its tunnel.
 
 ## What You Need
 
 - OpenWrt 22.03 or later (fw4), root ssh with your key. `init` installs what's
-  missing on a bare one: WireGuard, Travelmate and curl with a `wifi.conf`, and
-  with LuCI its pages for WireGuard and Travelmate.
+  missing on a bare one: WireGuard; with a `wifi.conf` (`new --wifi`, before `init`),
+  Travelmate and curl too; with LuCI, its pages for them.
 - Configs for the router: `wrt-ctl <router> add <server>`, or any already in its
   device folder (from wgt-ctl, or a provider's like Proton's).
 - This repository on your computer, with `python3` and `ssh`.
 
 ## Steps
 
+From the checkout's top folder:
+
 ```sh
 bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/openwrt/fruitsalad-tm/router.conf
 bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
 bin/wrt-ctl fruitsalad-tm init                 # packages; the network restarts once for WireGuard
-bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # a config on dengar (wgt-ctl), then sync
+bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); then sync
 bin/wrt-ctl fruitsalad-tm sync                 # the device's configs become its tunnels
 bin/wrt-ctl fruitsalad-tm use wg_dengar_wpchi  # the LAN goes out through it
 bin/wrt-ctl fruitsalad-tm killswitch on        # and only through a tunnel
@@ -72,7 +77,7 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
   button.
 - **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
   every tunnel down, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
-  Stop off; it keeps its state across reboots either way).
+  Stop off; it shows Enabled while it's on, and keeps its state across reboots).
 
 Both run the helper `wrt-ctl` installs on the router, `/usr/local/sbin/wrt`, which is
 also what `use`, `killswitch` and `status` run. After installing, log out of LuCI
@@ -84,9 +89,9 @@ and back in: a new page shows from the next login.
 |---|---|
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/openwrt/<router>/router.conf` (and `wifi.conf`) |
 | `config` | the settings, and the tunnels the device's configs make |
-| `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, the router's own LAN-to-wan paths, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name), Wi-Fi |
+| `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
-| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes); the helper, services, hook and page |
+| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none |
@@ -94,7 +99,7 @@ and back in: a new page shows from the next login.
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/openwrt/<router>/wifi.conf` (`name::password` lines, most preferred first) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
-| `undo` | its tunnels, zone, rule, kill switch, services, hook and page; the router's own LAN-to-wan paths as they were. Wi-Fi and the settings stay |
+| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); `WRT_DRY_RUN=1` shows what would run.
@@ -108,13 +113,14 @@ sections named `wr_*`, and `/etc/wrt`.
 | What | Made by | What it is |
 |---|---|---|
 | uci `network.wg_*`, `wg_*_peer` | `sync` | each tunnel, from its config (`auto 0`: `use` brings one up) |
-| uci `network.wr_lan` | `sync` | the rule: what arrives from the LAN looks up table 2600 first |
-| uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, and its way straight out (off with the kill switch on) |
+| uci `network.wr_lan`, `wr_lan6` | `sync` | the rules: what arrives from the LAN looks up table 2600 first (IPv4, IPv6) |
+| uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's rule ahead of everything |
 | uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device network through a tunnel |
-| `/etc/wrt/` | `sync`, `use`, `killswitch` | the tunnels' configs (mode 600), the one in use, the LAN-to-wan paths as they were |
+| `/etc/wrt/` | `sync`, `use` | the tunnels' configs (mode 600) and descriptions, the one in use |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
 | uci `travelmate.wr_up_*`, `wireless.wr_sta_*`, `/etc/wrt/stations-was` | `wifi` | as tunnel-puck's Wi-Fi does ([shared code](#the-shared-code)) |
+| uci `network.wr_wwan`, `firewall.wr_up_zone`, `wr_bypass_up`, `wr_block_up`, `wr_fwd_up_tun` | `wifi` | only on a router without an uplink network of its own: Travelmate's, its zone `wr_up`, and the LAN's and the tunnels' ways into it (`wifi remove all` takes them away) |
 
 ## The Shared Code
 
@@ -136,5 +142,7 @@ wrt's `wr_*`).
 - **One ethernet port:** a travel router's port is in its LAN bridge. wrt leaves it
   there; tunnel-puck's `port` moves it (a puck's uplink).
 - **A router set up by hand first:** retire its own WireGuard tunnels before `sync`
-  if they use `wg_` names and take the default route (`check` says so); keep a copy
-  first (`uci export network`, `uci export firewall`).
+  if they take the default route (`check` says so), or rename one whose name a
+  config's tunnel would take (`sync` refuses it); keep a copy
+  first: `sysupgrade -b` on the router makes an archive of every setting; keep it
+  in `fleet/openwrt/<router>/backups/` (it holds private keys).

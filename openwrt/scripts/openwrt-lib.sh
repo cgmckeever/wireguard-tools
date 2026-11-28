@@ -39,7 +39,7 @@ has_proto() { ubus call network get_proto_handlers 2>/dev/null | grep -q "\"$1\"
 
 # --- the firewall: helpers for the owner's own zones ---
 
-# fw_zone <section> <name> <masq>: a zone of the owner's, if it isn't there.
+# fw_zone <section> <name> <input>: a zone of the owner's, if it isn't there.
 fw_zone() {
     uci -q get "firewall.$1" >/dev/null && return 0
     uci set "firewall.$1=zone"
@@ -77,7 +77,7 @@ fw_commit() {
 # STATIONS_WAS notes how each of the router's own was, for wifi remove all.
 
 # notes: where they are, from the target's OWN_DIR (set after this file is read, so
-# worked out when used). STATIONS_OFF: stations set aside before 2026-11-28, put back.
+# worked out when used). STATIONS_OFF: stations an older tunnel-puck set aside, put back.
 notes() { STATIONS_WAS="${OWN_DIR:?}/stations-was" STATIONS_OFF="${OWN_DIR:?}/stations-off"; }
 
 owrt_has_wifi() { [ -x /etc/init.d/travelmate ]; }
@@ -222,6 +222,24 @@ wifi_apply() {
     log "Wi-Fi and Travelmate restart in a second (a session over Wi-Fi may drop for a moment)"
 }
 
+# uplink_net_gone: ${OWNER}'s own uplink network ${OWN}_wwan gone, out of zone ${OWN}_up;
+# with nothing left in that zone, the zone and ${OWNER}'s forwardings and rules to it too.
+uplink_net_gone() {
+    uci -q get network.${OWN}_wwan >/dev/null || return 0
+    uci delete network.${OWN}_wwan; uci commit network
+    z=${OWN}_up_zone
+    if uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx ${OWN}_wwan; then uci del_list "firewall.$z.network=${OWN}_wwan"; fi
+    if uci -q get "firewall.$z" >/dev/null && [ -z "$(uci -q get "firewall.$z.network" || true)" ]; then
+        for x in $(uci -q show firewall | awk -F'[.=]' -v o="${OWN}_" '$3 ~ /^(forwarding|rule)$/ && index($2, o) == 1 {print $2}'); do
+            [ "$(uci -q get "firewall.$x.src")" != ${OWN}_up ] && [ "$(uci -q get "firewall.$x.dest")" != ${OWN}_up ] || uci delete "firewall.$x"
+        done
+        uci delete "firewall.$z"
+    fi
+    uci commit firewall
+    /etc/init.d/firewall reload >/dev/null 2>&1
+    log "${OWNER}'s Wi-Fi uplink network ${OWN}_wwan gone"
+}
+
 # wifi_off: none of ${OWNER}'s uplinks left: Travelmate off, the router's own stations
 # as they were, ${OWNER}'s uplink network gone.
 wifi_off() {
@@ -239,6 +257,7 @@ wifi_off() {
     uci commit wireless
     /etc/init.d/travelmate stop >/dev/null 2>&1 || true
     /etc/init.d/travelmate disable
+    uplink_net_gone
     ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
     log "Wi-Fi restarts in a second, without Travelmate"
 }

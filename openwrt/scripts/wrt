@@ -8,14 +8,15 @@
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
 #   killswitch [on|off]     on: the LAN reaches the internet only through a tunnel (the
 #                           blackhole); off: straight out too. No argument: say which.
-# The router's tunnels are wg_* interfaces in zone wr_tun (only one up at a time: each
-# takes the default route). The kill switch: wrt's own forwarding wr_bypass (lan -> wan)
-# is off with it on, and the router's own lan -> wan paths (forwardings, and ACCEPT rules
-# from lan to wan) are switched off too, noted as they were in WAS for undo.
+# The router's tunnels are wg_* interfaces in zone wr_tun (one up at a time: its routes go
+# in wrt's table, which the LAN looks up first). The kill switch is wrt's own rules, first
+# in the firewall so nothing of the router's own comes before them: wr_block (lan -> wan)
+# and wr_block_up (lan -> wr_up, wrt's Wi-Fi uplink) reject the LAN's traffic straight out
+# while it's on; wrt's own ways straight out, wr_bypass and wr_bypass_up, are on while it's
+# off. The router's own sections are never changed.
 set -e
 DIR=/etc/wrt
 ACTIVE=$DIR/active
-WAS=$DIR/lan-wan-was
 
 say() { echo "wrt: $*" >&2; logger -t wrt "$*" 2>/dev/null || true; }
 # tunnels: wrt's tunnels: interfaces named wg_*, whose peer wrt described ("wrt: ..."), so a
@@ -27,51 +28,43 @@ tunnels() {
     return 0
 }
 is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true'; }
+# coming: up, or on its way (ifup on one that's on its way restarts it).
+coming() { ubus call "network.interface.$1" status 2>/dev/null | grep -qE '"(up|pending)": true'; }
 age() {
     t=$(wg show "$1" latest-handshakes 2>/dev/null | awk '$2 > m {m = $2} END {print m + 0}')
     if [ "${t:-0}" -gt 0 ]; then echo $(( $(date +%s) - t )); else echo none; fi
 }
 
-# The router's own ways from the LAN straight to wan: forwardings and ACCEPT rules.
-lan_wan_paths() {
-    uci -q show firewall | awk -F'[.=]' '/^firewall\.[^.]*=(forwarding|rule)$/ {print $2, $3}' | while read -r s kind; do
-        [ "$s" != wr_bypass ] || continue
-        [ "$(uci -q get "firewall.$s.src")" = lan ] && [ "$(uci -q get "firewall.$s.dest")" = wan ] || continue
-        [ "$kind" = forwarding ] || [ "$(uci -q get "firewall.$s.target")" = ACCEPT ] || continue
-        echo "$s"
-    done
-}
+killswitch_on() { [ "$(uci -q get firewall.wr_block.enabled)" = 1 ]; }
 
-killswitch_on() { [ "$(uci -q get firewall.wr_bypass.enabled)" = 0 ]; }
+# switch <1|0>: wrt's block rules on and its bypasses off, or the other way round.
+switch() {
+    for x in wr_block wr_block_up; do ! uci -q get "firewall.$x" >/dev/null || uci set "firewall.$x.enabled=$1"; done
+    for x in wr_bypass wr_bypass_up; do ! uci -q get "firewall.$x" >/dev/null || uci set "firewall.$x.enabled=$((1 - $1))"; done
+    uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
+    # System > Startup shows wrt-killswitch Enabled while it's on (it keeps its state anyway).
+    if [ "$1" = 1 ]; then /etc/init.d/wrt-killswitch enable 2>/dev/null || true
+    else /etc/init.d/wrt-killswitch disable 2>/dev/null || true; fi
+}
 
 killswitch() {
     case "${1:-}" in
-        '') if killswitch_on; then echo "KILLSWITCH=on"; else echo "KILLSWITCH=off"; fi ;;
-        on)
-            mkdir -p "$DIR"
-            for s in $(lan_wan_paths); do
-                grep -q "^$s " "$WAS" 2>/dev/null || echo "$s $(uci -q get "firewall.$s.enabled" || echo -)" >> "$WAS"
-                uci set "firewall.$s.enabled=0"
-            done
-            uci set firewall.wr_bypass.enabled=0
-            uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
-            say "kill switch on: the LAN reaches the internet only through a tunnel" ;;
-        off)
-            uci set firewall.wr_bypass.enabled=1
-            uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
-            say "kill switch off: the LAN also reaches the internet straight out" ;;
+        '') if killswitch_on; then echo "KILLSWITCH=on"; else echo "KILLSWITCH=off"; fi; return 0 ;;
+        on|off) uci -q get firewall.wr_block >/dev/null || { say "no kill switch here yet (wrt-ctl sync makes it)"; exit 1; } ;;
         *) echo "usage: $0 killswitch [on|off]" >&2; exit 2 ;;
     esac
+    if [ "$1" = on ]; then switch 1; say "kill switch on: the LAN reaches the internet only through a tunnel"
+    else switch 0; say "kill switch off: the LAN also reaches the internet straight out"; fi
 }
 
 use() {
     want="$1"
     [ "$want" = none ] || tunnels | grep -qx "$want" || { say "no tunnel $want (wrt-ctl sync makes them)"; exit 1; }
-    for t in $(tunnels); do [ "$t" = "$want" ] || ! is_up "$t" || ifdown "$t"; done
+    for t in $(tunnels); do [ "$t" = "$want" ] || ! coming "$t" || ifdown "$t"; done
     mkdir -p "$DIR"
     echo "$want" > "$ACTIVE"
     if [ "$want" = none ]; then say "no tunnel up"; return 0; fi
-    is_up "$want" || ifup "$want"          # ifup on one that's up restarts it
+    coming "$want" || ifup "$want"
     say "$want up: the LAN goes out through it"
 }
 
@@ -89,7 +82,7 @@ case "${1:-}" in
         ;;
     use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" ;;
     up) a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;
-    down) for t in $(tunnels); do ! is_up "$t" || ifdown "$t"; done; say "every tunnel down" ;;
+    down) for t in $(tunnels); do ! coming "$t" || ifdown "$t"; done; say "every tunnel down" ;;
     killswitch) killswitch "${2:-}" ;;
     *) echo "usage: $0 status | use <tunnel>|none | up | down | killswitch [on|off]" >&2; exit 2 ;;
 esac

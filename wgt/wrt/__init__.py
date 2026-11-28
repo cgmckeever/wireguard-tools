@@ -90,12 +90,35 @@ def clean(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
-def tunnel_names(files: List[str], device: str) -> List[Tuple[str, str]]:
+def description(f: str) -> str:
+    """What the router notes a tunnel as (its peer's description, after "wrt: "): the
+    config's header line, else its file name. router.sh writes the same."""
+    try:
+        with open(f, encoding="utf-8") as c:
+            for line in c:
+                if line.startswith("# wireguard-tools client: "):
+                    return line[len("# wireguard-tools client: "):].strip()
+    except OSError:
+        pass
+    return os.path.basename(f)[:-len(".conf")]
+
+
+def tunnel_names(files: List[str], device: str, have: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
     """(tunnel, file) for each config: wg_<server>[_wp][<the rest>], 15 characters at most
-    (Linux's limit), as fruitsalad's were named: dengar.warp.chi-us -> wg_dengar_wpchi."""
+    (Linux's limit), as fruitsalad's were named: dengar.warp.chi-us -> wg_dengar_wpchi.
+    have: the router's tunnels, description -> name; a config it already has keeps its
+    tunnel's name, so a new config never renames one (the one in use, say)."""
     taken: Dict[str, str] = {}
+    named: Dict[str, str] = {}
+    for f in sorted(files):
+        name = (have or {}).get(description(f), "")
+        if name and name not in taken:
+            taken[name], named[f] = f, name
     found = []
     for f in sorted(files):
+        if f in named:
+            found.append((named[f], f))
+            continue
         base = os.path.basename(f)[:-len(".conf")]
         if base.endswith("." + device):
             base = base[:-len(device) - 1]
@@ -160,8 +183,21 @@ class Wrt:
     def wifi_file(self) -> str:
         return os.path.join(routers_dir(), self.name, "wifi.conf")
 
-    def tunnels(self) -> List[Tuple[str, str]]:
-        return tunnel_names(device_configs(self.name), self.name)
+    def tunnels(self, have: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
+        return tunnel_names(device_configs(self.name), self.name, have)
+
+    def router_tunnels(self) -> Dict[str, str]:
+        """The router's tunnels now: description -> name (router.sh names)."""
+        if self.dry:
+            return {}
+        rc, text = self.run("names", capture=True)
+        self.must(rc)
+        have = {}
+        for line in text.splitlines():
+            name, _, desc = line.partition(" ")
+            if desc.startswith("wrt: "):
+                have[desc[len("wrt: "):]] = name
+        return have
 
     # --- reaching it ---
 
@@ -175,7 +211,7 @@ class Wrt:
 
     def run(self, step: str, *args: str, capture: bool = False) -> Tuple[int, str]:
         """router.sh <step> there as root, after its settings and openwrt-lib.sh."""
-        joined = " ".join(args)
+        joined = " ".join(q(a) for a in args)
         if self.dry:
             log(f"[dry-run] on {self.ssh}: router.sh {step} {joined}")
             return 0, ""
@@ -221,6 +257,7 @@ class Wrt:
     # --- commands ---
 
     def cmd_config(self) -> None:
+        """The names here are the ones a first sync gives; a router keeps the names it has."""
         out(f"router: {self.conf}")
         out(f"  {'SSH':<15} {self.ssh}")
         out(f"  {'wifi.conf':<15} {shown(self.wifi_file()) if self.extra['WANT_WIFI'] else '(none: ethernet only)'}")
@@ -232,14 +269,20 @@ class Wrt:
             out(f"  none yet: {PROG} {self.name} add <server> (wgt-ctl makes a config for {self.name})")
 
     def cmd_sync(self) -> None:
-        tunnels = self.tunnels()
-        if not tunnels:
+        have = self.router_tunnels()
+        tunnels = self.tunnels(have)
+        if not tunnels and have:
+            if not (self.dry or os.environ.get("WRT_YES") == "1" or ask_yes(
+                    f"No configs in {shown(home.config_dir(self.name))}: take every tunnel off {self.name} "
+                    f"({', '.join(sorted(have.values()))})?")):
+                die("stopped; the router's tunnels are as they were")
+        elif not tunnels:
             die(f"no configs in {shown(home.config_dir(self.name))}: {PROG} {self.name} add <server> makes one")
         self.install()
         payload = []
         for name, f in tunnels:
             with open(f, encoding="utf-8") as c:
-                payload.append(f"@@@ {name}\n{c.read().rstrip()}\n")
+                payload.append(f"@@@ {name} {description(f)}\n{c.read().rstrip()}\n")
         self.extra["TUNNELS"] = "".join(payload)       # over ssh's stdin, never a command line
         self.must(self.run("sync")[0])
         self.extra["TUNNELS"] = ""
@@ -330,6 +373,8 @@ def cmd_new(args: List[str]) -> None:
     name, address = rest[0], (rest[1] if len(rest) > 1 else "<address>")
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
         die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
+    if name in COMMANDS or name in ("help", "list"):
+        die(f"'{name}' is one of {PROG}'s commands: name the router something else")
     d = os.path.join(routers_dir(), name)
     f = os.path.join(d, "router.conf")
     if os.path.exists(f):
@@ -365,7 +410,8 @@ def dispatch(args: List[str], repo: str) -> int:
         if len(names) != 1:
             default = os.environ.get("WRT_ROUTER", "")
             if default not in names:
-                die(f"which router? {PROG} <router> {first}, or WRT_ROUTER=<router> (one of: {' '.join(names)})")
+                die(f"which router? {PROG} <router> {first}, or WRT_ROUTER=<router> (one of: {' '.join(names)})"
+                    if names else f"no routers yet: {PROG} new <router> <address>")
             names = [default]
         w_name = names[0]
     w.load(w_name)
@@ -374,6 +420,9 @@ def dispatch(args: List[str], repo: str) -> int:
         w.cmd_config()
     elif cmd == "check":
         rc = w.run("check")[0]
+        if rc == 255:
+            log(f"couldn't reach {w.name} ({w.ssh})")
+            return rc
         log("nothing on the router clashes with wrt" if rc == 0 else "fix each CLASH above first")
         return rc
     elif cmd == "init":
@@ -395,15 +444,20 @@ def dispatch(args: List[str], repo: str) -> int:
     elif cmd == "wifi":
         w.cmd_wifi(rest)
     elif cmd == "ssh":
+        if w.dry:
+            log(f"[dry-run] ssh {w.ssh} {' '.join(rest)}")
+            return 0
         flags = ["-t"] if sys.stdin.isatty() else []
         w.must(subprocess.run(w.ssh_argv(*flags) + rest).returncode)
     elif cmd == "reboot":
+        if w.dry:
+            log(f"[dry-run] on {w.ssh}: reboot")
+            return 0
         w.to(f"{AS_ROOT} reboot")
         log(f"{w.name} is rebooting")
     elif cmd == "undo":
         if not w.dry and os.environ.get("WRT_YES") != "1" and not ask_yes(
-                f"Take wrt off {w.name}: its tunnels, zone, kill switch, services and page (the router's own "
-                "LAN-to-wan paths come back as they were)?"):
+                f"Take wrt off {w.name}: its tunnels, zone, kill switch, services and page?"):
             die("stopped; nothing was changed")
         w.must(w.run("undo")[0])
     else:

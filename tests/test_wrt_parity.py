@@ -37,6 +37,7 @@ SCENARIOS = {
     "new-exists": (["new", "r1"], {}, "", None),
     "new-bad-name": (["new", "R2"], {}, "", None),
     "new-no-name": (["new"], {}, "", None),
+    "new-command-word": (["new", "status"], {}, "", None),
     "config": (["r1", "config"], {}, "", None),
     "config-only-router": (["config"], {}, "", None),
     "no-such-router": (["r9", "config"], {}, "", None),
@@ -98,3 +99,24 @@ def test_tunnel_names():
     assert names["warp.r.conf"] == "wg_warp"
     assert all(len(n) <= 15 for n in names.values())
     assert len(set(names.values())) == len(names)
+
+
+def test_tunnel_names_kept(tmp_path):
+    """A config the router already has keeps its tunnel's name: a new config that sorts
+    first and shortens to the same name takes another, never the one in use."""
+    from wgt.wrt import tunnel_names
+    old = tmp_path / "proton.chicago-US-IL-902.r.conf"
+    new = tmp_path / "proton.chicago-US-IL-802.r.conf"
+    old.write_text("[Interface]\n")
+    new.write_text("[Interface]\n")
+    first = dict(tunnel_names([str(old)], "r"))
+    assert list(first) == ["wg_proton_ch902"]
+    both = {f: n for n, f in tunnel_names([str(old), str(new)], "r", {"proton.chicago-US-IL-902.r": "wg_proton_ch902"})}
+    assert both[str(old)] == "wg_proton_ch902"
+    assert both[str(new)] != "wg_proton_ch902"
+    same = tmp_path / "proton.chi-US-IL-902.r.conf"          # shortens to ch902 too, and sorts first
+    same.write_text("# wireguard-tools client: other on proton\n")
+    have = {"proton.chicago-US-IL-902.r": "wg_proton_ch902"}
+    kept = {f: n for n, f in tunnel_names([str(old), str(same)], "r", have)}
+    assert kept[str(old)] == "wg_proton_ch902"
+    assert kept[str(same)] not in ("wg_proton_ch902", "") and len(kept[str(same)]) <= 15
