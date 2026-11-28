@@ -46,7 +46,7 @@ fleet/appliances/glmini1/
 - Folders are 700 and files 600 (they hold keys and passwords). Nothing goes in this
   repository.
 
-Before 2026-11-28 the store had `fleet/pucks/<puck>/` and `fleet/openwrt/<router>/`:
+Earlier, the store had `fleet/pucks/<puck>/` and `fleet/openwrt/<router>/`:
 either tool moves them here the first time it runs, putting a box that was in both
 in one folder, with one `wifi.conf` holding the networks of both (where a network's
 password differed, the first list's is kept, and the other list is kept beside it as

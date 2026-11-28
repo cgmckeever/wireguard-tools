@@ -11,11 +11,13 @@ var WRT = '/usr/local/sbin/wrt';
 
 function readStatus() {
 	return fs.exec(WRT, [ 'status' ]).then(function(r) {
-		var s = { tunnels: [], stats: {} };
+		var s = { tunnels: [], stats: {}, paths: {} };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
 			if (f[0] == 'STATS')
 				s.stats[f[1]] = { rx: f[2], tx: f[3], uptime: f[4], addr: f[5] };
+			else if (f[0] == 'PATH')
+				s.paths[f[1]] = f.slice(2).join(' ').replace(/ -> /g, ' \u2192 ');
 			else if (f[0] == 'TUNNEL')
 				s.tunnels.push({ name: f[1], up: f[2], age: f[3], active: f[4] == 'active', desc: f.slice(5).join(' ').replace(/^wrt: /, '') });
 			else if (line.indexOf('=') > 0)
@@ -27,6 +29,7 @@ function readStatus() {
 
 function size(n) {
 	n = +n;
+	if (isNaN(n)) return '?';
 	if (n < 1024) return n + ' B';
 	if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
 	if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
@@ -78,7 +81,7 @@ return view.extend({
 		var rows = s.tunnels.map(function(t) {
 			return E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td' }, t.active ? E('strong', t.name) : t.name),
-				E('td', { 'class': 'td' }, t.desc),
+				E('td', { 'class': 'td', 'title': t.desc }, s.paths[t.name] || t.desc),
 				E('td', { 'class': 'td' }, t.up),
 				E('td', { 'class': 'td' }, ago(t.age)),
 				E('td', { 'class': 'td' }, statsCell(s.stats[t.name])),
@@ -113,7 +116,7 @@ return view.extend({
 				E('h3', _('Tunnels')),
 				E('table', { 'class': 'table' }, [
 					E('tr', { 'class': 'tr table-titles' }, [
-						E('th', { 'class': 'th' }, _('Tunnel')), E('th', { 'class': 'th' }, _('From')),
+						E('th', { 'class': 'th' }, _('Tunnel')), E('th', { 'class': 'th' }, _('Path')),
 						E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')), E('th', { 'class': 'th' }, _('Traffic')), E('th', { 'class': 'th' }, '')
 					])
 				].concat(rows)),

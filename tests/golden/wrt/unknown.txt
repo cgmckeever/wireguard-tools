@@ -9,15 +9,17 @@ wrt-ctl [<router>] init                    the packages (WireGuard; Travelmate w
 wrt-ctl [<router>] sync                    the device's configs become its tunnels (wr_*); the wrt helper, services, page
 wrt-ctl [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
 wrt-ctl [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
-wrt-ctl [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down)
+wrt-ctl [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down, and
+                                          any other WireGuard interface taking the default route)
 wrt-ctl [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
-wrt-ctl [<router>] status                  the tunnels, the one in use, the kill switch
+wrt-ctl [<router>] status                  the tunnels (path, traffic), the one in use, the kill switch, the uplink
 wrt-ctl [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
 wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router
 wrt-ctl [<router>] reboot                  restart it
 wrt-ctl [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
 
+WRT_ROUTER=<router> is the default with several; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what would run.
 configured routers: r1
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)

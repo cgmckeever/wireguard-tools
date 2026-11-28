@@ -151,7 +151,8 @@ test 2 (test 4 also keeps IPv6 from leaking past it), 2 is test 3, 3 is tests
 ## An OpenWrt Puck
 
 A travel router running OpenWrt can be the puck instead: tested on a TP-Link
-TL-WR902AC v3 (8 MB flash, 64 MB RAM) with OpenWrt 25.12. `tpk-ctl` asks the
+TL-WR902AC v3 (one port; 8 MB flash, 64 MB RAM) and a GL.iNet GL-AR300M16 (two ports),
+with OpenWrt 25.12. `tpk-ctl` asks the
 puck which it is and sends it its own scripts, so the steps below are the same,
 with these differences:
 

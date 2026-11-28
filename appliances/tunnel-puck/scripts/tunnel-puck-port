@@ -129,7 +129,7 @@ case "${1:-}" in
             mkdir -p "${WAN_SAVED%/*}"
             echo "$b $w $(uci -q get network.wan.disabled || echo -) $(uci -q get network.wan6.disabled || echo -)" > "$WAN_SAVED"
             for n in wan wan6; do ! uci -q get "network.$n" >/dev/null || uci set "network.$n.disabled=1"; done
-            uci add_list "network.$b.ports=$w" || { say "couldn't add $w to $b's ports (not a list?): nothing applied"; uci revert network; exit 1; }
+            uci add_list "network.$b.ports=$w" || { say "couldn't add $w to $b's ports (not a list?): nothing applied"; uci revert network; rm -f "$WAN_SAVED"; exit 1; }
             apply
             say "the wan port ($w) is a LAN port now (the uplink is Wi-Fi only); Start (or tpk-ctl port wan) makes it the uplink again"
             exit 0

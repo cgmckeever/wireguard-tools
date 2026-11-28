@@ -115,7 +115,7 @@ def with_role(role: str) -> list:
 # --- the move from fleet/pucks/ and fleet/openwrt/ (before 2026-11-28) ---
 
 _OLD = (("pucks", "puck"), ("openwrt", "router"))
-_IGNORED = (".DS_Store", "README.md")          # left behind in an old folder: not the person's
+_IGNORED = (".DS_Store",)                    # left behind in an old folder by the Mac
 
 
 def _rel(path: str) -> str:
@@ -128,7 +128,8 @@ def _private(path: str) -> None:
         os.chmod(path, 0o700)
         for d, dirs, files in os.walk(path):
             for n in dirs:
-                os.chmod(os.path.join(d, n), 0o700)
+                if not os.path.islink(os.path.join(d, n)):
+                    os.chmod(os.path.join(d, n), 0o700)
             for n in files:
                 if not os.path.islink(os.path.join(d, n)):
                     os.chmod(os.path.join(d, n), 0o600)
@@ -165,6 +166,16 @@ def migrate_appliances(dry: bool = False) -> list:
             src = os.path.join(top, name)
             if name.startswith(".") or name in _IGNORED:
                 continue
+            if name == "README.md" and os.path.isfile(src) and not os.path.islink(src):
+                # Not ours (no tool wrote one there): the person's notes, kept beside the boxes.
+                kept = _free(os.path.join(appliances_dir(), f"README-{old}.md"))
+                if dry:
+                    said.append(f"[dry-run] would move fleet/{old}/README.md to {_rel(kept)}")
+                else:
+                    make_dir(appliances_dir())
+                    os.rename(src, kept)
+                    said.append(f"moved fleet/{old}/README.md to {_rel(kept)}")
+                continue
             if os.path.islink(src) or not os.path.isdir(src):
                 said.append(f"left {_rel(src)}: not a folder (a symlink, or a file): move it by hand")
                 continue
@@ -173,7 +184,7 @@ def migrate_appliances(dry: bool = False) -> list:
                 continue
             try:
                 said.extend(_move_box(src, name, role, old))
-            except OSError as e:
+            except (OSError, ValueError) as e:        # ValueError: a wifi.conf that isn't UTF-8
                 said.append(f"couldn't move fleet/{old}/{name}/ ({e}): left as it is")
         if not dry:
             for n in _IGNORED:
@@ -269,6 +280,7 @@ _OLD_READMES = {
         "a9e400f5bad187f413162ee8545bf363bc748d20fbaa244b0d38364f3e019c1a",
         "7eead2364a43dd3424b16b351273c6afe55919d9b6c911f0c3b69bc41e09bc6f",
         "04d652860f77e79673bd249e1cf50aca5bdef62ab1a09449f2a46599ef27117a",
+        "2279cd1e23fa29a5776e2dd73cb1caefbc93d3e6240313eff55763031c69a52d",
     },
 }
 
@@ -289,7 +301,9 @@ def write_readmes() -> None:
                 have = hashlib.sha256(f.read()).hexdigest()
             if have not in _OLD_READMES.get(folder, set()):
                 continue
-            fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            if os.path.lexists(path + ".new"):
+                os.remove(path + ".new")
+            fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as out:
                 out.write(text)
             os.replace(path + ".new", path)

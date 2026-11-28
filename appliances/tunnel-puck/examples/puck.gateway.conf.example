@@ -3,8 +3,8 @@
 # ~/wg-tunnels/fleet/appliances/<puck>/puck/gateways/<gateway>.conf. bin/tpk-ctl <puck>
 # gateway add <gateway> makes it: for a wgt-ctl server of that name it fills in
 # TPK_ROUTING="wgt" and WGT_SERVER and carries on; for any other name it stops so
-# you can fill in the tpk block. <gateway> is a-z, 0-9 and -, starting with a
-# letter. Shell syntax: NAME="value".
+# you can fill in the tpk block. <gateway> is a-z and 0-9 (no -), starting with a
+# letter, 9 characters at most. Shell syntax: NAME="value".
 # Commands for this gateway alone: tpk-ctl <puck>.<gateway> <command>.
 
 # What sends clients into the puck:

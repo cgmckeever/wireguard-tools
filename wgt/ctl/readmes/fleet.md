@@ -22,4 +22,5 @@ up to date: change it through them rather than by hand.
 The client configs the servers issue go to `../devices/<device>/config/`
 (see `README-tools.md` there).
 
-wireguard-tools writes this file when it's missing, and never changes it.
+wireguard-tools writes this file when it's missing, and replaces it only while it's
+an earlier version you haven't edited.

@@ -1,8 +1,8 @@
 # openwrt: WireGuard Routing on an OpenWrt Router (wrt-ctl)
 
 `bin/wrt-ctl` sets up an OpenWrt router as a **WireGuard client router**: its LAN
-goes out through one WireGuard tunnel at a time, with a **kill switch** (the
-blackhole: with it on, the LAN reaches the internet only through a tunnel). The
+goes out through one WireGuard tunnel at a time, with a **kill switch** (with
+it on, the LAN reaches the internet only through a tunnel). The
 tunnels are the configs your wgt servers issue for the router, so wgt-ctl keeps
 them current. A travel router (like fruitsalad-tm) that sends a hotel's network
 through your own server or Cloudflare WARP is the case it's for.
@@ -81,7 +81,8 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
 
 ## In LuCI
 
-- **Services > WireGuard Routing:** each tunnel with its state, last handshake and
+- **Services > WireGuard Routing:** each tunnel with its path (LAN → bossk → WARP, say:
+  the server, its jump, WARP; the config's name when you point at it), its state, last handshake and
   traffic (received, sent, how long it's been up, its address, as Network > Interfaces
   shows them),
   a **Use** button for each (and **No tunnel**), and the kill switch with its
@@ -102,7 +103,7 @@ and back in: a new page shows from the next login.
 |---|---|
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |
 | `config` | the settings, and the tunnels the device's configs make |
-| `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi ; then notes what it found in the box's `README.md` block |
+| `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
 | `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
@@ -143,7 +144,9 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
 Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
 sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared
-with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone.
+with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone. Use also takes down,
+for now, another WireGuard interface that takes the default route
+([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)).
 
 | What | Made by | What it is |
 |---|---|---|
@@ -172,13 +175,10 @@ LAN. They keep out of each other's way:
 - **A puck on the LAN** (a Pi plugged into the router) is a LAN device like any other:
   with a tunnel up, its clients exit where that tunnel does; with the kill switch on
   and no tunnel, it has no internet (its link goes down too).
-- **Every uplink is in the wan zone** ([the shared code](#the-shared-code)), so either
-  tool's Wi-Fi uplink, or the wan port, serves both.
-- **One Wi-Fi list:** the box's `fleet/appliances/<name>/wifi.conf`, which both tools
-  read and sync to the same result (Travelmate's uplinks named the same whichever runs).
+- **One box, one folder:** its name (10 characters at most, a puck's limit), and its
+  one Wi-Fi list, are the box's ([appliances](../../README.md)); every uplink is in the
+  wan zone ([the shared code](#the-shared-code)), so either serves both.
 - **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
-- **Names:** the router has a device name for wrt (`glmini1`) and a puck name for
-  tpk-ctl (`glmini1` too, here); its puck name is 10 characters at most, as any puck's.
 - **Ethernet:** on a two-port router, `tpk-ctl <puck> port lan` makes the wan port a
   second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again; the Tunnel
   Puck page has the button.
@@ -212,8 +212,9 @@ Each tool's other sections keep its own prefix (tunnel-puck's `tpk_*`, wrt's `wr
   uplink.
 - **One ethernet port:** wrt leaves it in the LAN bridge (tunnel-puck's `port` moves it,
   for a puck).
-- **A router set up by hand first:** retire its own WireGuard tunnels before `sync`
-  if they take the default route (`check` says so), or rename one whose name a
-  config's tunnel would take (`sync` refuses it); keep a copy
+- **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
+  config's tunnel would take (`sync` refuses it; `check` says CLASH), and set any other
+  that takes the default route to stay off at boot (`check` WARNs; Use takes it down
+  anyway); keep a copy
   first: `sysupgrade -b` on the router makes an archive of every setting; keep it
   in `fleet/appliances/<router>/router/backups/` (it holds private keys).

@@ -93,7 +93,7 @@ owrt_uplink_migrate() {
     uz=${um}_up_zone
     uci -q get "firewall.$uz" >/dev/null || return 0
     for un in $(uci -q get "firewall.$uz.network" || true); do
-        case "$un" in tpk_wwan|wr_wwan) ;; *) owrt_uplink_in "$un" ;; esac   # adopt renames those
+        uci -q get "network.$un" >/dev/null && owrt_uplink_in "$un"   # adopt renames tpk_wwan/wr_wwan later, with it
     done
     for ux in $(uci -q show firewall | awk -F'[.=]' -v o="${um}_" '$3 ~ /^(forwarding|rule)$/ && index($2, o) == 1 {print $2}'); do
         [ "$(uci -q get "firewall.$ux.src")" != "${um}_up" ] && [ "$(uci -q get "firewall.$ux.dest")" != "${um}_up" ] || uci delete "firewall.$ux"
@@ -200,7 +200,9 @@ owrt_wifi_adopt() {
             oc=1
         done
         for os_ in $(uci -q show wireless | sed -n "s/^wireless\.\(${op}_sta_[0-9][^.=]*\)=wifi-iface\$/\1/p"); do
-            uci delete "wireless.$os_"; oc=1             # a station with no uplink left: the list makes it again
+            # A station with no uplink entry (sync keeps one that's the uplink right now): the
+            # box's too, at a fresh number; sync's own rules decide what becomes of it.
+            uci rename "wireless.$os_=${W}_sta_$(next_entry)_${os_#"${op}_sta_"*_}"; oc=1
         done
         if uci -q get "network.${op}_wwan" >/dev/null; then
             [ -n "$(wan_zone)" ] || die "no wan firewall zone for the Wi-Fi uplink: nothing was changed"
@@ -361,14 +363,19 @@ owrt_wifi_bootstrap() {
     [ -n "$first" ] || return 0
     ssid=${first%%::*} pw=${first#*::}
     # A 2.4 GHz radio first: most networks have one, not all a 5 GHz one.
-    r=$(for rr in $(radios); do [ "$(uci -q get "wireless.$rr.band")" = 2g ] && echo "$rr"; done | head -n 1)
+    r=$(for rr in $(radios); do
+            b=$(uci -q get "wireless.$rr.band" || true); m=$(uci -q get "wireless.$rr.hwmode" || true)
+            [ "$b" = 2g ] || case "$m" in (11b|11g|11ng|11bg*) b=2g ;; esac      # hwmode before 21.02
+            [ "$b" = 2g ] && echo "$rr"
+        done | head -n 1)
     [ -n "$r" ] || r=$(radios | head -n 1)
     [ -n "$r" ] || die "no uplink, and no Wi-Fi radio to join '$ssid' with: plug the wan port into a network"
     if [ "$(uci -q get "wireless.$r.disabled")" = 1 ]; then
         # Older releases ship the radio off, with an open access point "OpenWrt" on it:
         # keep any open access point off, then the radio on.
         for ap in $(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.mode='ap'\$/\1/p"); do
-            [ "$(uci -q get "wireless.$ap.device")" = "$r" ] && [ "$(uci -q get "wireless.$ap.encryption")" = none ] || continue
+            enc=$(uci -q get "wireless.$ap.encryption" || true)
+            [ "$(uci -q get "wireless.$ap.device")" = "$r" ] && [ "${enc:-none}" = none ] || continue
             uci set "wireless.$ap.disabled=1"; log "kept the open access point $ap ($(uci -q get "wireless.$ap.ssid")) off"
         done
         uci set "wireless.$r.disabled=0"; log "radio $r on (it shipped off)"
@@ -393,7 +400,11 @@ owrt_wifi_bootstrap() {
     log "online through Wi-Fi '$ssid' ($(ip -4 route show default | awk '{print $5; exit}'))"
 }
 
-next_entry() { uplinks | sed -n "s/^${W}_up_\\([0-9]*\\)_.*/\\1/p" | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }
+# next_entry: a number no uplink or station of the box has yet.
+next_entry() {
+    { uplinks | sed -n "s/^${W}_up_\\([0-9]*\\)_.*/\\1/p"; stations | sed -n "s/^${W}_sta_\\([0-9]*\\)_.*/\\1/p"; } \
+        | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'
+}
 
 owrt_wifi_add() {
     need_trm; need WIFI_SSID
