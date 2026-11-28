@@ -8,7 +8,8 @@
 #   init                  the packages (WireGuard; Travelmate with WANT_WIFI=1; LuCI's pages
 #                         when LuCI is there), then the network restarts once for WireGuard
 #   sync                  TUNNELS (the device's configs) become the router's wg_* tunnels, in
-#                         zone wr_tun; ones no longer there go; the services and hook
+#                         zone wr_tun; ones no longer there go; the router's own DNS through
+#                         the tunnel in use; the services and hook
 #   names                 "<tunnel> <description>" for each of wrt's tunnels (reads only:
 #                         wrt-ctl keeps their names)
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
@@ -44,6 +45,8 @@ DIR=/etc/wrt
 TABLE=2600                      # wrt's routing table: the tunnel in use's routes, for the LAN only
 HELPER=/usr/local/sbin/wrt
 HOTPLUG=/etc/hotplug.d/iface/91-wrt
+DNS_NFT=/usr/share/nftables.d/chain-pre/mangle_output/91-wrt-dns.nft   # fw4 includes it itself
+MARK=0x2600                     # the router's own DNS, marked to look up wrt's table
 
 # tunnels: wrt's tunnels: interfaces named wg_*, whose peer wrt described ("wrt: ..."), so a
 # wg_ interface made by hand is never taken for one.
@@ -245,6 +248,8 @@ do_sync() {
     ! uci -q get firewall.wr_up_zone >/dev/null || bypass wr_bypass_up wr_up "$ks"
     restore_lan_wan
     lan_rule
+    DNS_CHANGED=0
+    dns_rule
     CHANGED_TUNNELS=""
     for t in $wanted; do apply_tunnel "$t" "$DIR/tunnels/$t.conf"; done
     for t in $(tunnels); do
@@ -268,7 +273,8 @@ do_sync() {
     if [ "$fw_was" = "$(uci -q show firewall || true)" ]; then uci revert firewall; FW_CHANGED=0
     else FW_CHANGED=1; fi
     uci commit network
-    fw_commit
+    [ "$DNS_CHANGED" = 0 ] || FW_CHANGED=1
+    if [ "$FW_CHANGED" = 1 ]; then uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1; FW_CHANGED=0; fi
     ubus call network reload
     active=$(cat "$DIR/active" 2>/dev/null || echo none)
     case " $CHANGED_TUNNELS " in
@@ -284,6 +290,27 @@ do_sync() {
 # lan_rule: what arrives from the LAN looks up wrt's table first (empty with no tunnel up:
 # then the main table, where the kill switch decides). By incoming interface, not source
 # address: the router's own replies to the LAN carry a LAN address too, and must stay home.
+# dns_rule: the router's own DNS (dnsmasq asking upstream for the LAN) goes through the
+# tunnel in use too: fw4 marks it (DNS_NFT, in its mangle_output chain), and the rules
+# wr_dns/wr_dns6 send marked traffic to wrt's table. With no tunnel up the table is empty
+# and DNS goes out the uplink as before (a hotel's login page needs that).
+dns_rule() {
+    was=$(cat "$DNS_NFT" 2>/dev/null || true)
+    printf 'meta l4proto { tcp, udp } th dport 53 meta mark set %s comment "wrt: the router'"'"'s DNS through the tunnel in use"\n' "$MARK" \
+        | put 644 "$DNS_NFT"
+    [ "$was" = "$(cat "$DNS_NFT")" ] || DNS_CHANGED=1
+    for r in wr_dns:rule wr_dns6:rule6; do
+        x=${r%:*} kind=${r#*:}
+        [ "$(uci -q get "network.$x")" = "$kind" ] && [ "$(uci -q get "network.$x.mark")" = "$MARK" ] && continue
+        uci -q delete "network.$x" || true
+        uci set "network.$x=$kind"
+        uci set "network.$x.mark=$MARK"
+        uci set "network.$x.lookup=$TABLE"
+        uci set "network.$x.priority=$((TABLE - 1))"
+        log "the router's own DNS looks up wrt's table $TABLE first ($kind)"
+    done
+}
+
 # IPv6 the same (wr_lan6), so it can't go around the tunnel.
 lan_rule() {
     for r in wr_lan:rule wr_lan6:rule6; do
@@ -397,7 +424,10 @@ do_undo() {
     done
     uci -q delete network.wr_lan || true
     uci -q delete network.wr_lan6 || true
+    uci -q delete network.wr_dns || true
+    uci -q delete network.wr_dns6 || true
     uci commit network
+    rm -f "${DNS_NFT:?}"
     restore_lan_wan
     for s in wr_tun_zone wr_fwd_lan wr_bypass wr_block wr_block_up wr_tun_ok wr_devnet_ssh wr_devnet_ping wr_fwd_up_tun; do uci -q delete "firewall.$s" || true; done
     ! uci -q get firewall.wr_bypass_up >/dev/null || uci -q delete firewall.wr_bypass_up.enabled || true   # Wi-Fi's way out stays, on

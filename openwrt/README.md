@@ -44,6 +44,11 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   already open when it goes on can carry on until they close. It also keeps the LAN
   from the router's other zones (a guest network, say), and from a hotel's login
   page: turn it off to log in, then on.
+- **DNS goes through the tunnel too.** LAN devices ask the router, and the router's
+  own lookups (dnsmasq asking upstream for them) are marked and follow wrt's table:
+  with a tunnel in use they go through it, to its DNS server (WARP's 1.1.1.1, Proton's
+  10.2.0.1 inside the tunnel) or any other, and the uplink's network sees none of them.
+  With no tunnel up, they go out the uplink as before, which a hotel's login page needs.
 - **The device network.** A config's `# device-network:` line (wgt's static
   addresses, `10.9.8.0/24`) lets ssh and ping reach the router through its tunnel.
 
@@ -117,6 +122,7 @@ sections named `wr_*`, and `/etc/wrt`.
 |---|---|---|
 | uci `network.wg_*`, `wg_*_peer` | `sync` | each tunnel, from its config (`auto 0`: `use` brings one up) |
 | uci `network.wr_lan`, `wr_lan6` | `sync` | the rules: what arrives from the LAN looks up table 2600 first (IPv4, IPv6) |
+| uci `network.wr_dns`, `wr_dns6`; `/usr/share/nftables.d/chain-pre/mangle_output/91-wrt-dns.nft` | `sync` | the router's own DNS: fw4 marks it (0x2600), and marked traffic looks up table 2600 first |
 | uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_tun_ok`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's two rules ahead of everything |
 | uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device network through a tunnel |
 | `/etc/wrt/` | `sync`, `use` | the tunnels' configs (mode 600) and descriptions, the one in use |
@@ -139,9 +145,10 @@ wrt's `wr_*`).
 
 ## Notes
 
-- **DNS:** LAN devices ask the router, and the router asks over the uplink, not
-  through the tunnel (its own traffic stays on the main table). Sending the router's
-  DNS through the tunnel is a later step.
+- **DNS with the kill switch on and no tunnel:** the LAN has no internet, but the
+  router's own lookups still go out the uplink (so a login page can be reached once the
+  kill switch is off). The router's other traffic (its clock, packages) always uses the
+  uplink.
 - **One ethernet port:** a travel router's port is in its LAN bridge. wrt leaves it
   there; tunnel-puck's `port` moves it (a puck's uplink).
 - **A router set up by hand first:** retire its own WireGuard tunnels before `sync`
