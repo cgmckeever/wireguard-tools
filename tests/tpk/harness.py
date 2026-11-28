@@ -35,8 +35,9 @@ BASE_REPLIES = {
         "gateway.sh clients": ["CLIENT 10.20.30.50 30 1000 2048\nCLIENT 10.20.30.51 missing 0 0\n", 0],
     },
     "wgt": {
-        "jump list": ["home    Home (puck)       idle   10.99.0.6:51825\n"
-                      "home-l  Home (LAN only)   up (1 active)   10.99.0.6:51827\n", 0],
+        # As wgt prints it: CODE NAME STATE CLIENTS ENDPOINT (a name may say "up").
+        "jump list": ["home    Home (backup)     idle   0   10.99.0.6:51825\n"
+                      "home-l  Home (LAN only)   up (1 active)   1   10.99.0.6:51827\n", 0],
         "client list --tsv": ["home.iphone\thome\t-\t41s ago\t1.0M/2.0M\n"
                               "home-l.mac\thome-l\t-\tdisabled\t0/0\n"
                               "dengar.phone\t-\t-\t3m ago\t5M/9M\n", 0],

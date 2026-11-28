@@ -22,7 +22,9 @@ wgt/                      the package (Python 3.8+, standard library only)
                           home of a link's names and numbers (tpk-ctl asks it with sh); puck.sh's steps, on
                           puck-lib.sh (shared) and one target per OS, puck-<target>.sh (the functions puck-lib.sh
                           lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own.
-                          On OpenWrt, openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share
+                          On OpenWrt, openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share;
+                          tunnel-puck-port and luci/ (the Tunnel Puck page) are installed there too.
+                          tests/test_tpk_settings.py pins the settings files' reading
   wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing (one file: the store, tunnel names, the
                           commands). openwrt/scripts/: router.sh (its steps, after openwrt-lib.sh), the wrt
                           helper it installs (use, kill switch, status; LuCI and the services run it), and
@@ -51,7 +53,7 @@ wgt/                      the package (Python 3.8+, standard library only)
   watchdog.py             the watchdogs (the jump watchdog's rule is the pure `decide`)
   ui.py                   ages, prompts, numbered menus, the clients table's columns
   logview.py              history --follow (tail -F) and log/history --step (the full-screen walk back)
-bin/wgt, bin/wgt-ctl      launchers (put the checkout on sys.path and call main)
+bin/wgt, bin/wgt-ctl, bin/tpk-ctl, bin/wrt-ctl      launchers (put the checkout on sys.path and call main)
 templates/                client config and systemd unit templates
 tests/                    pytest: unit, golden files, FakeRunner commands, setup -> rollback
 tools/                    render-diff.sh (before a deploy), trial.sh (full cycle on a throwaway server)

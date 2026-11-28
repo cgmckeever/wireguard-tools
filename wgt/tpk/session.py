@@ -7,6 +7,7 @@ import contextlib
 import copy
 import io
 import os
+import re
 import sys
 from typing import Dict, List
 
@@ -212,7 +213,7 @@ class Session:
                 self.choose_wgt_server()
         try:
             g["GATEWAY_SSH"] = remote.find(g["WGT_SERVER"]).target
-        except (WgtError, Exception):
+        except WgtError:
             die(f"WGT_SERVER '{g['WGT_SERVER']}' isn't in wgt-ctl's list (see: bin/wgt-ctl list)")
         if placeholder(g["GATEWAY_HOST"]):
             g["GATEWAY_HOST"] = g["GATEWAY_SSH"].split("@", 1)[-1]
@@ -249,7 +250,7 @@ class Session:
             if not new:
                 die("wgt-ctl init added no server: set WGT_SERVER by hand")
             self.g["WGT_SERVER"] = new[0]
-        elif not answer.isdigit():
+        elif not re.fullmatch(r"[0-9]+", answer):
             die("no server chosen")
         else:
             number = int(answer)
@@ -309,7 +310,7 @@ class Session:
                 ifs = self.ids["PK_IF"] + (f" {self.rtun_ifs()}" if g["TPK_ROUTING"] == "wgt" else "")
                 out(f"  {'(on the puck)':<15} {ifs}")
         self.require("GATEWAY_SSH", "GATEWAY_HOST")
-        if g["PUCK_PORT"] and not g["PUCK_PORT"].isdigit():
+        if g["PUCK_PORT"] and not re.fullmatch(r"[0-9]+", g["PUCK_PORT"]):
             die("PUCK_PORT must be a number, or empty (link picks one)")
         if g["TPK_ROUTING"] == "wgt":
             for code in self.jump_codes():      # wgt's own rule for a new jump's code

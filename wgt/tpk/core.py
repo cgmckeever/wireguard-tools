@@ -86,7 +86,7 @@ def tty_line(prompt: str) -> str:
     print(prompt, end="", file=sys.stderr, flush=True)
     try:
         with open("/dev/tty") as t:
-            return t.readline().rstrip("\n")
+            return t.readline().strip()      # as read -r: surrounding blanks dropped
     except OSError:
         return ""
 
@@ -131,36 +131,45 @@ def write_private(path: str, text: str) -> None:
 _LINE = re.compile(r"""\s*([A-Za-z_][A-Za-z0-9_]*)=          # NAME=
                        ("([^"\\$`]|\$HOME\b|\$\{HOME\})*"     # "value", $HOME the only expansion
                        |'[^']*'                          # or 'value'
-                       |[^\s"'$`;#]*)                     # or a bare word
-                       \s*(\#.*)?$""", re.X)
+                       |[^\s"'$`;#~]*)                    # or a bare word (no ~: the shell expanded it)
+                       (\s+\#.*|\s*)$""", re.X)        # a comment after a blank, as the shell reads one
 
 
 def read_settings(path: str) -> Dict[str, str]:
     """The NAME="value" settings in <path>, $HOME expanded; anything else stops."""
     found: Dict[str, str] = {}
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.rstrip("\n")
-            if not line.strip() or line.lstrip().startswith("#"):
-                continue
-            m = _LINE.match(line)
-            if not m:
-                die(f"{shown(path)} line {n}: want NAME=\"value\" (got: {line.strip()})")
-            raw = m.group(2)
-            if raw.startswith("'"):
-                value = raw[1:-1]
-            else:
-                value = raw[1:-1] if raw.startswith('"') else raw
-                h = os.environ.get("HOME", "")
-                value = value.replace("${HOME}", h).replace("$HOME", h)
-            found[m.group(1)] = value
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        die(f"can't read {shown(path)}: {e}")
+    for n, line in enumerate(text.split("\n"), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = _LINE.match(line)
+        if not m and re.match(r"\s*[A-Za-z_][A-Za-z0-9_]*=~", line):
+            die(f"{shown(path)} line {n}: write $HOME, not ~ (got: {line.strip()})")
+        if not m:
+            die(f"{shown(path)} line {n}: want NAME=\"value\" (got: {line.strip()})")
+        if m.group(1) in found:
+            die(f"{shown(path)} line {n}: {m.group(1)} is set twice (keep one)")
+        raw = m.group(2)
+        if raw.startswith("'"):
+            value = raw[1:-1]
+        else:
+            value = raw[1:-1] if raw.startswith('"') else raw
+            h = os.environ.get("HOME", "")
+            value = value.replace("${HOME}", h).replace("$HOME", h)
+        found[m.group(1)] = value
     return found
 
 
 def save_setting(path: str, key: str, value: str) -> None:
     """KEY="value" in <path>: its first line replaced, else one added at the end."""
     with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
+        lines = f.read().split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
     line, done = f'{key}="{value}"', False
     for i, old in enumerate(lines):
         if old.startswith(key + "="):
@@ -269,8 +278,8 @@ def choose(what: str, names: List[str], default: str, hint: str) -> str:
     answer = tty_line(f"[number or name{', Enter for ' + default if default else ''}]: ") or default
     if not answer:
         die(f"no {what} chosen")
-    pick = names[int(answer) - 1] if answer.isdigit() and 0 < int(answer) <= len(names) else (
-        "" if answer.isdigit() else answer)
+    number = re.fullmatch(r"[0-9]+", answer) is not None
+    pick = names[int(answer) - 1] if number and 0 < int(answer) <= len(names) else ("" if number else answer)
     if pick not in names:
         die(f"no {what} '{answer}' (one of: {words(names)})")
     return pick

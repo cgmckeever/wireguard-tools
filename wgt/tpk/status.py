@@ -15,7 +15,9 @@ from typing import List
 from .core import ago, die, out, size
 from .gateway_cmds import GatewayCmds
 
-STATE_WORDS = re.compile(r"(up, no WARP|partly up|idle|up)( \([0-9]+ active\))?")
+# A jump's state in wgt's jump list: the column before CLIENTS and ENDPOINT, the row's last
+# two (a label may hold any words, "up" among them).
+STATE_WORDS = re.compile(r"(up, no WARP|partly up|idle|up)( \([0-9]+ active\))?(?=\s+[0-9]+\s+\S+\s*$)")
 
 
 def config_rows(head: str, rows: str, none: str) -> str:
@@ -91,7 +93,7 @@ class Status(GatewayCmds):
         if not names:
             out(f"  serves no gateway yet (tpk-ctl {self.puck_name} gateway add <gateway>)")
             return
-        row = "{:<10} {:<9} {:<20} {:<21} {}"
+        row = "{:<10} {:<9} {:<24} {:<25} {}"            # wgpk_<9 characters> 59m ago
         out(row.format("GATEWAY", "STATE", "LINK", "RTUN", "JUMP"))
         for i, v in enumerate(names):
             if i:
@@ -110,7 +112,7 @@ class Status(GatewayCmds):
                     if f and f[0] == g["JUMP_CODE"]:
                         m = STATE_WORDS.search(line)
                         if m:
-                            state = m.group(0)
+                            state = m.group(1) + (m.group(2) or "")
                             break
                 jump = f"{g['JUMP_CODE']} {state or f'(not on {v})'}"
                 codes = f" {' '.join(self.jump_codes())} "
@@ -135,12 +137,12 @@ class Status(GatewayCmds):
         """status, redrawn every <seconds> (default 5) until Ctrl-C. bell (--alert): the
         terminal's bell when a config (or tpk client) comes on, with a line saying which."""
         every = args[0] if args else "5"
-        if not every.isdigit() or every == "0" or int(every) == 0:
+        if not re.fullmatch(r"[0-9]+", every) or int(every) == 0:
             die("status --watch|--alert [seconds]: a whole number of seconds")
 
         def leave(*_):
-            sys.stdout.write("\033[?1049l")
-            sys.stdout.flush()
+            # To the terminal itself: during a round, sys.stdout is the round's buffer.
+            os.write(1, b"\033[?1049l")
             os._exit(0)
         signal.signal(signal.SIGINT, leave)
         signal.signal(signal.SIGTERM, leave)

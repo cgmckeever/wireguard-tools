@@ -26,9 +26,9 @@ everything private this machine keeps, and the checkout holds none of it (no
   offers the same servers), `fleet/servers/<server>/backups/` (fetched
   archives), `fleet/device-list.json` (static numbers), `fleet/pucks/<puck>/` (tpk-ctl:
   `puck.conf`, `wifi.conf`, `gateways/<gateway>.conf`) and `fleet/openwrt/<device>/`
-  (wrt-ctl: `router.conf`, `wifi.conf`; that router's tunnels are its device's
+  (wrt-ctl: `router.conf`, `wifi.conf`, `backups/`; that router's tunnels are its device's
   `devices/<device>/config/`, read, never written). wireguard-tunnels reads
-  only the logins' presence.
+  the logins' presence, and nord.sh reads and writes servers' `carriers/`.
 - **Reads** `fleet/servers/<server>/carriers/*.conf` (jump-add). It also makes
   that folder (init, sync), deletes the server's folder when nothing is left in
   it (remove: forget drops the login, and backups or jump files keep it), and writes a `# jump: <code> <label>` line into a
@@ -100,13 +100,13 @@ server, bossk too.
    `./test.sh hooks` turns it on), plus FakeRunner, fakehost and `--dry-run`
    where they apply. Say what tests can't cover: real `ip`/`iptables`, timing,
    signals and systemd need bossk.
-5. **Live-system caution.** Never run `wgt-ctl` or `wgt` against a real server
-   without asking first, read-only ones (`tools/render-diff.sh`, `summary`)
-   included.
+5. **Live-system caution.** Never run `wgt-ctl`, `wgt`, `tpk-ctl` or `wrt-ctl`
+   against a real server, puck or router without asking first, read-only ones
+   (`tools/render-diff.sh`, `summary`, `check`) included.
 6. **Constraints.** Stdlib only; Python 3.8 on servers (CI runs it). Private
    keys never on a command line or in a log: files or stdin.
 7. **Test clients are named `test-<something>`** (`test-phone`, `test-tab`), on
-   any server, by wgt, wgt-ctl, tunnel-puck or `tools/trial.sh`. Every config
+   any server, by wgt, wgt-ctl, tunnel-puck, wrt-ctl or `tools/trial.sh`. Every config
    is delivered to `~/wg-tunnels/devices/<device>/config/`, where an unmarked
    test device looks like a real one and nobody knows whether to keep it.
    Real devices are named for what they are (`iphone`, `steve`), and only when

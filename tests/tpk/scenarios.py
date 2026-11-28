@@ -106,7 +106,7 @@ SCENARIOS = {
         _reply("script", "puck.sh jump main", "JUMP=exists\n"),
         _reply("script", "puck.sh jump lanonly", "JUMP=exists\nLAN=192.168.7.0/24\n"))),
     "exit-wgt-taken": (["home.boba", "exit"], YES, "", _reply(
-        "wgt", "jump list", "home    Someone   idle   10.99.0.42:51825\n")),
+        "wgt", "jump list", "home    Someone   idle   0   10.99.0.42:51825\n")),
     "exit-tpk": (["home.vps", "exit"], YES, "", None),
     "exit-no-link": (["home.vps", "exit"], YES, "", _boba()),
     "client": (["home.boba", "client", "iphone"], YES, "", None),

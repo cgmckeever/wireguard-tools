@@ -10,7 +10,7 @@ import subprocess
 import sys
 from typing import List, Optional, Tuple
 
-from .core import Stop, die, log
+from .core import Stop, die, log, q
 from .session import Session
 
 # The remote prefix that runs a command as root (sudo unless already root).
@@ -174,16 +174,21 @@ class Reach(Session):
         for part in parts:
             with open(part, encoding="utf-8") as f:
                 text += f.read()
-        r = self.to(who, f"{AS_ROOT} sh -s -- {joined}", input_text=text, capture=capture or quiet_out,
+        quoted = " ".join(q(a) for a in args)
+        r = self.to(who, f"{AS_ROOT} sh -s -- {quoted}", input_text=text, capture=capture or quiet_out,
                     quiet_err=quiet_err)
         return r.returncode, (r.stdout or "") if capture else ""
 
     def puck_target(self) -> str:
         """What the puck runs, for puck.sh's target file (puck-<target>.sh): asked once per run."""
         if not self.target:
-            said = self.to("puck", "[ -f /etc/openwrt_release ] && echo openwrt || echo debian", capture=True,
-                           quiet_err=True).stdout or ""
-            self.target = said.strip() if said.strip() in TARGETS else "debian"
+            r = self.to("puck", "[ -f /etc/openwrt_release ] && echo openwrt || echo debian", capture=True,
+                        stdin=subprocess.DEVNULL)
+            said = (r.stdout or "").strip()
+            if r.returncode or said not in TARGETS:
+                # Never a guess: the wrong target's scripts (iptables on an nft router) do harm.
+                die(f"couldn't ask {self.puck} what it runs (ssh said: {said or 'nothing'}, exit {r.returncode})")
+            self.target = said
         return self.target
 
     def must(self, rc: int) -> None:

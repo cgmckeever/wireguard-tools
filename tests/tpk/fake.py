@@ -14,6 +14,7 @@ its step, and the settings sent ahead of it."""
 import json
 import os
 import re
+import shlex
 import sys
 
 FAKE = os.environ["FAKE_DIR"]
@@ -41,7 +42,7 @@ def lookup(table, key, prefix=False):
 
 def script_run(where, remote, data):
     """A puck.sh or gateway.sh streamed in: log it, answer it."""
-    step = remote.split(" sh -s -- ", 1)[1].strip()
+    step = " ".join(shlex.split(remote.split(" sh -s -- ", 1)[1])).strip()     # as sh reads it
     name = next((n for n in ("puck.sh", "gateway.sh", "router.sh") if f"\n# {n} <step>" in data), "?")
     sent = []
     for line in data.splitlines():

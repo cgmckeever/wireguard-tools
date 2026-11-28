@@ -386,7 +386,7 @@ class PuckCmds(Status):
         if not names:
             out(f"{self.puck_name} serves no gateway yet: tpk-ctl {self.puck_name} gateway add <gateway>")
             return
-        row = "{:<12} {:<8} {:<8} {:<24} {:<15} {:<26} {}"
+        row = "{:<12} {:<8} {:<8} {:<24} {:<15} {:<47} {}"   # ON THE PUCK: four wgpk*_<9 characters>
         out(row.format("GATEWAY", "ROUTING", "STATE", "SERVER", "LINK", "ON THE PUCK", "JUMPS"))
         for v in names:
             line = None

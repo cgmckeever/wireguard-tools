@@ -67,8 +67,8 @@ sing-box or two `wg-quick` configs.
 
 ## Status
 
-Tested only on a Raspberry Pi so far: a Pi 2 v1.1 (32-bit
-Raspberry Pi OS Bookworm), with `TPK_ROUTING=wgt` against a test gateway. Phases 1
+Tested on a Raspberry Pi 2 v1.1 (32-bit Raspberry Pi OS Bookworm) and an OpenWrt
+TP-Link TL-WR902AC v3 (25.12), both with `TPK_ROUTING=wgt` against a test gateway. Phases 1
 and 2 ran from a fresh image, and an iPhone on cellular came out with the
 puck's home IP. Unplugged and moved behind a travel router, the puck came back
 on its own and was reached through the link. The same puck then served a
@@ -176,8 +176,9 @@ with these differences:
   stations as they were.
 - **A page in LuCI,** Services > **Tunnel Puck**: whether it's on and starts at boot,
   the ethernet port's role, the uplink, and each link and jump with its last
-  handshake; with buttons for on and off, at boot, and the port (it asks first before
-  making the port the uplink, as your browser may be on that cable). The same
+  handshake; with buttons for on and off, at boot, and the port (it asks before
+  making the port the uplink, as your browser may be on that cable). After the first
+  `link`, log out of LuCI and back in to see it. The same
   switches are in System > Startup: `tunnel-puck` (Start and Stop its links and
   jumps; Enable and Disable them at boot) and `tunnel-puck-port` (Start makes the
   ethernet port the uplink, Stop puts it back in the LAN).
@@ -197,11 +198,11 @@ key. Two things to watch:
 - A fresh OpenWrt is at `192.168.1.1`. If your home network is too, reach the
   router over the cable at its IPv6 link-local address instead:
   `ssh root@fe80::<its address>%<your ethernet interface>`.
-- Give its LAN a prefix: `uci set network.lan.ipaddr=<address>/24`. A bare
-  address leaves the LAN a /32, with no DHCP.
+- Give its LAN a prefix: `uci set network.lan.ipaddr=<address>/24; uci commit network;
+  reload_config`. A bare address leaves the LAN a /32, with no DHCP. Your session
+  drops: reconnect at the new address.
 
-Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`,
-and in [1.2c](#12c-check-and-init) `check` comes before `init`.
+Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
 
 ## How to Read This
 
@@ -220,7 +221,6 @@ and in [1.2c](#12c-check-and-init) `check` comes before `init`.
   [One puck, several gateways](#one-puck-several-gateways).
 - **A setting's name stands for its value:** `ssh SSH_LAN` means
   `ssh pi@tunnel-puck.local`.
-- **`bin/wgt-ctl` and `bin/tpk-ctl`** are the repository's: from this folder, `../bin/wgt-ctl` and `../bin/tpk-ctl`.
 - **The examples** use a puck called `mom` on the gateway `dengar`, a second gateway
   `ig88`, and a second puck `home`.
 - **Every step ends with a Check.** Don't go on until it passes.
@@ -625,9 +625,9 @@ one leaves the others alone.
 ```
 
 ```
-GATEWAY      ROUTING  STATE    SERVER                   LINK            ON THE PUCK                JUMPS
-dengar       wgt      serving  dengar                   10.99.0.0/30    wgpk_dengar wgpke_dengar              mom
-ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk_ig88 wgpke_ig88              mom
+GATEWAY      ROUTING  STATE    SERVER                   LINK            ON THE PUCK                                     JUMPS
+dengar       wgt      serving  dengar                   10.99.0.0/30    wgpk_dengar wgpke_dengar                        mom
+ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk_ig88 wgpke_ig88                            mom
 ```
 
 - **Commands for one gateway** (`link`, `exit`, `client`, `mode`) take it as
@@ -736,11 +736,7 @@ to the next if one fails to connect; ethernet still wins when plugged in.
 alone. Edit the file and sync again to change it; `tpk-ctl all` syncs it
 too. With no `wifi.conf`, the puck's Wi-Fi is left as it is.
 
-On an OpenWrt puck, Travelmate runs this Wi-Fi, on the router's own uplink
-network. A station the router already has for a listed network is used as it
-is, and the others stay in LuCI, switched off while Travelmate doesn't use them.
-`wifi add` and `wifi sync` name them and ask first; `wifi remove all` puts them
-as they were and turns Travelmate off.
+On an OpenWrt puck, Travelmate runs this Wi-Fi ([An OpenWrt Puck](#an-openwrt-puck)).
 
 **An OpenWrt puck's port (optional):** its one ethernet port is the router's LAN
 until you move it. To plug it into the friend's router, as a Pi is:
@@ -820,13 +816,13 @@ in at all, bring the puck home to change it.
   ```
   mom: via the link to dengar, through root@dengar.example.com
     uplink eth0 (LAN 192.168.1.0/24), public IP 203.0.113.7, saved Wi-Fi: none
-  GATEWAY    STATE     LINK                 RTUN                  JUMP
-  dengar     partly    wgpk_dengar 19s ago        wgpke_dengar 8m ago        mom idle
+  GATEWAY    STATE     LINK                     RTUN                      JUMP
+  dengar     partly    wgpk_dengar 19s ago      wgpke_dengar 8m ago       mom idle
     CONFIG                       LAST HANDSHAKE RX      TX
     mom.iphone                   3h ago         2.2M    12M
     mom.laptop                   disabled       0       0
 
-  ig88       serving   wgpk_ig88 78s ago        wgpke_ig88 5m ago        mom up, no WARP (1 active)
+  ig88       serving   wgpk_ig88 78s ago        wgpke_ig88 5m ago         mom up, no WARP (1 active)
     CONFIG                       LAST HANDSHAKE RX      TX
     mom.iphone                   1m ago         330K    75K
   ```
@@ -949,17 +945,20 @@ says which:
 
 **The gateway:** with `tpk`, `GATEWAY_SSH` over plain ssh. With `wgt`, through
 `wgt-ctl`: its server list and host-key checks, and every wgt command as
-`wgt-ctl WGT_SERVER ...`, so configs reach `~/wg-tunnels`. `tunnel-puck/` must
-sit inside the wireguard-tools checkout, next to `bin/wgt-ctl` (any routing).
+`wgt-ctl WGT_SERVER ...`, so configs reach `~/wg-tunnels`. Run `bin/tpk-ctl` from
+its checkout (an alias to it, not a symlink): it uses that checkout's `bin/wgt-ctl`
+and `tunnel-puck/scripts/`.
 
 **The scripts:**
 
 | Script | Runs |
 |---|---|
 | `../bin/tpk-ctl` | on your computer: the management script, the one you run |
-| `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` (the top says how to run it by hand) |
-| `scripts/gateway.sh` | on the gateway, as root, sent by `tpk-ctl` (likewise) |
-| `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules |
+| `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
+| `scripts/gateway.sh` | on the gateway, as root, sent by `tpk-ctl` after `ids.sh` (likewise) |
+| `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |
+| `scripts/tunnel-puck-port` | installed on an OpenWrt puck: the ethernet port's role, and the uplink zone |
+| `scripts/luci/` | installed on an OpenWrt puck with LuCI: the Tunnel Puck page |
 
 **The puck's host key**, when reached through the link, is kept under its name
 (`tunnel-puck-<puck>`) in `~/.config/tunnel-puck/known_hosts`, not under its
@@ -1004,9 +1003,10 @@ the gateway through a pipe.
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
 | uci `travelmate.tpk_up_*`, `wireless.tpk_sta_*` | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
-| uci `network.tpk_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own |
+| uci `network.tpk_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
 | `/etc/tunnel-puck/stations-was` | `wifi add`, `wifi sync` | how the router's own stations were, for `wifi remove all` |
-| uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | the port as the uplink, and the LAN bridge's ports as they were |
+| uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | the port as the uplink, and the port it took from the LAN bridge |
+| LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |
 
 **On the gateway:**
 

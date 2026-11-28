@@ -11,7 +11,8 @@ up to date: change it through them rather than by hand.
   OpenWrt router) on a friend's home network that a server's clients can exit through.
 - `openwrt/<device>/`: `wrt-ctl`'s settings for one OpenWrt router that routes its
   LAN through WireGuard: `router.conf` (how to reach it) and `wifi.conf`
-  (`name::password` lines). Its tunnels are that device's configs in
+  (`name::password` lines), with `backups/` for copies of its settings
+  (they hold private keys). Its tunnels are that device's configs in
   `../devices/<device>/config/`.
 - `device-list.json`: each device's static number, the same on every server.
 

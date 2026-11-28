@@ -33,4 +33,4 @@ For the steps in the [tunnel-puck README](README.md).
 | OpenWrt: a Wi-Fi station shows disabled in LuCI | Travelmate switches off the stations it isn't using (one per network it can use): as meant. `wifi remove all` puts them as they were |
 | OpenWrt: the links stay down after a reboot | LuCI, System > Startup: is `tunnel-puck` enabled (and not stopped)? Its Start brings them up |
 | OpenWrt: after `port wan` the cable doesn't reach the router | as meant: reach it through the link (`../bin/tpk-ctl test` says `via the link to ...`), and `port lan` puts the port back |
-| OpenWrt: the Wi-Fi uplink is gone after `init` | `wifi up` on the router (a network restart can leave the stations down; `init` does this itself now) |
+| OpenWrt: the Wi-Fi uplink is gone after `init` | `wifi up` on the router (a network restart can leave the stations down; current `init` runs it) |
