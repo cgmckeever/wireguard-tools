@@ -13,16 +13,44 @@ var STATUS = '/usr/local/sbin/tunnel-puck-status',
 
 function readStatus() {
 	return fs.exec(STATUS).then(function(r) {
-		var s = { links: [] };
+		var s = { links: [], stats: {} };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
-			if (f[0] == 'LINK')
+			if (f[0] == 'STATS')
+				s.stats[f[1]] = { rx: f[2], tx: f[3], uptime: f[4], addr: f[5] };
+			else if (f[0] == 'LINK')
 				s.links.push({ name: f[1], up: f[2], age: f[3], kind: f[4], peer: f.slice(5).join(' ') });
 			else if (line.indexOf('=') > 0)
 				s[line.substr(0, line.indexOf('='))] = line.substr(line.indexOf('=') + 1);
 		});
 		return s;
 	});
+}
+
+function size(n) {
+	n = +n;
+	if (n < 1024) return n + ' B';
+	if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+	if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+	return (n / 1073741824).toFixed(2) + ' GB';
+}
+
+function since(sec) {
+	if (sec == '-' || sec === undefined) return '';
+	var n = +sec;
+	if (n < 120) return n + 's';
+	if (n < 7200) return Math.floor(n / 60) + 'm';
+	if (n < 172800) return Math.floor(n / 3600) + 'h';
+	return Math.floor(n / 86400) + 'd';
+}
+
+// The stats column, as LuCI's interface view gives them: received, sent, up for, address.
+function statsCell(st) {
+	if (!st || (st.uptime == '-' && +st.rx == 0 && +st.tx == 0)) return '';     // down, and nothing yet
+	var parts = [ _('received') + ' ' + size(st.rx), _('sent') + ' ' + size(st.tx) ];
+	if (since(st.uptime)) parts.push(_('up') + ' ' + since(st.uptime));
+	if (st.addr != '-') parts.push(st.addr);
+	return parts.join(', ');
 }
 
 function ago(age) {
@@ -57,15 +85,16 @@ return view.extend({
 			E('tr', { 'class': 'tr table-titles' }, [
 				E('th', { 'class': 'th' }, _('Interface')), E('th', { 'class': 'th' }, _('What')),
 				E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')),
-				E('th', { 'class': 'th' }, _('Other end'))
+				E('th', { 'class': 'th' }, _('Traffic')), E('th', { 'class': 'th' }, _('Other end'))
 			])
 		].concat(s.links.length ? s.links.map(function(l) {
 			return E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td' }, l.name),
 				E('td', { 'class': 'td' }, l.kind == 'link' ? _('the link to a gateway') : _('a jump (the gateway\'s way in)')),
-				E('td', { 'class': 'td' }, l.up), E('td', { 'class': 'td' }, ago(l.age)), E('td', { 'class': 'td' }, l.peer)
+				E('td', { 'class': 'td' }, l.up), E('td', { 'class': 'td' }, ago(l.age)),
+				E('td', { 'class': 'td' }, statsCell(s.stats[l.name])), E('td', { 'class': 'td' }, l.peer)
 			]);
-		}) : [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 5 }, _('No links yet: tpk-ctl <puck> gateway add <gateway>')) ]) ]));
+		}) : [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 6 }, _('No links yet: tpk-ctl <puck> gateway add <gateway>')) ]) ]));
 
 		var buttons = E('div', { 'class': 'cbi-page-actions' }, [
 			E('button', {

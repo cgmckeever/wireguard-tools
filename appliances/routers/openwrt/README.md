@@ -81,7 +81,9 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
 
 ## In LuCI
 
-- **Services > WireGuard Routing:** each tunnel with its state and last handshake,
+- **Services > WireGuard Routing:** each tunnel with its state, last handshake and
+  traffic (received, sent, how long it's been up, its address, as Network > Interfaces
+  shows them),
   a **Use** button for each (and **No tunnel**), and the kill switch with its
   button (on: all traffic required through WireGuard; off: traffic is not required
   through WireGuard). Switch tunnels here, not under Network > Interfaces: starting one

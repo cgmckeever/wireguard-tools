@@ -1,7 +1,17 @@
 #!/bin/sh
 # tunnel-puck-status: what LuCI's tunnel-puck page shows, as lines: KEY=value, then one
 # "LINK <interface> <up|down> <seconds since its handshake, or none> <link|jump> <peer>"
-# per interface. Installed as /usr/local/sbin/tunnel-puck-status by bin/tpk-ctl. Reads only.
+# per interface, each followed by its STATS line. Installed as /usr/local/sbin/tunnel-puck-status
+# by bin/tpk-ctl. Reads only.
+# stats <interface>: "STATS <if> <bytes received> <bytes sent> <seconds up or -> <address or ->",
+# as LuCI's interface view shows them.
+stats() {
+    rx=$(cat "/sys/class/net/$1/statistics/rx_bytes" 2>/dev/null || echo 0)
+    tx=$(cat "/sys/class/net/$1/statistics/tx_bytes" 2>/dev/null || echo 0)
+    up=$(ubus call "network.interface.$1" status 2>/dev/null | sed -n 's/.*"uptime": \([0-9]*\).*/\1/p' | head -n 1)
+    ad=$(ip -4 -o addr show dev "$1" 2>/dev/null | awk '{print $4; exit}')
+    echo "STATS $1 $rx $tx ${up:--} ${ad:--}"
+}
 running=no
 for f in /etc/wireguard/wgpk*.conf; do
     [ -e "$f" ] || continue
@@ -11,6 +21,7 @@ for f in /etc/wireguard/wgpk*.conf; do
     if [ "${t:-0}" -gt 0 ]; then age=$(( $(date +%s) - t )); else age=none; fi
     case "$i" in wgpk_*) kind=link; peer=$(sed -n 's/^Endpoint = //p' "$f" | head -n 1) ;; *) kind=jump; peer=$(sed -n 's/^AllowedIPs = //p' "$f" | head -n 1) ;; esac
     echo "LINK $i $up $age $kind ${peer:--}"
+    stats "$i"
 done
 [ ! -e /var/run/tunnel-puck.stopped ] || running=no
 echo "RUNNING=$running"

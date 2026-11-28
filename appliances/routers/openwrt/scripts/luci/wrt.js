@@ -11,16 +11,44 @@ var WRT = '/usr/local/sbin/wrt';
 
 function readStatus() {
 	return fs.exec(WRT, [ 'status' ]).then(function(r) {
-		var s = { tunnels: [] };
+		var s = { tunnels: [], stats: {} };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
-			if (f[0] == 'TUNNEL')
+			if (f[0] == 'STATS')
+				s.stats[f[1]] = { rx: f[2], tx: f[3], uptime: f[4], addr: f[5] };
+			else if (f[0] == 'TUNNEL')
 				s.tunnels.push({ name: f[1], up: f[2], age: f[3], active: f[4] == 'active', desc: f.slice(5).join(' ').replace(/^wrt: /, '') });
 			else if (line.indexOf('=') > 0)
 				s[line.substr(0, line.indexOf('='))] = line.substr(line.indexOf('=') + 1);
 		});
 		return s;
 	});
+}
+
+function size(n) {
+	n = +n;
+	if (n < 1024) return n + ' B';
+	if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+	if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+	return (n / 1073741824).toFixed(2) + ' GB';
+}
+
+function since(sec) {
+	if (sec == '-' || sec === undefined) return '';
+	var n = +sec;
+	if (n < 120) return n + 's';
+	if (n < 7200) return Math.floor(n / 60) + 'm';
+	if (n < 172800) return Math.floor(n / 3600) + 'h';
+	return Math.floor(n / 86400) + 'd';
+}
+
+// The stats column, as LuCI's interface view gives them: received, sent, up for, address.
+function statsCell(st) {
+	if (!st || (st.uptime == '-' && +st.rx == 0 && +st.tx == 0)) return '';     // down, and nothing yet
+	var parts = [ _('received') + ' ' + size(st.rx), _('sent') + ' ' + size(st.tx) ];
+	if (since(st.uptime)) parts.push(_('up') + ' ' + since(st.uptime));
+	if (st.addr != '-') parts.push(st.addr);
+	return parts.join(', ');
 }
 
 function ago(age) {
@@ -53,6 +81,7 @@ return view.extend({
 				E('td', { 'class': 'td' }, t.desc),
 				E('td', { 'class': 'td' }, t.up),
 				E('td', { 'class': 'td' }, ago(t.age)),
+				E('td', { 'class': 'td' }, statsCell(s.stats[t.name])),
 				E('td', { 'class': 'td' }, t.active ? E('em', _('in use')) : E('button', {
 					'class': 'btn cbi-button cbi-button-apply',
 					'click': function() { return self.run([ 'use', t.name ], 5000); }
@@ -60,7 +89,7 @@ return view.extend({
 			]);
 		});
 		if (!rows.length)
-			rows = [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 5 }, _('No tunnels yet: wrt-ctl <router> sync')) ]) ];
+			rows = [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 6 }, _('No tunnels yet: wrt-ctl <router> sync')) ]) ];
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('WireGuard Routing')),
@@ -85,7 +114,7 @@ return view.extend({
 				E('table', { 'class': 'table' }, [
 					E('tr', { 'class': 'tr table-titles' }, [
 						E('th', { 'class': 'th' }, _('Tunnel')), E('th', { 'class': 'th' }, _('From')),
-						E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')), E('th', { 'class': 'th' }, '')
+						E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')), E('th', { 'class': 'th' }, _('Traffic')), E('th', { 'class': 'th' }, '')
 					])
 				].concat(rows)),
 				E('div', { 'class': 'cbi-page-actions' }, [

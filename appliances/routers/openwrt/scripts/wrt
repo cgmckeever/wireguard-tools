@@ -3,7 +3,8 @@
 # the kill switch. Installed as /usr/local/sbin/wrt by bin/wrt-ctl; run by wrt-ctl, by
 # LuCI's WireGuard Routing page, and by System > Startup's wrt-tunnel and wrt-killswitch.
 #   status                  KEY=value lines, then "TUNNEL <name> <up|down> <handshake age|none>
-#                           <active|-> <description>" per tunnel (reads only)
+#                           <active|-> <description>" and a STATS line (stats, below) per
+#                           tunnel (reads only)
 #   use <tunnel>|none       bring that tunnel up (the others down), noted as the one to use
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
 #   killswitch [on|off]     on: all traffic required through WireGuard (the blackhole: with
@@ -34,6 +35,16 @@ coming() { ubus call "network.interface.$1" status 2>/dev/null | grep -qE '"(up|
 age() {
     t=$(wg show "$1" latest-handshakes 2>/dev/null | awk '$2 > m {m = $2} END {print m + 0}')
     if [ "${t:-0}" -gt 0 ]; then echo $(( $(date +%s) - t )); else echo none; fi
+}
+
+# stats <interface>: "STATS <if> <bytes received> <bytes sent> <seconds up or -> <address or ->",
+# as LuCI's interface view shows them.
+stats() {
+    rx=$(cat "/sys/class/net/$1/statistics/rx_bytes" 2>/dev/null || echo 0)
+    tx=$(cat "/sys/class/net/$1/statistics/tx_bytes" 2>/dev/null || echo 0)
+    up=$(ubus call "network.interface.$1" status 2>/dev/null | sed -n 's/.*"uptime": \([0-9]*\).*/\1/p' | head -n 1)
+    ad=$(ip -4 -o addr show dev "$1" 2>/dev/null | awk '{print $4; exit}')
+    echo "STATS $1 $rx $tx ${up:--} ${ad:--}"
 }
 
 killswitch_on() { [ "$(uci -q get firewall.wr_block.enabled)" = 1 ]; }
@@ -77,6 +88,7 @@ case "${1:-}" in
             if is_up "$t"; then st=up; else st=down; fi
             mark=-; [ "$t" != "$active" ] || mark=active
             echo "TUNNEL $t $st $(age "$t") $mark $(uci -q get "network.${t}_peer.description" || echo -)"
+            stats "$t"
         done
         echo "ACTIVE=$active"
         killswitch
