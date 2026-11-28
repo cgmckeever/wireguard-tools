@@ -182,10 +182,24 @@ def test_warp_off_jump_with_dead_warp_left_alone(make):
     assert not any(c.startswith("systemctl") for c in ctx.runner.calls)
 
 
+def test_a_warp_no_active_client_needs_is_stopped_alone(make):
+    """Only WARP-off clients active, the jump's WARP left up: it stops, the jump tunnel stays."""
+    ctx = make({"ip link show dev px-nyc-us": UP, "ip link show dev wx-nyc-us": UP,
+                "ip link show dev px-par-fr": DOWN, "ip link show dev wx-par-fr": DOWN,
+                "wg show px-nyc-us latest-handshakes": (0, f"K\t{NOW - 5}\n")})
+    ctx.runner.answers["wg show wg0 latest-handshakes"] = (0, f"{pub(ctx, 'nyc-us.phone')}\t{NOW - 30}\n")
+    watchdog.run_exits(ctx)
+    calls = ctx.runner.calls
+    assert "systemctl stop wg-quick@wx-nyc-us" in calls
+    assert not any("px-nyc-us" in c and c.startswith(("systemctl", "ip link del")) for c in calls)
+    assert any("jump nyc-us: no active client needs its WARP" in c for c in calls)
+
+
 def test_decide_without_wx():
     assert watchdog.decide(True, False, False, NOW, 0, 0, False, need_wx=False) == watchdog.UP
     assert watchdog.decide(True, True, False, NOW, 0, 0, False, need_wx=False) is None
-    assert watchdog.decide(True, True, True, NOW, NOW - 999, 1, True, need_wx=False) is None
+    # a WARP left up with no one needing it: stopped alone (the jump tunnel stays)
+    assert watchdog.decide(True, True, True, NOW, NOW - 999, 1, True, need_wx=False) == watchdog.WARP_DOWN
 
 
 def test_probe_keeps_a_jump_tunnel_in_use(make, monkeypatch):
@@ -203,7 +217,7 @@ def test_probe_keeps_a_jump_tunnel_in_use(make, monkeypatch):
 
 @pytest.mark.parametrize("need_wx,px_hs,wx_hs,port_tried,want", [
     (False, NOW - 999, 0, False, watchdog.RESTART_JUMP),      # WARP-off only: a dead jump is restarted
-    (False, NOW - 5, 0, False, None),                         # WARP-off only, jump healthy
+    (False, NOW - 5, 0, False, watchdog.WARP_DOWN),           # WARP-off only, jump healthy: its WARP stops
     (True, NOW - 999, NOW - 999, False, watchdog.RESTART_JUMP),   # jump dead: restart it, not just WARP
     (True, NOW - 5, NOW - 999, False, watchdog.NEW_PORT),     # jump fine, WARP silent: new port
     (True, NOW - 5, NOW - 999, True, watchdog.RESTART),       # ... then restart WARP alone
@@ -259,6 +273,25 @@ def test_jump_test_one_code(make_ctx, monkeypatch):
         exits.cmd_test(ctx, ["nope"])
     with pytest.raises(WgtError, match="unexpected"):
         exits.cmd_test(ctx, ["par-fr", "extra"])
+
+
+def test_jump_test_checks_without_the_lock(make_ctx, monkeypatch):
+    """The watchdogs skip every run while it's held, and a dead jump's check takes over a
+    minute: it's taken only to bring the jump up and to put it back."""
+    from wgt import exits, ops
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    monkeypatch.setattr(exits, "wait_hs", lambda ctx, ifc, seconds=0: None)
+    ctx = make_ctx(answers={"ip link show dev px-par-fr": DOWN, "ip link show dev wx-par-fr": DOWN})
+    held, taken = [], []
+    real = ops.take_lock
+
+    def take(c):
+        taken.append(1)
+        real(c)
+    monkeypatch.setattr(ops, "take_lock", take)
+    monkeypatch.setattr(exits, "tunnel_checks", lambda c, res, e: held.append(c.lock_fd is not None))
+    exits.cmd_test(ctx, ["par-fr"])
+    assert held == [False] and len(taken) >= 3 and ctx.lock_fd is None
 
 
 def test_tunnel_test_without_jumps(make_ctx, monkeypatch, tmp_path):

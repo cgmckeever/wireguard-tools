@@ -493,6 +493,25 @@ def test_setup_restarting_wg0_asks_once_before_it_stops(world, monkeypatch):
     assert all(up for q, up in asked if "wg0" in q), asked
 
 
+def test_no_to_bringing_up_wg0_removes_nothing_and_says_nothing_of_it(world, monkeypatch):
+    """No PostUp ran: there are no partly applied rules to remove, nor an error to print."""
+    from wgt import server
+    from wgt.errors import Declined
+    Host(world.kernel, world.paths.wg_dir).wg0_down(world.read_conf())
+    real = ops.confirm
+
+    def confirm(ctx, question, default_yes=False):
+        if question.startswith("Bring up wg0"):
+            raise Declined("aborted at: Bring up wg0")
+        return real(ctx, question, default_yes)
+    downs = []
+    monkeypatch.setattr(ops, "confirm", confirm)
+    monkeypatch.setattr(server, "run_down_hooks", lambda ctx: downs.append(1))
+    with pytest.raises(Declined):
+        world.run(["setup"])
+    assert downs == [] and "wg0" not in world.kernel.links
+
+
 def _needing_a_restart(world):
     conf = world.paths.wg("wg0.conf")
     with open(conf) as f:

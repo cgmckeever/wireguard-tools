@@ -8,3 +8,7 @@ class WgtError(Exception):
 
 class CommandFailed(WgtError):
     """A system command failed (as opposed to, say, the user answering no)."""
+
+
+class Declined(WgtError):
+    """The person answered no (or there was no one to ask): nothing was run for it."""

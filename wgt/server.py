@@ -32,7 +32,7 @@ from .const import (
     WATCHDOGS,
     device_ip,
 )
-from .errors import CommandFailed, WgtError
+from .errors import CommandFailed, Declined, WgtError
 from .system import write_private
 
 if TYPE_CHECKING:
@@ -659,6 +659,8 @@ def _apply_setup(ctx: Ctx, old_name: str) -> None:
             else:
                 try:
                     units.start_unit(ctx, ctx.cfg.WG_IF, changed, ask=not was_up)
+                except Declined:
+                    raise           # no to "Bring up wg0 now?": no PostUp ran, nothing to remove
                 except BaseException:
                     # Only if wg0 didn't come up: answering no to a restart leaves a
                     # running wg0 (and its rules) alone.

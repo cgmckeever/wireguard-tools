@@ -72,6 +72,7 @@ def run_exits(ctx: Ctx) -> None:
 
 # What the exit watchdog does to one jump on a run.
 UP, NEW_PORT, RESTART, RESTART_JUMP, DOWN = "up", "new port", "restart", "restart jump", "down"
+WARP_DOWN = "warp down"
 
 
 def decide(active: bool, px_up: bool, wx_up: bool, now: int, started_at: int, wx_last_hs: int,
@@ -85,6 +86,8 @@ def decide(active: bool, px_up: bool, wx_up: bool, now: int, started_at: int, wx
     - Its WARP needed but silent that long: first a new source port
       (Cloudflare sometimes drops one flow), then a restart of the WARP alone
       (the jump tunnel is fine, and may carry WARP-off clients).
+    - In use, but by no client that needs its WARP, and the WARP up (left from a
+      WARP-on client gone idle, or from before `jump routes`): stop the WARP alone.
     - Not in use but (partly) up: take it down."""
     if active:
         if not px_up or (need_wx and not wx_up):
@@ -93,7 +96,7 @@ def decide(active: bool, px_up: bool, wx_up: bool, now: int, started_at: int, wx
         if settled and px_last_hs is not None and now - px_last_hs > WATCHDOG_STALE:
             return RESTART_JUMP
         if not need_wx:
-            return None
+            return WARP_DOWN if wx_up else None
         if settled and now - wx_last_hs > WATCHDOG_STALE:
             return RESTART if port_tried else NEW_PORT
         return None
@@ -142,7 +145,7 @@ def _units_for(action: Optional[str], e: store.Exit, px_up: bool, wx_up: bool, n
     if action == UP:
         return [wx_unit] if px_up else ([px_unit, wx_unit] if need_wx else [px_unit])
     if action == RESTART_JUMP:
-        return [px_unit, wx_unit] if need_wx or wx_up else [px_unit]
+        return [px_unit, wx_unit] if need_wx else [px_unit]
     return [wx_unit]
 
 
@@ -170,6 +173,13 @@ def _apply(ctx: Ctx, e: store.Exit, action: Optional[str], units: List[str], now
             exits.mark_started(ctx, e, now)
             say(f"{stale} after a new port; its WARP restarted" if action == RESTART
                 else f"jump tunnel silent for over {WATCHDOG_STALE}s; restarted")
+    elif action == WARP_DOWN:
+        r.attempt(["systemctl", "stop", e.units[1]])
+        if live.if_exists(r, e.wx):
+            r.attempt(["ip", "link", "del", "dev", e.wx])
+        ctx.files.remove_markers(port_marker)
+        say("no active client needs its WARP; " + ("WARP stopped" if not live.if_exists(r, e.wx)
+                                                     else "stopping its WARP failed"))
     elif action == DOWN:
         idle = f"no client handshake in the last {EXIT_IDLE}s"
         say(f"{idle}; taken down" if exits.down(ctx, e, check=False) else f"{idle}, but taking it down failed")

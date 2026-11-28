@@ -227,27 +227,45 @@ def probing(ctx: Ctx, e: store.Exit) -> Iterator[None]:
     already up (WARP-off clients on it) stays. Raises WgtError if it can't be
     brought up (and takes down what it started). Not with wg0 down: its WARP reaches
     the jump only by wg0's fwmark rule, and without it would pass straight out of
-    this server (and a trace through it pass as the jump's)."""
-    if not ops.wg_up(ctx):
-        raise WgtError(f"{ctx.cfg.WG_IF} is down, and its routing through the jump with it")
-    px_was, wx_was = live.if_exists(ctx.runner, e.px), live.if_exists(ctx.runner, e.wx)
-    routes_only = bool(ctx.snap.exit_routes(e.code))
-    hold(ctx, e.code)
+    this server (and a trace through it pass as the jump's).
+
+    The lock (unless the caller holds it) only to bring it up and to put it back: the
+    wait and the check can take a minute and more per jump, and the watchdogs skip
+    every run while it's held. The hold file keeps the exit watchdog off this jump."""
+    with ops.locked(ctx):
+        if not ctx.snap.exit(e.code):
+            raise WgtError(f"jump {e.code} was removed meanwhile")
+        if not ops.wg_up(ctx):
+            raise WgtError(f"{ctx.cfg.WG_IF} is down, and its routing through the jump with it")
+        px_was, wx_was = live.if_exists(ctx.runner, e.px), live.if_exists(ctx.runner, e.wx)
+        routes_only = bool(ctx.snap.exit_routes(e.code))
+        hold(ctx, e.code)
+        try:
+            if not (px_was and (wx_was or routes_only)):
+                up(ctx, e)
+        except BaseException:
+            _put_back(ctx, e, px_was, wx_was, routes_only)
+            raise
     try:
-        if not (px_was and (wx_was or routes_only)):
-            up(ctx, e)
         wait_hs(ctx, e.px if routes_only else e.wx)
+        hold(ctx, e.code)    # afresh: the wait used some of EXIT_HOLD
         yield
     finally:
-        if px_was and (wx_was or routes_only):
-            unhold(ctx, e.code)
-        elif px_was:
-            ctx.runner.run(["systemctl", "stop", e.units[1]], check=False)
-            if live.if_exists(ctx.runner, e.wx):
-                ctx.runner.run(["ip", "link", "del", "dev", e.wx], check=False)
-            unhold(ctx, e.code)
-        else:
-            down(ctx, e)
+        with ops.locked(ctx):
+            _put_back(ctx, e, px_was, wx_was, routes_only)
+
+
+def _put_back(ctx: Ctx, e: store.Exit, px_was: bool, wx_was: bool, routes_only: bool) -> None:
+    """After probing: stop what it started, and let the watchdog have the jump again."""
+    if px_was and (wx_was or routes_only):
+        unhold(ctx, e.code)
+    elif px_was:
+        ctx.runner.run(["systemctl", "stop", e.units[1]], check=False)
+        if live.if_exists(ctx.runner, e.wx):
+            ctx.runner.run(["ip", "link", "del", "dev", e.wx], check=False)
+        unhold(ctx, e.code)
+    else:
+        down(ctx, e)
 
 
 def probed(ctx: Ctx, res: results.Results, e: store.Exit, check: Callable[[], None], label: str = "") -> None:
@@ -593,7 +611,8 @@ def cmd_test(ctx: Ctx, words: List[str]) -> int:
     ops.no_more_words(words[1:], "wgt jump test [<code>]")
     if code and not ctx.snap.exit(code):
         raise WgtError(f"no jump '{code}' (see: wgt jump list)")
-    ops.take_lock(ctx)
+    with ops.locked(ctx):   # the jumps exits.db lists once no one is changing it; probing locks for each
+        pass
     ctx.out.log(f"Jump test: {code}" if code else "Jump tests")
     res = results.Results(out=ctx.out.line)
     run_tests(ctx, res, bring_up=True, only=code)
@@ -611,7 +630,8 @@ def cmd_tunnel_test(ctx: Ctx, words: List[str]) -> int:
     without WARP), traced through Cloudflare. Idle jumps are brought up for it
     and taken down again."""
     ops.no_more_words(words, "wgt tunnel test")
-    ops.take_lock(ctx)
+    with ops.locked(ctx):   # as jump test: the jumps once no one is changing them; probing locks for each
+        pass
     ctx.out.log("Tunnel tests")
     res = results.Results(out=ctx.out.line)
     host = ctx.snap.host_label()

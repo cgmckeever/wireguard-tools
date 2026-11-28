@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Callable, Iterator, List, Mapping, Optional, T
 
 from . import config, live, render, store, ui
 from .const import MARKER, SET_UP_KEYS, SETTING_KEYS
-from .errors import WgtError
+from .errors import Declined, WgtError
 from .system import write_private
 
 if TYPE_CHECKING:
@@ -100,6 +100,19 @@ def release_lock(ctx: Ctx) -> None:
 
 
 @contextlib.contextmanager
+def locked(ctx: Ctx) -> Iterator[None]:
+    """The lock for a moment (take_lock), let go after unless it was already held: a
+    long check takes it only to change things, so the watchdogs aren't kept off meanwhile."""
+    had = ctx.lock_fd is not None
+    take_lock(ctx)
+    try:
+        yield
+    finally:
+        if not had:
+            release_lock(ctx)
+
+
+@contextlib.contextmanager
 def ignoring(*signals: int) -> Iterator[None]:
     """Keep going through these signals (commands started meanwhile inherit it)."""
     before = [(s, signal.signal(s, signal.SIG_IGN)) for s in signals]
@@ -115,9 +128,9 @@ def confirm(ctx: Ctx, question: str, default_yes: bool = False) -> None:
     if ctx.runner.dry_run or ctx.args.yes:
         return
     if not ui.have_tty():
-        raise WgtError(f'no terminal to confirm "{question}"; re-run with --yes')
+        raise Declined(f'no terminal to confirm "{question}"; re-run with --yes')
     if not ui.yes(question, default_yes):
-        raise WgtError(f"aborted at: {ctx.runner.current_step} (nothing further changed; --yes skips prompts)")
+        raise Declined(f"aborted at: {ctx.runner.current_step} (nothing further changed; --yes skips prompts)")
 
 
 def will_ask(ctx: Ctx) -> bool:

@@ -100,7 +100,10 @@ is per device, not per config, so it lives in `devices.db`.
   locked (--yes, --dry-run and no terminal still lock there), decides on what it
   read, then `ops.confirm_then_lock` (or `lock_as_seen` on a path that doesn't ask):
   if another command changed the server's files meanwhile, it stops. Questions
-  after the first change (setup's restart) stay under the lock.
+  after the first change (setup's restart) stay under the lock. A long check
+  (`jump test`, `tunnel test`, `warp rotate`'s traces) holds it only to bring a jump
+  up and to put it back (`ops.locked`, in `exits.probing`); the jump's hold file
+  keeps the exit watchdog off it in between.
 - Database writes go through `ops` (`save_client`, `remove_client`,
   `set_disabled`, `save_exit`, `state_set`...), which reload `ctx.snap`:
   values read from the snapshot before such a call are stale after it.

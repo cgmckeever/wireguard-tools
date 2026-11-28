@@ -54,18 +54,23 @@ def rotate_host_warp(ctx: Ctx, res: results.Results) -> None:
     exits.path_result(res, "host", True, live.trace_summary(live.trace(ctx.runner, "--interface", ctx.cfg.WARP_IF)))
 
 
-def rotate_jump_warp(ctx: Ctx, res: results.Results, e: store.Exit) -> None:
+def rotate_jump_warp(ctx: Ctx, res: results.Results, e: store.Exit) -> bool:
     """A jump's WARP: a new account, wx-<code>.conf rewritten; the jump is taken
-    down if up (the watchdog brings it back for its configs), then probed."""
+    down if up (the watchdog brings it back for its configs). True: to be probed."""
     ctx.out.log(f"New WARP account for jump {e.code}")
     new_warp_account(ctx, ctx.paths.exit_wgcf_dir(e.code))
     if ctx.runner.dry_run:
         ctx.out.info(f"[dry-run] would rewrite {ctx.paths.wx_conf(e.code)} and restart the jump if it's up")
-        return
+        return False
     exits.write_confs(ctx, e)
     if exits.any_up(ctx, e) and not exits.down(ctx, e, check=False):
         res.check(f"jump {e.code}: down for its new WARP account", False)    # the others still rotate
-        return
+        return False
+    return True
+
+
+def probe_jump_warp(ctx: Ctx, res: results.Results, e: store.Exit) -> None:
+    """A rotated jump, brought up and traced through its new WARP."""
     exits.probed(ctx, res, e, lambda: exits.path_result(res, ctx.snap.jump_label(e.code), True, exits.trace(ctx, e)))
 
 
@@ -100,8 +105,12 @@ def cmd_warp_rotate(ctx: Ctx, words: List[str]) -> int:
     res = results.Results(out=ctx.out.line)
     if host_too:
         rotate_host_warp(ctx, res)
-    for e in jumps:
-        rotate_jump_warp(ctx, res, e)
+    rotated = [e for e in jumps if rotate_jump_warp(ctx, res, e)]
+    # The changes are made: the checks (a minute or more each) go without the lock,
+    # so the watchdogs keep the other jumps and the static addresses going meanwhile.
+    ops.release_lock(ctx)
+    for e in rotated:
+        probe_jump_warp(ctx, res, e)
     return results.report(ctx, res)
 
 

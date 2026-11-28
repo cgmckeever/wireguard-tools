@@ -1137,7 +1137,7 @@ gets a plain host config's two rules, with one per subnet ahead of them
 and aren't enabled at boot; the jump watchdog (`wg-tools-exit-watchdog.timer`,
 every 10s) brings a jump up when one of its configs handshakes and down after
 5 minutes with none, and starts the jump's WARP only when a `warp.` config
-needs it. A jump tunnel that stops handshaking is restarted; a WARP inside it
+needs it (and stops it again once none active does). A jump tunnel that stops handshaking is restarted; a WARP inside it
 that does gets a new source port, then a restart of the WARP alone. The tables, rules and blackholes live in
 `wg0.conf` like everything else, so they're there even while a jump is down.
 
