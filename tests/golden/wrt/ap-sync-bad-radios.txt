@@ -1,0 +1,9 @@
+# ap-sync-bad-radios
+$ wrt-ctl r1 ap sync
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: <T>/store/fleet/appliances/r1/ap.conf line 1: want ap_radios=<radio>[,<radio>] (0,1 or radio0,radio1)
+--- calls
+--- files

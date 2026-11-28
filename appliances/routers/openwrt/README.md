@@ -118,6 +118,7 @@ and back in: a new page shows from the next login.
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` (`name::password` lines, most preferred first) |
+| `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
 

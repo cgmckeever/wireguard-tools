@@ -22,7 +22,8 @@ named for it, and a folder in it for each role it has:
 ```
 fleet/appliances/glmini1/
   README.md            your notes, and a block the tools keep (below)
-  wifi.conf            its Wi-Fi: one list, whatever its roles
+  wifi.conf            the Wi-Fi it joins: one list, whatever its roles
+  ap.conf              OpenWrt: the Wi-Fi it broadcasts (its access points)
   puck/                it's a puck: puck.conf, gateways/<gateway>.conf (tpk-ctl)
   router/              it's a router: router.conf, backups/ (wrt-ctl)
 ```
@@ -35,6 +36,19 @@ fleet/appliances/glmini1/
   example is [wifi.conf.example](wifi.conf.example)). Either tool's `wifi sync` turns
   it into the box's Wi-Fi, to the same result: on OpenWrt, Travelmate's list of uplinks,
   named the same whichever tool ran; on a Pi, NetworkManager's saved networks.
+- **What it broadcasts (OpenWrt):** `ap.conf`, the same kind of lines (the example is
+  [ap.conf.example](ap.conf.example)). Either tool's `ap sync` makes an access point
+  for each on the LAN, one of them on at a time: the first, unless you've switched to
+  another listed one (LuCI, or `ap use <name>`), which stays on. `ap` lists them. It
+  needs nothing installed first: a fresh OpenWrt with SSH is enough.
+  - **Radios:** each network goes on the radios the Wi-Fi uplink isn't on, with the
+    same name on each, since an access point on the uplink's radio has to use the
+    uplink's channel and may drop while it reconnects. A box with one radio (the GL)
+    gets them there anyway, and says so. `ap_radios=0,1` in the file says which
+    yourself; `@2g` or `@5g` at the end of a line keeps that network to one band.
+  - **The router's own access points:** one with a listed name is used as it is (only
+    its on/off changes, noted in `/etc/owrt/aps-was`; taking its name off the list puts
+    it back as it was). One with a name that isn't listed is left alone.
 - **The README:** yours to write in. `tpk-ctl check` and `wrt-ctl check` keep one
   block at its end, marked by a comment, with what they found: the model, the OS, on
   OpenWrt the ethernet ports, its roles, and when. The first `check` makes the README
@@ -59,6 +73,7 @@ the current one.
 ```
 appliances/
   wifi.conf.example    the Wi-Fi list's example, for either tool
+  ap.conf.example      the access points' example, for either tool (OpenWrt)
   tunnel-puck/         the puck role: its README, examples/, scripts/ (a Pi's and an
                        OpenWrt router's targets, the LuCI page)
   routers/openwrt/     an OpenWrt router: wrt (router.sh, the wrt helper, its LuCI page),

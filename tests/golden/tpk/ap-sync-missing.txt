@@ -1,0 +1,11 @@
+# ap-sync-missing
+$ tpk-ctl home ap sync
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: no access point list for home: <T>/store/fleet/appliances/home/ap.conf, one name::password per line (the first is the one on)
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

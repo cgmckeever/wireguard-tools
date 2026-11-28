@@ -26,7 +26,8 @@ everything private this machine keeps, and the checkout holds none of it (no
   offers the same servers), `fleet/servers/<server>/backups/` (fetched
   archives), `fleet/device-list.json` (static numbers) and `fleet/appliances/<name>/`,
   one per box you own and place: `README.md` (the person's, with one block the tools
-  keep), `wifi.conf` (the box's one list, whatever its roles), `puck/` (tpk-ctl:
+  keep), `wifi.conf` (the box's one list, whatever its roles), `ap.conf` (what an OpenWrt box
+  broadcasts), `puck/` (tpk-ctl:
   `puck.conf`, `gateways/<gateway>.conf`) and `router/` (wrt-ctl: `router.conf`,
   `backups/`; that router's tunnels are its device's `devices/<name>/config/`, read,
   never written). The old `fleet/pucks/` and `fleet/openwrt/` are moved there once

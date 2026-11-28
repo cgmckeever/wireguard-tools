@@ -1,0 +1,10 @@
+# ap-use
+$ wrt-ctl r1 ap use home-ap
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh ap-use  [DEVICE='r1' AP_SSID='home-ap']
+--- files

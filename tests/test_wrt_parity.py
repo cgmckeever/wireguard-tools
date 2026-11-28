@@ -26,6 +26,12 @@ def _wifi(text):
     return setup
 
 
+def _ap(text):
+    def setup(b):
+        (b.store / "fleet" / "appliances" / "r1" / "ap.conf").write_text(text)
+    return setup
+
+
 def _no_configs(b):
     """A router whose device has no configs yet, and none on the router."""
     import shutil
@@ -66,6 +72,10 @@ SCENARIOS = {
     "wifi-sync-bad": (["r1", "wifi", "sync"], YES, "", _wifi("Bespin::short\n")),
     "wifi-sync-missing": (["r1", "wifi", "sync"], YES, "", None),
     "wifi-list": (["r1", "wifi"], {}, "", None),
+    "ap-sync": (["r1", "ap", "sync"], {}, "", _ap("home-ap::correct-horse\nap_radios=radio1\n")),
+    "ap-sync-bad-radios": (["r1", "ap", "sync"], {}, "", _ap("ap_radios=one two\n")),
+    "ap-sync-missing": (["r1", "ap", "sync"], {}, "", None),
+    "ap-use": (["r1", "ap", "use", "home-ap"], {}, "", None),
     "undo-no-tty": (["r1", "undo"], {}, "", None),
     "undo": (["r1", "undo"], YES, "", None),
     "unknown": (["r1", "bogus"], {}, "", None),

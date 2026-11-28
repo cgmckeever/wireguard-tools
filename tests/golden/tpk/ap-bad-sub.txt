@@ -1,0 +1,11 @@
+# ap-bad-sub
+$ tpk-ctl home ap use
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: tpk-ctl ap [list] | sync | use <name>
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

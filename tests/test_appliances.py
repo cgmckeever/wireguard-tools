@@ -155,3 +155,19 @@ def test_an_unedited_old_fleet_readme_becomes_the_current_one(store):
     put(store / "fleet" / "README-tools.md", old.stdout + "my note\n")      # edited: kept
     home.write_readmes()
     assert (store / "fleet" / "README-tools.md").read_text().endswith("my note\n")
+
+
+def test_ap_conf_lines(tmp_path):
+    """ap.conf: name::password lines, a band at the end, one ap_radios= line; checked here
+    before the box sees them (a band isn't counted in the password's length)."""
+    from wgt.tpk.core import Stop, read_list
+    f = tmp_path / "ap.conf"
+    f.write_text("# mine\nhome::12345678@5g\nap_radios=0,1\nguest::\n")
+    assert read_list(str(f), "none", bands=True) == "home::12345678@5g\nap_radios=0,1\nguest::"
+    for bad in ("home::1234567@5g\n", "ap_radios=one two\n", "home::pass\tword\n", "::12345678\n"):
+        f.write_text(bad)
+        with pytest.raises(Stop):
+            read_list(str(f), "none", bands=True)
+    f.write_text("ap_radios=0\n")
+    with pytest.raises(Stop):
+        read_list(str(f), "none")          # wifi.conf has no ap_radios

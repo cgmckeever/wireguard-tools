@@ -11,7 +11,8 @@ up to date: change it through them rather than by hand.
   router), whatever it does:
   - `README.md`: your notes about it; `tpk-ctl` and `wrt-ctl` keep one marked block
     in it (model, OS, ports, roles), and leave the rest alone.
-  - `wifi.conf`: its Wi-Fi, `name::password` lines, one list whatever its roles.
+  - `wifi.conf`: the Wi-Fi it joins, `name::password` lines, one list whatever its roles.
+  - `ap.conf` (OpenWrt): the Wi-Fi it broadcasts, the same kind of lines; the first is on.
   - `puck/`: it's a tunnel-puck (`tpk-ctl`): `puck.conf`, and `gateways/<gateway>.conf`
     for each server whose clients can exit through it.
   - `router/`: it routes its LAN through WireGuard (`wrt-ctl`): `router.conf` (how to

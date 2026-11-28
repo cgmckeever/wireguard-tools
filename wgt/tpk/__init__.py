@@ -82,6 +82,9 @@ def dispatch(t: Tpk, args: List[str]) -> int:
     elif cmd == "wifi":
         t.pick_puck()
         t.cmd_wifi(rest)
+    elif cmd == "ap":
+        t.pick_puck()
+        t.cmd_ap(rest)
     elif cmd == "test":
         t.pick_puck()
         return t.cmd_test()

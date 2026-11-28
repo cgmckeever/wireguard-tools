@@ -30,6 +30,7 @@
 #                        lines, most preferred first): the first gets the highest priority
 #   wifi-foreign         the Wi-Fi stations a wifi-add or wifi-sync would switch off (OpenWrt:
 #                        Travelmate takes every station over), one a line
+#   ap-list | ap-sync | ap-use   OpenWrt: the access points the puck broadcasts (AP_LIST, AP_SSID)
 #   check                what's on the puck, and anything that clashes with tunnel-puck
 #                        (PASS/INFO/WARN/CLASH; reads only, changes nothing)
 #   port [wan|lan]       the ethernet port: PORT=wan (the uplink) or lan; or move it (OpenWrt:
@@ -69,6 +70,9 @@ main() {
         wifi-sync) target_wifi_sync ;;
         wifi-remove) target_wifi_remove ;;
         wifi-foreign) target_wifi_foreign ;;
+        ap-list) target_ap list ;;
+        ap-sync) target_ap sync ;;
+        ap-use) target_ap use ;;
         port) target_port "${1:-}" ;;
         check) target_check ;;
         status) do_status ;;

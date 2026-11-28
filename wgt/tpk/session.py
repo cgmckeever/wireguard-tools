@@ -45,6 +45,7 @@ SENT = [
     "TPK_DISABLED",
     "WG_IF", "JUMP_CODE", "JUMP_LAN_CODE", "JUMP_LANONLY_CODE", "CLIENT_IPS", "CLIENT_IP6S", "WG_SUBNET",
     "SSH_CLOUDFLARE", "PUCK_PUBKEY", "GATEWAY_PUBKEY", "CF_TOKEN", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST",
+    "AP_LIST", "AP_SSID",
 ]
 
 
@@ -147,7 +148,7 @@ class Session:
         lan = self.p["SSH_LAN"]
         self.puck_user = lan.split("@", 1)[0] if "@" in lan else ""
         self.reset_gateway()
-        self.extra = {"CF_TOKEN": "", "WIFI_SSID": "", "WIFI_PSK": "", "WIFI_LIST": ""}
+        self.extra = {"CF_TOKEN": "", "WIFI_SSID": "", "WIFI_PSK": "", "WIFI_LIST": "", "AP_LIST": "", "AP_SSID": ""}
 
     def reset_gateway(self) -> None:
         """No gateway loaded: its settings empty, saves go to the puck's file."""

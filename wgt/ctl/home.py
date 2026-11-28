@@ -91,6 +91,11 @@ def appliance_wifi(name: str) -> str:
     return os.path.join(appliance_dir(name), "wifi.conf")
 
 
+def appliance_ap(name: str) -> str:
+    """The Wi-Fi networks the box broadcasts (its access points): one list, whichever tool syncs it."""
+    return os.path.join(appliance_dir(name), "ap.conf")
+
+
 def puck_dir(name: str) -> str:
     """tpk-ctl's settings when the box is a tunnel-puck: puck.conf, gateways/."""
     return os.path.join(appliance_dir(name), "puck")
@@ -282,6 +287,7 @@ _OLD_READMES = {
         "7eead2364a43dd3424b16b351273c6afe55919d9b6c911f0c3b69bc41e09bc6f",
         "04d652860f77e79673bd249e1cf50aca5bdef62ab1a09449f2a46599ef27117a",
         "2279cd1e23fa29a5776e2dd73cb1caefbc93d3e6240313eff55763031c69a52d",
+        "f91a25d8b9d70ad1ab7d0739068e14c846d7c5bb9cfa5b3fa3fded35b6c2969c",
     },
 }
 

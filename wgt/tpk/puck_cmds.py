@@ -25,6 +25,7 @@ from .core import (
     private_dir,
     puck_file,
     pucks,
+    read_list,
     read_settings,
     result,
     shown,
@@ -193,28 +194,28 @@ class PuckCmds(Status):
     # --- Wi-Fi ---
 
     def wifi_list(self) -> str:
-        """The puck's Wi-Fi list, checked: "name::password" lines (password empty: an open
-        network), most preferred first; # starts a comment. Kept mode 600: it holds passwords."""
+        """The puck's Wi-Fi list, checked (core.read_list), most preferred first."""
         file = wifi_file(self.puck_name)
-        if not os.access(file, os.R_OK):
-            die(f"no Wi-Fi list for {self.puck_name}: cp {shown(home.wifi_example(self.repo))} {shown(file)} "
-                "(or tpk-ctl new makes it), and fill it in")
-        os.chmod(file, 0o600)
-        kept = []
-        with open(file, encoding="utf-8") as f:
-            for n, line in enumerate(f.read().splitlines(), 1):
-                if not line or line.startswith("#"):
-                    continue
-                where = f"{shown(file)} line {n}"
-                if "::" not in line:
-                    die(f"{where}: want name::password (password empty for an open network)")
-                name, pw = line.split("::", 1)
-                if not name:
-                    die(f"{where}: the network name is empty")
-                if not valid_psk(pw):
-                    die(f"{where}: a Wi-Fi password is 8 to 63 characters")
-                kept.append(line)
-        return "\n".join(kept)
+        return read_list(file, f"no Wi-Fi list for {self.puck_name}: cp {shown(home.wifi_example(self.repo))} "
+                               f"{shown(file)} (or tpk-ctl new makes it), and fill it in")
+
+    def cmd_ap(self, args: List[str]) -> None:
+        """The Wi-Fi the puck broadcasts, from fleet/appliances/<puck>/ap.conf (OpenWrt only;
+        the same file wrt-ctl syncs)."""
+        sub = args[0] if args else "list"
+        if sub == "list" and len(args) <= 1:
+            self.must(self.run("puck", "puck.sh", "ap-list")[0])
+        elif sub == "sync" and len(args) == 1:
+            file = home.appliance_ap(self.puck_name)
+            self.extra["AP_LIST"] = read_list(file, f"no access point list for {self.puck_name}: {shown(file)}, one "
+                                              "name::password per line (the first is the one on)", bands=True)
+            self.must(self.run("puck", "puck.sh", "ap-sync")[0])
+            self.extra["AP_LIST"] = ""
+        elif sub == "use" and len(args) == 2:
+            self.extra["AP_SSID"] = args[1]
+            self.must(self.run("puck", "puck.sh", "ap-use")[0])
+        else:
+            die("tpk-ctl ap [list] | sync | use <name>")
 
     def confirm_takeover(self) -> None:
         """Before Wi-Fi changes on a puck whose Wi-Fi tool takes over every station (OpenWrt's

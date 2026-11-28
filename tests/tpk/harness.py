@@ -115,10 +115,10 @@ class Bench:
 
     def put(self, rel: str, text: str):
         """<puck>/<file>: the puck's settings (fleet/appliances/<puck>/puck/<file>), or its
-        box's Wi-Fi list (<puck>/wifi.conf: fleet/appliances/<puck>/wifi.conf)."""
+        box's Wi-Fi lists (<puck>/wifi.conf, <puck>/ap.conf: fleet/appliances/<puck>/)."""
         name, rest = rel.split("/", 1)
         box = self.store / "fleet" / "appliances" / name
-        p = box / rest if rest == "wifi.conf" else box / "puck" / rest
+        p = box / rest if rest in ("wifi.conf", "ap.conf") else box / "puck" / rest
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
 

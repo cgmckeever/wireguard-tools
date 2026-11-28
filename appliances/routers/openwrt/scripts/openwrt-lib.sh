@@ -302,7 +302,11 @@ wifi_base() {
 wifi_entry() {
     case "$2" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
+    # A radio carrying the box's access points isn't a client too, while another is left.
+    aprs=$(ap_radios_now)
+    [ -n "$(radios | grep -vxF "$(printf '%s\n' $aprs)" || true)" ] || aprs=""
     for r in $(radios); do
+        printf '%s\n' $aprs | grep -qx "$r" && continue
         x=$(station_on "$r" "$2")
         case "$x" in
             ''|${W}_sta_*)
@@ -465,6 +469,7 @@ EOF
     done <<EOF
 $(stations)
 EOF
+    ap_clear_uplinks "$(ap_radios_now)"; uci commit travelmate
     wifi_apply
 }
 
@@ -495,3 +500,222 @@ EOF
     wifi_apply
 }
 
+
+# --- access points (ap.conf): the Wi-Fi networks the box broadcasts ---
+#
+# AP_LIST: "name::password" lines (password empty: open), an optional @2g or @5g at the
+# end keeping one to that band; an "ap_radios=0,1" line (numbers or radio names) says which
+# radios carry them. Without one, the radios the box's Wi-Fi uplink isn't on: an access
+# point on the uplink's radio must use the uplink's channel, and on many drivers can't
+# start while the uplink has no connection, or drops while Travelmate scans. A box whose
+# every radio carries the uplink (one radio) gets them there anyway, said so. Each listed
+# network gets an access point on each of those radios (or that band's), on the LAN: the router's own access point for that name on that
+# radio, taken in hand (only its on/off changes; how it was is noted in $WDIR/aps-was),
+# else the box's wireless.${W}_ap_<n>_<radio>. One network is on at a time: the first
+# listed, unless another listed one is on now (LuCI, or ap use), which stays on. The
+# router's own access points for names not listed are left as they are.
+
+aps() { uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.mode='ap'$/\1/p"; }
+ap_ours() { case "$1" in ${W}_ap_*) return 0 ;; esac; return 1; }
+ap_on() { [ "$(uci -q get "wireless.$1.disabled")" != 1 ]; }
+radio_band() {
+    b=$(uci -q get "wireless.$1.band")
+    [ -n "$b" ] || case "$(uci -q get "wireless.$1.hwmode")" in 11a) b=5g ;; *) b=2g ;; esac
+    echo "$b"
+}
+# ap_lines: AP_LIST's lines, "<name>\t<password>\t<band or empty>".
+ap_lines() {
+    printf '%s\n' "${AP_LIST:-}" | awk 'index($0, "::") > 1 {
+        n = substr($0, 1, index($0, "::") - 1); p = substr($0, index($0, "::") + 2); b = ""
+        if (p ~ /@[256]g$/) { b = substr(p, length(p) - 1); p = substr(p, 1, length(p) - 3) }
+        print n "\t" p "\t" b}'
+}
+# ap_radios: the radios that carry the access points (above), one a line.
+ap_radios() {
+    apr=$(printf '%s\n' "${AP_LIST:-}" | sed -n 's/^ap_radios=//p' | tail -n 1)
+    if [ -n "$apr" ]; then
+        printf '%s\n' "$apr" | tr ',' '\n' | sed 's/^\([0-9][0-9]*\)$/radio\1/' | while read -r r; do
+            [ -n "$r" ] || continue
+            if [ "$(uci -q get "wireless.$r")" = wifi-device ]; then echo "$r"; else log "ap_radios: no radio $r here"; fi
+        done
+        return 0
+    fi
+    all=$(radios)
+    if [ "$(printf '%s\n' "$all" | grep -c .)" -le 1 ]; then
+        [ -z "$(stations)" ] || log "one radio here, the Wi-Fi uplink's too: the access points share it (they follow its channel, and may drop while it reconnects)"
+        printf '%s\n' "$all"
+        return 0
+    fi
+    # Two or more: one is the client radio, the rest carry the access points.
+    client=$(client_radio)
+    log "client radio: $client ($(radio_band "$client")), the Wi-Fi uplink's; the access points on the others"
+    printf '%s\n' "$all" | grep -vx "$client"
+}
+
+# client_radio: the radio the Wi-Fi uplink is on now; with none connected, the 2.4 GHz
+# one (farther reach for a hotel's Wi-Fi), else the first.
+client_radio() {
+    d=$(connected | head -n 1 | cut -d: -f2)
+    if [ -n "$d" ]; then
+        for x in $(stations | cut -d: -f1); do
+            [ "$(uci -q get "wireless.$x.disabled")" != 1 ] || continue
+            [ "$(uci -q get "wireless.$x.ssid")" = "$(connected | head -n 1 | cut -d: -f1)" ] && { uci -q get "wireless.$x.device"; return 0; }
+        done
+    fi
+    for r in $(radios); do [ "$(radio_band "$r")" = 2g ] && { echo "$r"; return 0; }; done
+    radios | head -n 1
+}
+
+# ap_radios_now: the radios carrying the box's access points (its own, and those in hand).
+ap_radios_now() { for a in $(ap_managed); do uci -q get "wireless.$a.device"; done | sort -u; }
+
+# ap_clear_uplinks <radios>: the box's own stations and Travelmate entries off those
+# radios, while another radio is left for the uplink: one radio a client, the others
+# access points (no shared channel, no access point dropping while the uplink scans).
+ap_clear_uplinks() {
+    [ -n "$1" ] || return 0
+    left=$(radios | grep -vxF "$(printf '%s\n' $1)" || true)
+    [ -n "$left" ] || return 0
+    for r in $1; do
+        for u in $(uci -q show travelmate 2>/dev/null | sed -n "s/^travelmate\.\(${W}_up_[0-9]*_$r\)=uplink\$/\1/p"); do
+            uci delete "travelmate.$u"; TRM_CHANGED=1
+        done
+        for x in $(stations | cut -d: -f1 | grep "^${W}_sta_[0-9]*_$r\$" || true); do
+            uci delete "wireless.$x"; log "Wi-Fi uplink entry $x off $r: $r carries the access points"
+        done
+    done
+}
+
+# ap_taken: the router's own access points the box has in hand (listed names), from the notes.
+ap_taken() { cut -d' ' -f1 "$WDIR/aps-was" 2>/dev/null || true; }
+# ap_managed: the access points whose on/off the box decides: its own, and those in hand.
+ap_managed() { for a in $(aps); do if ap_ours "$a" || ap_taken | grep -qx "$a"; then echo "$a"; fi; done; }
+# ap_on_now <names, one per line>: the first of them with an access point on.
+ap_on_now() {
+    while IFS= read -r n; do
+        for a in $(aps); do
+            [ "$(uci -q get "wireless.$a.ssid")" = "$n" ] && ap_on "$a" && { echo "$n"; return 0; }
+        done
+    done
+    return 0
+}
+# ap_crypto: WPA2/WPA3 where the Wi-Fi daemon has WPA3 (SAE), else WPA2.
+ap_crypto() { if hostapd -vsae >/dev/null 2>&1 || wpad -vsae >/dev/null 2>&1; then echo sae-mixed; else echo psk2; fi; }
+
+# ap_put_back <section>: a router's own access point no longer in hand, as it was.
+ap_put_back() {
+    was=$(awk -v s="$1" '$1 == s {print $2; exit}' "$WDIR/aps-was" 2>/dev/null)
+    if uci -q get "wireless.$1" >/dev/null; then
+        if [ "$was" = - ]; then uci -q delete "wireless.$1.disabled" || true; else uci set "wireless.$1.disabled=$was"; fi
+        log "access point $1 ($(uci -q get "wireless.$1.ssid")) as it was"
+    fi
+    sed -i "/^$1 /d" "$WDIR/aps-was"
+}
+
+# ap_switch <name>: that network's access points on, the others the box decides off.
+ap_switch() {
+    for a in $(ap_managed); do
+        if [ "$(uci -q get "wireless.$a.ssid")" = "$1" ]; then
+            uci -q delete "wireless.$a.disabled" || true
+            r=$(uci -q get "wireless.$a.device")
+            [ "$(uci -q get "wireless.$r.disabled")" != 1 ] || { uci set "wireless.$r.disabled=0"; log "radio $r on (it was off)"; }
+        else uci set "wireless.$a.disabled=1"; fi
+    done
+}
+
+# ap_apply: commit and reload the Wi-Fi if anything changed (<was>: uci show wireless,
+# sorted, before), detached: a session over that Wi-Fi may drop for a moment.
+ap_apply() {
+    if [ "$1" = "$(uci -q show wireless | sort)" ] && [ "${TRM_CHANGED:-0}" = 0 ]; then
+        uci revert wireless; log "access points as they were"; return 0
+    fi
+    uci commit wireless
+    if [ "${TRM_CHANGED:-0}" = 1 ]; then
+        uci commit travelmate
+        ( sleep 1; wifi reload; /etc/init.d/travelmate restart ) </dev/null >/dev/null 2>&1 &
+    else ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
+    fi
+    log "Wi-Fi restarts in a second (a session over Wi-Fi may drop for a moment)"
+}
+
+owrt_ap_sync() {
+    mkdir -p "$WDIR"; touch "$WDIR/aps-was"
+    was=$(uci -q show wireless | sort)
+    names=$(ap_lines | cut -f1)
+    on=$(printf '%s\n' "$names" | ap_on_now)
+    [ -n "$on" ] || on=$(printf '%s\n' "$names" | head -n 1)
+    for a in $(aps); do ap_ours "$a" && uci delete "wireless.$a"; done
+    # In hand no longer (its name gone from the list): as it was.
+    for a in $(ap_taken); do
+        printf '%s\n' "$names" | grep -qxF -- "$(uci -q get "wireless.$a.ssid")" || ap_put_back "$a"
+    done
+    crypto=$(ap_crypto) i=0
+    use="  "
+    if [ -n "$names" ]; then
+        use=" $(ap_radios | tr '\n' ' ') "
+        [ "$use" != "  " ] || die "no radio to put the access points on (ap_radios)"
+        log "access points on:$(printf '%s' "$use" | sed 's/ *$//')"
+    fi
+    ap_lines > /tmp/owrt-ap-lines
+    while IFS="$(printf '\t')" read -r n p b; do
+        i=$((i + 1)) found=""
+        for r in $(radios); do
+            case "$use" in *" $r "*) ;; *) continue ;; esac
+            [ -z "$b" ] || [ "$(radio_band "$r")" = "$b" ] || continue
+            found=1
+            own=""
+            for a in $(aps); do
+                ! ap_ours "$a" && [ "$(uci -q get "wireless.$a.device")" = "$r" ] && [ "$(uci -q get "wireless.$a.ssid")" = "$n" ] && { own=$a; break; }
+            done
+            if [ -n "$own" ]; then
+                ap_taken | grep -qx "$own" || echo "$own $(uci -q get "wireless.$own.disabled" || echo -)" >> "$WDIR/aps-was"
+                log "access point '$n' on $r ($(radio_band "$r")): the router's own $own"
+                continue
+            fi
+            x="${W}_ap_${i}_$r"
+            uci set "wireless.$x=wifi-iface"
+            uci set "wireless.$x.device=$r"
+            uci set "wireless.$x.mode=ap"
+            uci set "wireless.$x.network=lan"
+            uci set "wireless.$x.ssid=$n"
+            if [ -n "$p" ]; then uci set "wireless.$x.encryption=$crypto"; uci set "wireless.$x.key=$p"
+            else uci set "wireless.$x.encryption=none"; fi
+            uci set "wireless.$x.disabled=1"
+            log "access point '$n' on $r ($(radio_band "$r"))"
+        done
+        [ -n "$found" ] || log "access point '$n': no ${b} radio here"
+    done < /tmp/owrt-ap-lines
+    rm -f /tmp/owrt-ap-lines
+    [ -s "$WDIR/aps-was" ] || rm -f "$WDIR/aps-was"
+    TRM_CHANGED=0
+    ap_clear_uplinks "$(ap_radios_now)"
+    if [ -n "$on" ]; then ap_switch "$on"; log "on: '$on'"
+    else log "no access points listed: the box broadcasts only the router's own"; fi
+    ap_apply "$was"
+}
+
+owrt_ap_use() {
+    need AP_SSID
+    managed=$(ap_managed)
+    printf '%s\n' "$managed" | while read -r a; do [ -n "$a" ] && uci -q get "wireless.$a.ssid"; done | grep -qxF -- "$AP_SSID" \
+        || die "no access point '$AP_SSID' in the box's list (${CTL} ap sync makes them from ap.conf)"
+    was=$(uci -q show wireless | sort)
+    ap_switch "$AP_SSID"
+    log "on: '$AP_SSID'"
+    ap_apply "$was"
+}
+
+owrt_ap_list() {
+    managed=" $(ap_managed | tr '\n' ' ') "
+    for r in $(radios); do
+        st=on; [ "$(uci -q get "wireless.$r.disabled")" != 1 ] || st=off
+        echo "radio $r: $(radio_band "$r"), channel $(uci -q get "wireless.$r.channel" || echo auto), $st"
+    done
+    [ -n "$(aps)" ] || { echo "access points: none"; return 0; }
+    echo "access points:"
+    for a in $(aps); do
+        s=on; ap_on "$a" || s=off
+        case "$managed" in *" $a "*) who="" ;; *) who="  (the router's own, not in the list: left as it is)" ;; esac
+        echo "  $(uci -q get "wireless.$a.ssid")  $(uci -q get "wireless.$a.device") ($(radio_band "$(uci -q get "wireless.$a.device")")), $s$who"
+    done
+}

@@ -22,7 +22,7 @@ from ..errors import WgtError
 PROG = "tpk-ctl"
 COMMANDS = [
     "new", "config", "ssh-config", "init", "gateway", "link", "exit", "client", "mode", "disable", "enable",
-    "status", "wifi", "test", "ssh", "reboot", "shutdown", "all", "undo", "check", "port",
+    "status", "wifi", "ap", "test", "ssh", "reboot", "shutdown", "all", "undo", "check", "port",
 ]
 GATEWAY_VARS = [
     "TPK_ROUTING", "PUCK_PORT", "TPK_LINK", "GATEWAY_SSH", "GATEWAY_HOST", "CLIENT_IPS", "CLIENT_IP6S",
@@ -309,6 +309,44 @@ def server_of(routing: str, wgt_server: str, ssh: str) -> str:
 
 def valid_psk(pw: str) -> bool:
     return len(pw) == 0 or 8 <= len(pw) <= 63
+
+
+BANDS = ("@2g", "@5g", "@6g")
+
+
+def read_list(file: str, missing: str, bands: bool = False) -> str:
+    """A box's Wi-Fi list (wifi.conf) or access points (ap.conf, <bands>: a line may end in
+    @2g/@5g/@6g, and an ap_radios= line says which radios), checked: "name::password"
+    lines (password empty: an open network); # starts a comment. The lines kept, as sent
+    to the box. Kept mode 600: it holds passwords.
+    <missing>: what to say when there's no such file."""
+    if not os.access(file, os.R_OK):
+        die(missing)
+    os.chmod(file, 0o600)
+    kept = []
+    with open(file, encoding="utf-8") as f:
+        for n, line in enumerate(f.read().splitlines(), 1):
+            if not line or line.startswith("#"):
+                continue
+            where = f"{shown(file)} line {n}"
+            if bands and line.startswith("ap_radios="):
+                if not re.fullmatch(r"ap_radios=[a-z0-9]+(,[a-z0-9]+)*", line):
+                    die(f"{where}: want ap_radios=<radio>[,<radio>] (0,1 or radio0,radio1)")
+                kept.append(line)
+                continue
+            if "::" not in line:
+                die(f"{where}: want name::password (password empty for an open network)")
+            name, pw = line.split("::", 1)
+            if bands and pw.endswith(BANDS):
+                pw = pw[:-3]
+            if not name:
+                die(f"{where}: the network name is empty")
+            if "\t" in line:
+                die(f"{where}: a tab can't be part of a network's name or password")
+            if not valid_psk(pw):
+                die(f"{where}: a Wi-Fi password is 8 to 63 characters")
+            kept.append(line)
+    return "\n".join(kept)
 
 
 def ago(seconds: str) -> str:

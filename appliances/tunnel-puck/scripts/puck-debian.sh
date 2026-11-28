@@ -165,6 +165,7 @@ wifi_keyfile() {
 }
 
 target_wifi_foreign() { :; }    # NetworkManager keeps the others: nothing is switched off
+target_ap() { die "access points (ap.conf) are for OpenWrt boxes: this puck only joins Wi-Fi"; }
 
 target_wifi_add() {
     need_nm; need WIFI_SSID

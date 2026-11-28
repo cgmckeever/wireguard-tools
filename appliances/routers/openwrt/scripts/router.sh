@@ -15,6 +15,7 @@
 #                         wrt-ctl keeps their names)
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
+#   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
 #   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
 #                         older wrt switched off of the router's, as it was); Wi-Fi stays
 #
@@ -430,7 +431,7 @@ main() {
     set -eu
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
-    : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
+    : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${AP_LIST:=}" "${AP_SSID:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
     FW_CHANGED=0
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in
@@ -446,6 +447,9 @@ main() {
         wifi-sync) owrt_wifi_sync ;;
         wifi-remove) owrt_wifi_remove ;;
         wifi-foreign) owrt_wifi_foreign ;;
+        ap-list) owrt_ap_list ;;
+        ap-sync) owrt_ap_sync ;;
+        ap-use) owrt_ap_use ;;
         undo) do_undo ;;
         *) die "unknown step '$step' (see the top of router.sh)" ;;
     esac

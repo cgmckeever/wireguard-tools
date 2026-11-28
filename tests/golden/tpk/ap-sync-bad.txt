@@ -1,0 +1,11 @@
+# ap-sync-bad
+$ tpk-ctl home ap sync
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: <T>/store/fleet/appliances/home/ap.conf line 1: a Wi-Fi password is 8 to 63 characters
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

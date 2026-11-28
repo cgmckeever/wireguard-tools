@@ -66,6 +66,12 @@ def _wifi(text):
     return setup
 
 
+def _ap(text):
+    def setup(b):
+        b.put("home/ap.conf", text)
+    return setup
+
+
 # name: (args, env, stdin, setup)
 SCENARIOS = {
     "help": ([], {}, "", None),
@@ -138,6 +144,12 @@ SCENARIOS = {
     "wifi-sync-bad": (["home", "wifi", "sync"], {}, "", _wifi("Bespin\n")),
     "wifi-sync-missing": (["home", "wifi", "sync"], {}, "", None),
     "wifi-bad-sub": (["home", "wifi", "frob"], {}, "", None),
+    "ap-list": (["home", "ap"], {}, "", None),
+    "ap-sync": (["home", "ap", "sync"], {}, "", _ap("# mine\nhome-ap::correct-horse@5g\nap_radios=0,1\nguest::\n")),
+    "ap-sync-bad": (["home", "ap", "sync"], {}, "", _ap("home-ap::short\n")),
+    "ap-sync-missing": (["home", "ap", "sync"], {}, "", None),
+    "ap-use": (["home", "ap", "use", "guest"], {}, "", None),
+    "ap-bad-sub": (["home", "ap", "use"], {}, "", None),
     "ssh-config-none": (["home", "ssh-config"], {}, "", None),
     "ssh-config": (["home", "ssh-config"], {}, "", _cloudflare),
     "ssh-config-install": (["ssh-config", "install"], {}, "", _cloudflare),

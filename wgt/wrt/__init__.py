@@ -29,6 +29,7 @@ from ..tpk.core import (
     out,
     private_dir,
     q,
+    read_list,
     read_settings,
     shown,
     size,
@@ -37,8 +38,8 @@ from ..tpk.core import (
 )
 
 PROG = "wrt-ctl"
-COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ssh",
-            "reboot", "undo"]
+COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ap",
+            "ssh", "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 HELPER = "/usr/local/sbin/wrt"
 LUCI_FILES = (
@@ -46,7 +47,7 @@ LUCI_FILES = (
     ("luci/menu.json", "/usr/share/luci/menu.d/luci-app-wrt.json", "644"),
     ("luci/acl.json", "/usr/share/rpcd/acl.d/luci-app-wrt.json", "644"),
 )
-SENT = ["DEVICE", "WANT_WIFI", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST", "TUNNELS"]
+SENT = ["DEVICE", "WANT_WIFI", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST", "AP_LIST", "AP_SSID", "TUNNELS"]
 TEMPLATE = '''# wrt-ctl settings for one OpenWrt router: an OpenWrt router as a WireGuard client router.
 # The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
 # that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
@@ -69,6 +70,7 @@ def usage() -> str:
                                           (with no tunnels it's held off; on comes back with the first)
 {PROG} [<router>] status                  the tunnels (path, traffic), the one in use, the kill switch, the uplink
 {PROG} [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
+{PROG} [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 {PROG} [<router>] ssh [<command>]          a shell (or a command) on the router
 {PROG} [<router>] reboot                  restart it
 {PROG} [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
@@ -334,24 +336,24 @@ class Wrt:
 
     def wifi_list_text(self) -> str:
         file = self.wifi_file()
-        if not os.access(file, os.R_OK):
-            die(f"no Wi-Fi list for {self.name}: {shown(file)}, one name::password per line")
-        os.chmod(file, 0o600)
-        kept = []
-        with open(file, encoding="utf-8") as f:
-            for n, line in enumerate(f.read().splitlines(), 1):
-                if not line or line.startswith("#"):
-                    continue
-                where = f"{shown(file)} line {n}"
-                if "::" not in line:
-                    die(f"{where}: want name::password (password empty for an open network)")
-                ssid, pw = line.split("::", 1)
-                if not ssid:
-                    die(f"{where}: the network name is empty")
-                if not valid_psk(pw):
-                    die(f"{where}: a Wi-Fi password is 8 to 63 characters")
-                kept.append(line)
-        return "\n".join(kept)
+        return read_list(file, f"no Wi-Fi list for {self.name}: {shown(file)}, one name::password per line")
+
+    def cmd_ap(self, args: List[str]) -> None:
+        """Its access points, from fleet/appliances/<name>/ap.conf (the same file tpk-ctl syncs)."""
+        sub = args[0] if args else "list"
+        if sub == "list" and len(args) <= 1:
+            self.must(self.run("ap-list")[0])
+        elif sub == "sync" and len(args) == 1:
+            file = home.appliance_ap(self.name)
+            self.extra["AP_LIST"] = read_list(file, f"no access point list for {self.name}: {shown(file)}, one "
+                                              "name::password per line (the first is the one on)", bands=True)
+            self.must(self.run("ap-sync")[0])
+            self.extra["AP_LIST"] = ""
+        elif sub == "use" and len(args) == 2:
+            self.extra["AP_SSID"] = args[1]
+            self.must(self.run("ap-use")[0])
+        else:
+            die(f"{PROG} ap [list] | sync | use <name>")
 
     def confirm_takeover(self) -> None:
         if self.dry:
@@ -529,6 +531,8 @@ def dispatch(args: List[str], repo: str) -> int:
         w.must(rc)
     elif cmd == "wifi":
         w.cmd_wifi(rest)
+    elif cmd == "ap":
+        w.cmd_ap(rest)
     elif cmd == "ssh":
         if w.dry:
             log(f"[dry-run] ssh {w.ssh} {' '.join(rest)}")
