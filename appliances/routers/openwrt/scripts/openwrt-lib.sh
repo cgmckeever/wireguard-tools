@@ -106,7 +106,8 @@ owrt_uplink_migrate() {
 # owrt_takes_default <interface>: a WireGuard interface that takes the default route: an
 # enabled peer with the whole internet (/0, or the halves 0.0.0.0/1 + 128.0.0.0/1, and
 # IPv6's) and its routes allowed, into the main table (not one with an ip4table of its
-# own). The wrt helper keeps a copy (rivals): it's installed on its own.
+# own). Its one home: wrt-ctl puts it into the wrt helper (which runs on its own) when it
+# installs it, at its @takes_default@ line.
 owrt_takes_default() {
     [ -z "$(uci -q get "network.$1.ip4table")" ] || return 1
     for td in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$1\$/\1/p"); do

@@ -184,3 +184,68 @@ def test_an_examples_sample_line_with_a_password_is_refused(tmp_path):
     example = (Path(__file__).resolve().parent.parent / "appliances" / "ap.conf.example").read_text()
     f.write_text(example)
     assert read_list(str(f), "none", bands=True) == ""      # the example lists nothing until edited
+
+
+def test_notes_below_the_block_are_kept_and_a_symlink_is_left_alone(store, tmp_path):
+    """M15: the block is between its mark and its end mark; what's below the end is the
+    person's too. A README that's a symlink isn't replaced."""
+    from wgt.ctl import appliance
+    from wgt.errors import WgtError
+    (store / "fleet" / "appliances" / "gl").mkdir(parents=True, exist_ok=True)
+    found = {"MODEL": "GL.iNet GL-AR300M16", "OS": "OpenWrt 25.12.6"}
+    path = Path(appliance.update_readme("gl", found, "wrt-ctl check", now=0))
+    text = path.read_text()
+    path.write_text("# gl\n\nabove\n\n" + text.split("# gl\n", 1)[1].split(appliance.MARK, 1)[0].strip() + "\n\n"
+                    + appliance.MARK + text.split(appliance.MARK, 1)[1] + "\nbelow: my notes\n")
+    appliance.update_readme("gl", {"MODEL": "other"}, "tpk-ctl check", now=0)
+    again = path.read_text()
+    assert "above" in again and again.rstrip().endswith("below: my notes") and "| Model | other |" in again
+    assert again.count(appliance.MARK) == 1 and again.count(appliance.END) == 1
+    real = tmp_path / "elsewhere.md"
+    real.write_text("mine\n")
+    path.unlink()
+    path.symlink_to(real)
+    with pytest.raises(WgtError, match="symlink"):
+        appliance.update_readme("gl", found, "wrt-ctl check", now=0)
+    assert path.is_symlink() and real.read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("line", ["X=a&b", "X=a|b", "X=$(id)", "X=a;b", "X=(a)"])
+def test_a_bare_settings_value_with_a_shell_metacharacter_is_refused(tmp_path, line):
+    """M15: a bare value is plain words only; the rest takes quotes (the box's shell would
+    run them if the file were ever sourced by hand)."""
+    from wgt.ctl.applctl import Stop, read_settings
+    f = tmp_path / "x.conf"
+    f.write_text(line + "\n")
+    with pytest.raises(Stop):
+        read_settings(str(f))
+    f.write_text('X="a&b"\n')
+    assert read_settings(str(f)) == {"X": "a&b"}
+
+
+@pytest.mark.parametrize("value", ["plain", 'say "hi"', "a$b", "back`tick", "it's", "C:\\path"])
+def test_a_saved_setting_reads_back_as_it_was(tmp_path, value):
+    """L1: save_setting quotes so read_settings reads the same value back."""
+    from wgt.ctl.applctl import read_settings, save_setting
+    f = tmp_path / "x.conf"
+    f.write_text("# mine\n")
+    save_setting(str(f), "X", value)
+    assert read_settings(str(f)) == {"X": value}
+
+
+def test_a_secret_looking_settings_value_isnt_logged(tmp_path, capsys):
+    from wgt.ctl.applctl import save_setting
+    f = tmp_path / "x.conf"
+    f.write_text("")
+    save_setting(str(f), "CF_TOKEN", "s3cret-token")
+    save_setting(str(f), "WGT_SERVER", "bossk")
+    err = capsys.readouterr().err
+    assert "s3cret-token" not in err and "saved CF_TOKEN in" in err and 'WGT_SERVER="bossk"' in err
+
+
+def test_a_value_no_quoting_reads_back_stops(tmp_path):
+    from wgt.ctl.applctl import Stop, save_setting
+    f = tmp_path / "x.conf"
+    f.write_text("")
+    with pytest.raises(Stop):
+        save_setting(str(f), "X", "it's $x")

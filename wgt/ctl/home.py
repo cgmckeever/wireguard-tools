@@ -159,6 +159,9 @@ def migrate_appliances(dry: bool = False) -> list:
     first's is kept and the other list kept as wifi.conf.<role>-was). Never overwrites,
     never follows a symlink (one is left where it is, said), and a box that can't be
     moved is said and left, the others moved. Old folders go once empty. dry: only say.
+    One-shot and single-user: it isn't locked, so two tools started at the same moment
+    could race between a move's check that nothing is there and its rename. Not worth a
+    lock: it runs once per store, and the tools are run by hand.
     What it did, as lines to show."""
     said: list = []
     tops = [(os.path.join(root(), "fleet", old), old, role) for old, role in _OLD]

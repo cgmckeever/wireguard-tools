@@ -9,9 +9,11 @@ import os
 import time
 from typing import Dict, List, Optional
 
+from ..errors import WgtError
 from . import home
 
 MARK = "<!-- wireguard-tools: from here down is written by wrt-ctl and tpk-ctl at each check -->"
+END = "<!-- wireguard-tools: end of the block (notes below it are kept too) -->"
 
 # What the box is, asked over ssh as `sh -s` on stdin (reads only; root not needed):
 # KEY=value lines.
@@ -72,23 +74,29 @@ def block(name: str, found: Dict[str, str], by: str, now: Optional[float] = None
             ("Checked", time.strftime("%Y-%m-%d %H:%M", time.localtime(now)) + f" by {by}")]
     lines = [MARK, "", "| | |", "|---|---|"]
     lines += [f"| {k} | {v.replace('|', '/')} |" for k, v in rows if v]      # a | would end the cell
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines + ["", END]) + "\n"
 
 
 def update_readme(name: str, found: Dict[str, str], by: str, now: Optional[float] = None) -> str:
-    """The box's README.md with a fresh block: everything above the mark kept as it is; a
-    new README gets a heading. Returns its path."""
+    """The box's README.md with a fresh block: everything above its mark, and below its end
+    mark, kept as it is; a new README gets a heading. Returns its path. A README that's a
+    symlink isn't replaced (WgtError): it's someone's own arrangement."""
     path = os.path.join(home.appliance_dir(name), "README.md")
+    if os.path.islink(path):
+        raise WgtError(f"{path} is a symlink: its block isn't updated (it isn't replaced)")
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
     except FileNotFoundError:
         text = f"# {name}\n\nYour notes about this box go here; the tools only change the block below.\n"
-    head = text.split(MARK, 1)[0].rstrip("\n") + "\n\n"
+    head, _, rest = text.partition(MARK)
+    head = head.rstrip("\n") + "\n\n"
+    # Notes below the block are kept; a block from before END was everything after the mark.
+    tail = rest.split(END, 1)[1].lstrip("\n") if END in rest else ""
     if os.path.lexists(path + ".new"):
         os.remove(path + ".new")             # left by a run that stopped: its mode may not be 0600
     fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as out:
-        out.write(head + block(name, found, by, now))
+        out.write(head + block(name, found, by, now) + ("\n" + tail if tail.strip() else ""))
     os.replace(path + ".new", path)
     return path

@@ -10,7 +10,8 @@ import subprocess
 import sys
 from typing import List, Optional, Tuple
 
-from .core import Stop, die, log, q
+from ..ctl.applctl import step_failed
+from .core import Stop, die, log, private_dir, q
 from .session import Session
 
 # The remote prefix that runs a command as root (sudo unless already root).
@@ -54,7 +55,10 @@ class Reach(Session):
         return os.path.join(os.environ.get("HOME", ""), ".config", "tunnel-puck", "known_hosts")
 
     def link_opts(self, hop: str) -> List[str]:
-        os.makedirs(os.path.dirname(self.known_hosts), exist_ok=True)
+        # Its folder 0700 and the file 0600, whatever the umask: the keys of every puck reached.
+        private_dir(os.path.dirname(self.known_hosts))
+        if os.path.exists(self.known_hosts):
+            os.chmod(self.known_hosts, 0o600)
         return ["-o", f"HostKeyAlias=tunnel-puck-{self.puck_name}", "-o", f"UserKnownHostsFile={self.known_hosts}",
                 "-o", "StrictHostKeyChecking=accept-new", "-J", hop]
 
@@ -143,6 +147,7 @@ class Reach(Session):
     def to(self, who: str, remote: str, *, stdin=None, capture=False, quiet_err=False, input_text=None,
            tty=False) -> subprocess.CompletedProcess:
         """<remote> on the puck or the gateway (the gateway through wgt-ctl, with wgt)."""
+        self.last_step = f"a command on the {who}"
         if who == "puck":
             argv = self.puck_argv(*(["-t"] if tty else [])) + ([remote] if remote else [])
         elif self.g["WGT_SERVER"]:
@@ -178,6 +183,7 @@ class Reach(Session):
         quoted = " ".join(q(a) for a in args)
         r = self.to(who, f"{AS_ROOT} sh -s -- {quoted}", input_text=text, capture=capture or quiet_out,
                     quiet_err=quiet_err)
+        self.last_step = f"{script} {args[0] if args else ''}".rstrip() + f" on the {who}"
         return r.returncode, (r.stdout or "") if capture else ""
 
     def puck_target(self) -> str:
@@ -193,9 +199,9 @@ class Reach(Session):
         return self.target
 
     def must(self, rc: int) -> None:
-        """A step that failed ends the run with its code (it said why)."""
+        """A step that failed ends the run with its code, saying which step (it said why)."""
         if rc:
-            raise Stop(rc)
+            raise step_failed(rc, getattr(self, "last_step", ""))
 
     def wgt_gateway(self, *args: str, capture=False, quiet_err=False, stdin=None) -> Tuple[int, str]:
         """A wgt command on the gateway through wgt-ctl, which also delivers changed client

@@ -27,6 +27,8 @@ function readStatus() {
 	});
 }
 
+// size() and ago(): kept in step by hand with the CLI's (wgt/ctl/applctl.py size, ago;
+// the table: wgt/tpk/status.py), which is the source of truth.
 function size(n) {
 	n = +n;
 	if (isNaN(n)) return '?';

@@ -12,7 +12,8 @@ from ..ctl.applctl import (
 
 def status_text(text: str) -> str:
     """The helper's status lines as a table: each tunnel's state, handshake, path and traffic,
-    then the one in use, the kill switch and the uplink."""
+    then the one in use, the kill switch and the uplink. LuCI's page (luci/wrt.js) reads the
+    same lines: keep the two in step (this is the source of truth)."""
     rows: List[List[str]] = []
     stats: Dict[str, List[str]] = {}
     paths: Dict[str, str] = {}

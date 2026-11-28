@@ -34,23 +34,18 @@ tunnels() {
     done
     return 0
 }
-# rivals: the router's other WireGuard interfaces that take the default route (the same
-# rule as openwrt-lib.sh's owrt_takes_default, which check uses: this helper is installed
-# on its own) (a peer with
-# 0.0.0.0/0 or ::/0 and its routes allowed), which would pull the router's own traffic,
-# and wrt's tunnels with it, into another VPN. A puck's links and jumps, or a tunnel to
-# one network, don't take it, and are never touched.
+# owrt_takes_default <interface>: openwrt-lib.sh's, its one home (check uses it too), put in
+# here when wrt-ctl installs this helper (it runs on its own, without openwrt-lib.sh):
+# @takes_default@
+
+# rivals: the router's other WireGuard interfaces that take the default route, which would
+# pull the router's own traffic, and wrt's tunnels with it, into another VPN. A puck's
+# links and jumps, or a tunnel to one network, don't take it, and are never touched.
 rivals() {
     mine=" $(tunnels | tr '\n' ' ') "
     for i in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='wireguard'$/\1/p"); do
         case "$mine" in *" $i "*) continue ;; esac
-        [ -z "$(uci -q get "network.$i.ip4table")" ] || continue      # its routes in a table of its own
-        for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$i\$/\1/p"); do
-            [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] && [ "$(uci -q get "network.$pr.disabled")" != 1 ] || continue
-            # The whole internet: /0, or the usual halves (0.0.0.0/1 and 128.0.0.0/1).
-            uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' \
-                | grep -qxE '0\.0\.0\.0/0|::/0|0\.0\.0\.0/1|128\.0\.0\.0/1|::/1|8000::/1' && { echo "$i"; break; }
-        done
+        ! owrt_takes_default "$i" || echo "$i"
     done
     return 0
 }

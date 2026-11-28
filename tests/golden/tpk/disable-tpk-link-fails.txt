@@ -8,6 +8,7 @@ $ TPK_YES=1 tpk-ctl home.vps disable
 ==> gateway: vps (<T>/store/fleet/appliances/home/puck/gateways/vps.conf)
 ==> puck: WireGuard and its key (wgpk_vps)
 ==> gateway: the link wgpk_home
+tpk-ctl: gateway.sh link on the gateway failed (exit 1)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()

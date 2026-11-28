@@ -151,7 +151,10 @@ class Box:
 
     def install_helper(self) -> None:
         """The wrt helper, as sync installs it (/usr/local/sbin/wrt)."""
-        self.write("usr/local/sbin/wrt", rooted((OPENWRT / "wrt").read_text(), self.root), 0o755)
+        import sys
+        sys.path.insert(0, str(REPO))
+        from wgt.wrt.core import helper_text
+        self.write("usr/local/sbin/wrt", rooted(helper_text(str(OPENWRT)), self.root), 0o755)
 
     def wrt(self, *args: str) -> Tuple[int, str, str]:
         """The installed wrt helper (wrt status, use, killswitch ...), run with the box's shell."""

@@ -13,14 +13,15 @@ from typing import Dict, List, Optional, Tuple
 
 from ..ctl import appliance, home
 from ..ctl.applctl import (
-    Stop,
     die,
     dry_run,
     log,
     q,
     read_settings,
     shown,
+    step_failed,
 )
+from ..errors import WgtError
 from .core import (
     AS_ROOT,
     HELPER,
@@ -28,6 +29,7 @@ from .core import (
     PROG,
     SENT,
     device_configs,
+    helper_text,
     routers,
     store,
     tunnel_names,
@@ -105,6 +107,7 @@ class Wrt:
             with open(os.path.join(self.scripts, part), encoding="utf-8") as f:
                 text += f.read()
         r = self.to(f"{AS_ROOT} sh -s -- {step} {joined}", input_text=text, capture=capture)
+        self.last_step = f"router.sh {step} on {self.name}"
         return r.returncode, r.stdout or ""
 
     def note_appliance(self) -> None:
@@ -114,7 +117,10 @@ class Wrt:
         r = self.to("sh -s", input_text=appliance.PROBE, capture=True)
         found = appliance.parse(r.stdout or "")
         if r.returncode == 0 and found:
-            log(f"noted in {shown(appliance.update_readme(self.name, found, 'wrt-ctl check'))}")
+            try:
+                log(f"noted in {shown(appliance.update_readme(self.name, found, 'wrt-ctl check'))}")
+            except WgtError as e:
+                log(f"WARN: {e}")
 
     def clock_check(self) -> None:
         """The router's clock against this machine's: a router without a battery keeps its
@@ -132,8 +138,9 @@ class Wrt:
             sys.stdout.flush()
 
     def must(self, rc: int) -> None:
+        """A step that failed ends the run with its code, saying which step (it said why)."""
         if rc:
-            raise Stop(rc)
+            raise step_failed(rc, getattr(self, "last_step", ""))
 
     def place(self, local: str, remote: str, mode: str, luci: bool = False) -> None:
         """appliances/routers/openwrt/scripts/<local> on the router as <remote>, written whole then moved;
@@ -144,8 +151,12 @@ class Wrt:
         new, only = f"{remote}.new", ("[ -d /www/luci-static ] || exit 0; " if luci else "")
         place = (f"sh -c '{only}mkdir -p {os.path.dirname(remote)} && cat > {new} && chmod {mode} {new} "
                  f"&& mv -f {new} {remote}'")
-        with open(os.path.join(self.scripts, local), encoding="utf-8") as f:
-            self.must(self.to(f"{AS_ROOT} {place}", input_text=f.read()).returncode)
+        if local == "wrt":
+            text = helper_text(self.scripts)             # with openwrt-lib.sh's owrt_takes_default in it
+        else:
+            with open(os.path.join(self.scripts, local), encoding="utf-8") as f:
+                text = f.read()
+        self.must(self.to(f"{AS_ROOT} {place}", input_text=text).returncode)
 
     def install(self) -> None:
         """The wrt helper, and LuCI's WireGuard Routing page where LuCI is."""

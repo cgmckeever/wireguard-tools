@@ -1020,7 +1020,11 @@ and `appliances/tunnel-puck/scripts/` (on OpenWrt, also
 link address: link addresses are reused, by a reflashed puck or a new puck on
 an old one's subnet. `link` forgets it each time it builds the link, and the
 next connection learns it again; the link itself is authenticated by
-WireGuard's keys.
+WireGuard's keys. That first connection takes whatever key answers
+(`StrictHostKeyChecking=accept-new`): it's trusted because only the puck holding the
+link's WireGuard key can answer at that address, not by checking the key itself. After
+that, a changed key stops ssh (a reflashed puck: run `link`, which forgets the old one).
+The folder is kept 0700 and the file 0600.
 
 **Secrets** never go on a command line. The token and the Wi-Fi password
 travel inside ssh into root-only files, and the jump file goes from the puck to

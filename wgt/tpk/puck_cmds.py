@@ -227,7 +227,10 @@ class PuckCmds(Status):
         r = self.to("puck", "sh -s", input_text=appliance.PROBE, capture=True, quiet_err=True)
         found = appliance.parse(r.stdout or "")
         if r.returncode == 0 and found:
-            log(f"noted in {shown(appliance.update_readme(self.puck_name, found, 'tpk-ctl check'))}")
+            try:
+                log(f"noted in {shown(appliance.update_readme(self.puck_name, found, 'tpk-ctl check'))}")
+            except WgtError as e:
+                log(f"WARN: {e}")
 
     def cmd_port(self, args: List[str]) -> None:
         """The ethernet port: show it, or move it (OpenWrt: out of the LAN bridge to be the

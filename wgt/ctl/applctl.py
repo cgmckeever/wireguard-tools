@@ -25,6 +25,13 @@ def log(msg: str) -> None:
     print(f"==> {msg}", file=sys.stderr, flush=True)
 
 
+def step_failed(rc: int, what: str) -> Stop:
+    """The Stop for a step on a box that failed: which one, and its exit code (the step's own
+    message, on stderr, says why). 255 is ssh's own: the box wasn't reached."""
+    why = "ssh couldn't reach it, or the connection dropped" if rc == 255 else f"exit {rc}"
+    return Stop(rc, f"{_PROG[0]}: {what or 'a step'} failed ({why})")
+
+
 _PROG = ["wgt"]
 
 
@@ -107,7 +114,7 @@ def write_private(path: str, text: str) -> None:
 _LINE = re.compile(r"""\s*([A-Za-z_][A-Za-z0-9_]*)=          # NAME=
                        ("([^"\\$`]|\$HOME\b|\$\{HOME\})*"     # "value", $HOME the only expansion
                        |'[^']*'                          # or 'value'
-                       |[^\s"'$`;#~]*)                    # or a bare word (no ~: the shell expanded it)
+                       |[A-Za-z0-9_.,:/@%+=-]*)          # or a bare word: no ~, no shell metacharacters
                        (\s+\#.*|\s*)$""", re.X)        # a comment after a blank, as the shell reads one
 
 
@@ -140,13 +147,30 @@ def read_settings(path: str) -> Dict[str, str]:
     return found
 
 
+_SECRET_KEY = re.compile(r"KEY|TOKEN|PSK|PASS|SECRET", re.I)
+
+
+def setting_line(key: str, value: str) -> str:
+    """KEY="value" as read_settings reads it back: double quotes where the value has
+    nothing they'd treat specially, else single quotes; a value with both a ' and one of
+    \\ " $ ` (or a line break) can't be written so it reads back, and stops."""
+    if "\n" in value or "\r" in value:
+        die(f"{key}'s value can't hold a line break")
+    if not re.search(r'["\\$`]', value):
+        return f'{key}="{value}"'
+    if "'" not in value:
+        return f"{key}='{value}'"
+    die(f"{key}'s value has a ' and one of \\ \" $ ` too: no quoting in a settings file reads that back")
+
+
 def save_setting(path: str, key: str, value: str) -> None:
-    """KEY="value" in <path>: its first line replaced, else one added at the end."""
+    """KEY="value" in <path>: its first line replaced, else one added at the end. The value is
+    logged unless the key looks like a secret's (KEY, TOKEN, PSK, PASS, SECRET)."""
     with open(path, encoding="utf-8") as f:
         lines = f.read().split("\n")
     if lines and lines[-1] == "":
         lines.pop()
-    line, done = f'{key}="{value}"', False
+    line, done = setting_line(key, value), False
     for i, old in enumerate(lines):
         if old.lstrip().startswith(key + "="):
             lines[i], done = line, True
@@ -155,7 +179,7 @@ def save_setting(path: str, key: str, value: str) -> None:
         lines.append(line)
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
-    log(f'saved {key}="{value}" in {shown(path)}')
+    log(f"saved {key} in {shown(path)}" if _SECRET_KEY.search(key) else f"saved {line} in {shown(path)}")
 
 
 def dry_run() -> bool:
@@ -258,6 +282,9 @@ def read_list(file: str, missing: str, bands: bool = False) -> str:
 
 
 def ago(seconds: str) -> str:
+    """A handshake's age, short. The CLI's is the source of truth: the LuCI pages' ago() and
+    size() (routers/openwrt/scripts/luci/wrt.js, tunnel-puck/scripts/luci/tunnel-puck.js)
+    are kept in step with this and size() by hand."""
     if seconds == "none":
         return "never"
     if not seconds.isdigit():
