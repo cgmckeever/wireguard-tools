@@ -118,6 +118,7 @@ def test_jump_add_with_routes(make_ctx, tmp_path, monkeypatch):
     Path(ctx.paths.wgcf_bin).chmod(0o755)
     ctx.runner = WgcfRunner(ctx.runner.answers, out=Out())
     ctx.files.runner = ctx.runner
+    ctx.clock = lambda: NOW
     exits.cmd_add(ctx, ["lan", str(src)])
     assert ctx.snap.exit("lan").label == "Pat's house" and ctx.snap.exit_routes("lan") == (LAN,)
     calls = ctx.runner.changes()

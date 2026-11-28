@@ -20,6 +20,17 @@ from wgt.errors import WgtError
 NOW = int(time.time())
 
 
+@pytest.fixture
+def make_ctx(make_ctx):
+    """conftest's, with "now" held at NOW: handshakes made NOW - 5 stay fresh however
+    long a loaded run takes to reach the test."""
+    def build(*a, **k):
+        ctx = make_ctx(*a, **k)
+        ctx.clock = lambda: NOW
+        return ctx
+    return build
+
+
 def numbers(ctx):
     return {d.name: d.number for d in ctx.snap.devices}
 
