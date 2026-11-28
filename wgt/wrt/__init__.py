@@ -318,7 +318,10 @@ class Wrt:
                     f"({', '.join(sorted(have.values()))})?")):
                 die("stopped; the router's tunnels are as they were")
         elif not tunnels:
-            die(f"no configs in {shown(home.config_dir(self.name))}: {PROG} {self.name} add <server> makes one")
+            # The rest is put in place all the same (the helper, services, page and firewall,
+            # the kill switch as it was: off on a new router), so a box has it from the start.
+            log(f"no configs in {shown(home.config_dir(self.name))} yet: installing WireGuard Routing "
+                f"without tunnels ({PROG} {self.name} add <server> makes one)")
         self.install()
         payload = []
         for name, f in tunnels:
@@ -432,7 +435,7 @@ def status_text(text: str) -> str:
         label = (name + " *") if mark == "active" else name
         out_lines.append(f"{label:<16} {state:<7} {ago(age):<11} {traffic:<17} {paths.get(name, '')}")
     if not rows:
-        out_lines.append("  none yet (wrt-ctl <router> sync)")
+        out_lines.append("  none yet (wrt-ctl <router> add <server> makes a config, and its tunnel)")
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {keys.get('KILLSWITCH', '?')}   "
                      f"uplink: {keys.get('UPLINK') or 'none'}")
     return "\n".join(out_lines)

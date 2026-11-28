@@ -105,7 +105,7 @@ and back in: a new page shows from the next login.
 | `config` | the settings, and the tunnels the device's configs make |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
-| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page |
+| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page (with no configs yet, all of it but the tunnels: the kill switch stays off) |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |

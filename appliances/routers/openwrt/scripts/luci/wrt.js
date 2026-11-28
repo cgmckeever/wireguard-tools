@@ -92,7 +92,7 @@ return view.extend({
 			]);
 		});
 		if (!rows.length)
-			rows = [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 6 }, _('No tunnels yet: wrt-ctl <router> sync')) ]) ];
+			rows = [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 6 }, _('No tunnels yet: wrt-ctl <router> add <server> on your computer makes one')) ]) ];
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('WireGuard Routing')),

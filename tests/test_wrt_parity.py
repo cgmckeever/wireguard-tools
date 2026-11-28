@@ -26,6 +26,12 @@ def _wifi(text):
     return setup
 
 
+def _no_configs(b):
+    """A router whose device has no configs yet, and none on the router."""
+    import shutil
+    shutil.rmtree(b.store / "devices" / "r1" / "config")
+
+
 STATUS = ("TUNNEL wg_dengar 'up' 30 active wrt: dengar.r1 on dengar\nACTIVE=wg_dengar\nKILLSWITCH=on\n"
           "UPLINK=wwan\n")
 
@@ -46,6 +52,7 @@ SCENARIOS = {
     "init": (["r1", "init"], {}, "", None),
     "init-wifi": (["r1", "init"], {}, "", _wifi("Bespin::correct-horse\n")),
     "sync": (["r1", "sync"], {}, "", None),
+    "sync-no-configs": (["r1", "sync"], {}, "", _no_configs),
     "use": (["r1", "use", "wg_dengar"], {}, "", None),
     "use-none-given": (["r1", "use"], {}, "", None),
     "killswitch": (["r1", "killswitch"], {}, "", _reply("script", "router.sh killswitch", "KILLSWITCH=on\n")),
