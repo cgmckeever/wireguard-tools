@@ -127,3 +127,12 @@ def test_tunnel_names_kept(tmp_path):
     kept = {f: n for n, f in tunnel_names([str(old), str(same)], "r", have)}
     assert kept[str(old)] == "wg_proton_ch902"
     assert kept[str(same)] not in ("wg_proton_ch902", "") and len(kept[str(same)]) <= 15
+
+
+def test_status_says_a_kill_switch_held_off():
+    """Set on, but no tunnels: it's held off, and status says why (not a bare "off")."""
+    from wgt.wrt import status_text
+    got = status_text("ACTIVE=none\nKILLSWITCH=off\nKILLSWITCH_SET=on\nUPLINK=wan\n")
+    assert "kill switch: off (set on: held off while there are no tunnels)" in got
+    assert "kill switch: on " in status_text("ACTIVE=none\nKILLSWITCH=on\nKILLSWITCH_SET=on\n")
+    assert "kill switch: off " in status_text("ACTIVE=none\nKILLSWITCH=off\nKILLSWITCH_SET=off\n")

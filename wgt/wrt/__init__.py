@@ -66,6 +66,7 @@ def usage() -> str:
                                           any other WireGuard interface taking the default route)
 {PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
+                                          (with no tunnels it's held off; on comes back with the first)
 {PROG} [<router>] status                  the tunnels (path, traffic), the one in use, the kill switch, the uplink
 {PROG} [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
 {PROG} [<router>] ssh [<command>]          a shell (or a command) on the router
@@ -436,7 +437,10 @@ def status_text(text: str) -> str:
         out_lines.append(f"{label:<16} {state:<7} {ago(age):<11} {traffic:<17} {paths.get(name, '')}")
     if not rows:
         out_lines.append("  none yet (wrt-ctl <router> add <server> makes a config, and its tunnel)")
-    out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {keys.get('KILLSWITCH', '?')}   "
+    ks = keys.get("KILLSWITCH", "?")
+    if ks == "off" and keys.get("KILLSWITCH_SET") == "on":
+        ks = "off (set on: held off while there are no tunnels)"
+    out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
                      f"uplink: {keys.get('UPLINK') or 'none'}")
     return "\n".join(out_lines)
 

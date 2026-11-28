@@ -10,7 +10,10 @@
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
 #   killswitch [on|off]     on: all traffic required through WireGuard (the blackhole: with
 #                           no tunnel up, no internet); off: traffic is not required through
-#                           WireGuard. No argument: say which.
+#                           WireGuard. No argument: say which. The choice is kept (KS_SET) and
+#                           applied while wrt has a tunnel; with none it's held off, so a
+#                           router with nothing to go through never blocks its LAN unseen.
+#   killswitch apply        the choice applied as things are now (sync runs it)
 # The router's tunnels are wg_* interfaces in zone wr_tun (one up at a time: its routes go
 # in wrt's table, which the LAN looks up first). The kill switch is wrt's own rules, first
 # in the firewall so nothing of the router's own comes before them: wr_tun_ok lets the LAN
@@ -20,6 +23,7 @@
 set -e
 DIR=/etc/wrt
 ACTIVE=$DIR/active
+KS_SET=$DIR/killswitch      # on|off: the choice; none yet: the rules' state, as before
 
 say() { echo "wrt: $*" >&2; logger -t wrt "$*" 2>/dev/null || true; }
 # tunnels: wrt's tunnels: interfaces named wg_*, whose peer wrt described ("wrt: ..."), so a
@@ -97,6 +101,7 @@ path() {
 }
 
 killswitch_on() { [ "$(uci -q get firewall.wr_block.enabled)" = 1 ]; }
+ks_chosen() { if [ -f "$KS_SET" ]; then [ "$(cat "$KS_SET")" = on ]; else killswitch_on; fi; }
 
 # switch <1|0>: wrt's block rules on and its bypasses off, or the other way round.
 switch() {
@@ -108,14 +113,34 @@ switch() {
     else /etc/init.d/wrt-killswitch disable 2>/dev/null || true; fi
 }
 
+# ks_apply: the rules as chosen, while wrt has a tunnel; off with none. 0: they changed.
+ks_apply() {
+    if ks_chosen && [ -n "$(tunnels)" ]; then want=1; else want=0; fi
+    if killswitch_on; then now=1; else now=0; fi
+    [ "$now" != "$want" ] || return 1
+    switch "$want"
+}
+
 killswitch() {
     case "${1:-}" in
-        '') if killswitch_on; then echo "KILLSWITCH=on"; else echo "KILLSWITCH=off"; fi; return 0 ;;
-        on|off) uci -q get firewall.wr_block >/dev/null || { say "no kill switch here yet (wrt-ctl sync makes it)"; exit 1; } ;;
+        '') if killswitch_on; then echo "KILLSWITCH=on"; else echo "KILLSWITCH=off"; fi
+            if ks_chosen; then echo "KILLSWITCH_SET=on"; else echo "KILLSWITCH_SET=off"; fi
+            return 0 ;;
+        on|off|apply) uci -q get firewall.wr_block >/dev/null || { say "no kill switch here yet (wrt-ctl sync makes it)"; exit 1; } ;;
         *) echo "usage: $0 killswitch [on|off]" >&2; exit 2 ;;
     esac
-    if [ "$1" = on ]; then switch 1; say "kill switch on: all traffic required through WireGuard"
-    else switch 0; say "kill switch off: traffic is not required through WireGuard"; fi
+    if [ "$1" = apply ]; then
+        if ks_apply; then
+            if killswitch_on; then say "kill switch on again: wrt has a tunnel"
+            else say "kill switch held off: wrt has no tunnels (it comes back on with the first)"; fi
+        fi
+        return 0
+    fi
+    mkdir -p "$DIR"; echo "$1" > "$KS_SET"
+    ks_apply || true
+    if [ "$1" = off ]; then say "kill switch off: traffic is not required through WireGuard"
+    elif killswitch_on; then say "kill switch on: all traffic required through WireGuard"
+    else say "kill switch set to on, held off while wrt has no tunnels: it comes on with the first (wrt-ctl add)"; fi
 }
 
 use() {

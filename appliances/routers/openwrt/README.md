@@ -43,6 +43,12 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   already open when it goes on can carry on until they close. It also keeps the LAN
   from the router's other zones (a guest network, say), and from a hotel's login
   page: turn it off to log in, then on.
+  - **With no tunnels, it's held off.** A router with nothing to go through would block
+    its LAN with nothing to show why, so while wrt has no tunnels (a new router, or the
+    last config removed) the switch is off whatever you chose. Your choice is kept
+    (`/etc/wrt/killswitch`) and comes back with the first tunnel's `sync`; meanwhile
+    `status` and the page say "set on, held off". A tunnel that's down, or **No tunnel**,
+    doesn't count: with tunnels there, on means on.
 - **DNS goes through the tunnel too.** LAN devices ask the router, and the router's
   own lookups (dnsmasq asking upstream for them) are marked and follow wrt's table:
   with a tunnel in use they go through it, to its DNS server (WARP's 1.1.1.1, Proton's
@@ -105,7 +111,7 @@ and back in: a new page shows from the next login.
 | `config` | the settings, and the tunnels the device's configs make |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
-| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page (with no configs yet, all of it but the tunnels: the kill switch stays off) |
+| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page (with no configs yet, all of it but the tunnels: the kill switch is held off) |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |
@@ -157,7 +163,7 @@ for now, another WireGuard interface that takes the default route
 | uci `network.wr_dns`, `wr_dns6`; `/usr/share/nftables.d/chain-pre/mangle_output/91-wrt-dns.nft` | `sync` | the router's own DNS: fw4 marks it (0x2600), and marked traffic looks up table 2600 first |
 | uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_tun_ok`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's two rules ahead of everything |
 | uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device network through a tunnel |
-| `/etc/wrt/` | `sync`, `use` | the tunnels' configs (mode 600) and descriptions, the one in use |
+| `/etc/wrt/` | `sync`, `use`, `killswitch` | the tunnels' configs (mode 600) and descriptions, the one in use, the kill switch as chosen |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |

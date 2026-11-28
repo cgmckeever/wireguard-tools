@@ -274,6 +274,7 @@ do_sync() {
             else log "the tunnel in use ($active) changed: bringing it up again"; ifup "$active"; fi ;;
     esac
     services
+    helper killswitch apply          # held off with no tunnels; as chosen again with one
     if [ -n "$wanted" ]; then log "tunnels:$wanted (wrt-ctl use <tunnel> brings one up)"
     else log "no tunnels (no configs in the device's folder)"; fi
 }
@@ -418,7 +419,7 @@ do_undo() {
     for x in wrt-tunnel wrt-killswitch; do [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }; done
     rm -f "${HOTPLUG:?}" "${HELPER:?}" /usr/local/sbin/wrt-status /www/luci-static/resources/view/wrt.js \
           /usr/share/luci/menu.d/luci-app-wrt.json /usr/share/rpcd/acl.d/luci-app-wrt.json
-    rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active"
+    rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active" "$DIR/killswitch"
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload
     ubus call network reload
     ! uci -q show travelmate 2>/dev/null | grep -Eq '^travelmate\.(owrt|tpk|wr)_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"

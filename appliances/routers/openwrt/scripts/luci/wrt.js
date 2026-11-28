@@ -76,7 +76,7 @@ return view.extend({
 	},
 
 	render: function(s) {
-		var self = this, on = s.KILLSWITCH == 'on';
+		var self = this, on = s.KILLSWITCH == 'on', set = (s.KILLSWITCH_SET || s.KILLSWITCH) == 'on';
 
 		var rows = s.tunnels.map(function(t) {
 			return E('tr', { 'class': 'tr' }, [
@@ -102,11 +102,13 @@ return view.extend({
 					E('tr', { 'class': 'tr' }, [
 						E('td', { 'class': 'td left', 'width': '33%' }, _('Kill switch')),
 						E('td', { 'class': 'td left' }, [
-							on ? _('on: all traffic required through WireGuard') : _('off: traffic is not required through WireGuard'), ' ',
+							on ? _('on: all traffic required through WireGuard')
+								: set ? _('off for now: set to on, but held off while there are no tunnels (it comes on with the first)')
+								: _('off: traffic is not required through WireGuard'), ' ',
 							E('button', {
-								'class': 'btn cbi-button ' + (on ? 'cbi-button-reset' : 'cbi-button-apply'),
-								'click': function() { return self.run([ 'killswitch', on ? 'off' : 'on' ]); }
-							}, on ? _('Turn off') : _('Turn on'))
+								'class': 'btn cbi-button ' + (set ? 'cbi-button-reset' : 'cbi-button-apply'),
+								'click': function() { return self.run([ 'killswitch', set ? 'off' : 'on' ]); }
+							}, set ? _('Turn off') : _('Turn on'))
 						])
 					]),
 					E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Uplink now')), E('td', { 'class': 'td left' }, s.UPLINK || _('none')) ])
