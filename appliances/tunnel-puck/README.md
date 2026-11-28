@@ -1011,14 +1011,14 @@ the gateway through a pipe.
 |---|---|---|
 | uci `network.wgpk_<gateway>`, `wgpke_<gateway>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
 | uci `firewall.tpk_zone`, `tpk_fwd_wan` | `link` | the links' and jumps' zone, and its way to wan (where every uplink is) |
-| an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network tunnel-puck makes (`tpk_wwan`, `tpk_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
+| an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network it makes (the box's Wi-Fi `owrt_wwan`, the port's `tpk_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
 | `/etc/init.d/tunnel-puck`, `/etc/init.d/tunnel-puck-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
 | `/usr/local/sbin/tunnel-puck-port` | `link` | moves the port, and puts an uplink in tunnel-puck's zone (beside `tunnel-puck-exit`) |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
-| uci `travelmate.tpk_up_*`, `wireless.tpk_sta_*` | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
-| uci `network.tpk_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
-| `/etc/tunnel-puck/stations-was` | `wifi add`, `wifi sync` | how the router's own stations were, for `wifi remove all` |
+| uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
+| uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
+| `/etc/owrt/stations-was` | `wifi add`, `wifi sync` | how the router's own stations were, for `wifi remove all` |
 | uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | the port as the uplink, and the port it took from the LAN bridge |
 | LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |
 

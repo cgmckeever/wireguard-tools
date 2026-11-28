@@ -11,4 +11,26 @@ ssh root@r1.lan ()
   on root@r1.lan: router.sh check  [DEVICE='r1']
 ssh root@r1.lan ()
   on root@r1.lan: date +%s
+ssh root@r1.lan ()
+  on root@r1.lan: 
+m=$(cat /tmp/sysinfo/model 2>/dev/null || tr -d '\000' < /proc/device-tree/model 2>/dev/null || echo unknown)
+echo "MODEL=$m"
+if [ -f /etc/openwrt_release ]; then
+    . /etc/openwrt_release
+    echo "OS=$DISTRIB_DESCRIPTION ($DISTRIB_TARGET)"
+    d=$(uci -q get network.wan.device)
+    if [ -n "$d" ] && [ -e "/sys/class/net/$d" ]; then
+        if [ "$(uci -q get network.wan.disabled)" = 1 ] && uci -q show network | grep -q "\.ports=.*'$d'"; then
+            echo "PORTS=2: the wan port ($d) is a LAN port now"
+        else
+            echo "PORTS=2: one LAN, and the wan port ($d) for a wired uplink"
+        fi
+    elif [ -f /etc/tunnel-puck/port-lan ]; then
+        echo "PORTS=1: the uplink now (tunnel-puck's port step)"
+    else
+        echo "PORTS=1: the LAN"
+    fi
+else
+    echo "OS=$(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}")"
+fi
 --- files

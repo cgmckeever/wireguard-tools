@@ -400,7 +400,7 @@ do_check() {
         esac
     done
     others=$(owrt_wifi_foreign | awk '{printf "%s%s", s, $0; s = ", "}')
-    [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (with wrt's Wi-Fi, Travelmate switches them on and off)"
+    [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (once the box's wifi.conf is synced, Travelmate switches them on and off)"
     [ "$CLASHES" = 0 ] && pass "nothing clashes with wrt"
     return "$CLASHES"
 }
@@ -429,7 +429,7 @@ do_undo() {
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active"
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload
     ubus call network reload
-    ! uci -q get network.wr_wwan >/dev/null || log "kept: wrt's Wi-Fi uplink wr_wwan, in wan (wifi remove all takes it)"
+    ! uci -q show travelmate 2>/dev/null | grep -q '^travelmate\.owrt_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
     log "undone"
 }
 

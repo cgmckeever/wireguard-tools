@@ -11,7 +11,7 @@ import sys
 import time
 from typing import List
 
-from ..ctl import home
+from ..ctl import appliance, home
 from ..errors import WgtError
 from .core import (
     Stop,
@@ -224,7 +224,17 @@ class PuckCmds(Status):
         rc = self.run("puck", "puck.sh", "check")[0]
         log("nothing on the puck clashes with tunnel-puck" if rc == 0 else
             "fix each CLASH above before init (WARN and INFO are for your information)")
+        self.note_appliance()
         return rc
+
+    def note_appliance(self) -> None:
+        """What the box is, in its README.md's block (appliance.py): for people, never read."""
+        if self.dry:
+            return
+        r = self.to("puck", appliance.PROBE, capture=True, quiet_err=True, stdin=subprocess.DEVNULL)
+        found = appliance.parse(r.stdout or "")
+        if r.returncode == 0 and found:
+            log(f"noted in {shown(appliance.update_readme(self.puck_name, found, 'tpk-ctl check'))}")
 
     def cmd_port(self, args: List[str]) -> None:
         """The ethernet port: show it, or move it (OpenWrt: out of the LAN bridge to be the

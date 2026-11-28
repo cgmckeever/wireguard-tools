@@ -4,6 +4,9 @@ fleet/openwrt/, merging a box that was in both."""
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 
 from wgt.ctl import home
@@ -75,3 +78,24 @@ def test_move_never_overwrites(store):
     assert (store / "fleet" / "appliances" / "x" / "puck" / "puck.conf").read_text() == "NEW"
     assert (store / "fleet" / "pucks" / "x" / "puck.conf").read_text() == "OLD"
     assert any("is there already" in line for line in said)
+
+
+def test_readme_block_keeps_the_persons_notes(store):
+    from wgt.ctl import appliance
+    put(store / "fleet" / "appliances" / "gl" / "puck" / "puck.conf", "")
+    put(store / "fleet" / "appliances" / "gl" / "puck" / "gateways" / "bossk.conf", "")
+    put(store / "fleet" / "appliances" / "gl" / "router" / "router.conf", "")
+    found = appliance.parse("MODEL=GL.iNet GL-AR300M16\nOS=OpenWrt 25.12.6 (ath79/generic)\n"
+                            "PORTS=2: one LAN, and the wan port (eth1) for a wired uplink\nJUNK=x\n")
+    path = appliance.update_readme("gl", found, "wrt-ctl check", now=0)
+    text = Path(path).read_text()
+    assert text.startswith("# gl\n") and appliance.MARK in text
+    assert "| Model | GL.iNet GL-AR300M16 |" in text
+    assert "| Roles | puck (`tpk-ctl gl`; gateways: bossk), router (`wrt-ctl gl`) |" in text
+    mine = "# gl\n\nIn the hall closet.\n"
+    Path(path).write_text(mine + "\n" + appliance.MARK + text.split(appliance.MARK, 1)[1])
+    appliance.update_readme("gl", {"MODEL": "other"}, "tpk-ctl check", now=0)
+    again = Path(path).read_text()
+    assert again.startswith(mine) and again.count(appliance.MARK) == 1
+    assert "| Model | other |" in again and "GL-AR300M16" not in again
+    assert oct(os.stat(path).st_mode & 0o777) == "0o600"

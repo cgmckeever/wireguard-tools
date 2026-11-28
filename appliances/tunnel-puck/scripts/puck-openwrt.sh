@@ -4,8 +4,8 @@
 #
 # tunnel-puck changes only what's its own, by name: the interfaces it names
 # (wgpk_<gateway>, wgpke_<gateway>, ...) and their peers (<interface>_peer), and uci sections
-# named tpk_* (firewall tpk_zone, tpk_fwd_wan; network tpk_wwan, tpk_wan; wireless
-# tpk_sta_*), and the uplink networks it makes put in the router's wan zone (and taken out
+# named tpk_* (firewall tpk_zone, tpk_fwd_wan; network tpk_wan), the box's Wi-Fi (owrt_*,
+# shared with wrt: openwrt-lib.sh), and the uplink networks it makes put in the router's wan zone (and taken out
 # again). Everything else is read, never written. Each interface's
 # /etc/wireguard/<interface>.conf stays the description of it (as on Debian);
 # target_wg_apply turns it into netifd's settings.
@@ -256,8 +256,8 @@ target_check() {
         esac
     done
     others=$(owrt_wifi_foreign | awk '{printf "%s%s", s, $0; s = ", "}')
-    [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (with tunnel-puck's Wi-Fi, Travelmate switches them on and off; wifi remove all puts them as they were)"
-    foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -v '^tpk_up_' | tr '\n' ' ')
+    [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (once the box's wifi.conf is synced, Travelmate switches them on and off; wifi remove all puts them as they were)"
+    foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -v '^owrt_up_\|^tpk_up_\|^wr_up_' | tr '\n' ' ')
     [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
     wp=$(uci -q get network.wan.device || true)
     if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
@@ -292,10 +292,10 @@ target_undo() {
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload    # LuCI's tunnel-puck page gone from its menu
     rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
-    # The links' zone goes; tunnel-puck's Wi-Fi uplink (tpk_wwan, in wan) stays with the Wi-Fi.
+    # The links' zone goes; the box's Wi-Fi (owrt_*) stays: it isn't the puck's alone.
     for s in tpk_fwd_wan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
     nft delete table inet tunnel_puck 2>/dev/null || true
-    ! uci -q get network.tpk_wwan >/dev/null || log "kept: tunnel-puck's Wi-Fi (tpk_sta_*, tpk_wwan; wifi remove all takes it)"
+    ! uci -q show travelmate 2>/dev/null | grep -q '^travelmate\.owrt_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
 }

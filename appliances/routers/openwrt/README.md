@@ -131,8 +131,8 @@ sections named `wr_*`, and `/etc/wrt`.
 | `/etc/wrt/` | `sync`, `use` | the tunnels' configs (mode 600) and descriptions, the one in use |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
-| uci `travelmate.wr_up_*`, `wireless.wr_sta_*`, `/etc/wrt/stations-was` | `wifi` | as tunnel-puck's Wi-Fi does ([shared code](#the-shared-code)) |
-| uci `network.wr_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
+| uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |
+| uci `network.owrt_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
 
 ## A Router That's Also a Tunnel Puck
 
@@ -162,7 +162,7 @@ LAN. They keep out of each other's way:
 ## The Shared Code
 
 Every uplink is in the router's **wan zone**: the router's own, and any network a tool
-makes for one (wrt's `wr_wwan`, tunnel-puck's `tpk_wwan` and `tpk_wan`), as Travelmate
+makes for one (the box's Wi-Fi uplink `owrt_wwan`, tunnel-puck's port `tpk_wan`), as Travelmate
 puts its own. So whatever forwards to wan (a puck's jumps, wrt's way out) reaches the
 uplink in use, and a puck and a wrt router can share a box. Adding that entry, and
 taking it out again, is the one change the tools make to a section that isn't theirs.
@@ -175,8 +175,10 @@ it starts, so `init` restarts the network once), firewall helpers, and Wi-Fi thr
 Travelmate. Travelmate's own way: one uplink network, and its list of uplinks; a
 station the router already has for a listed network is used as it is, one is made
 only where there's none, and every station stays in LuCI (Travelmate switches off
-the ones it isn't using). Each tool gives it its own names (tunnel-puck's `tpk_*`,
-wrt's `wr_*`).
+the ones it isn't using). The Wi-Fi's names are the box's, not a tool's (`owrt_*`,
+notes in `/etc/owrt/`): tunnel-puck and wrt sync the same `wifi.conf` to the same
+result, and an older install's `tpk_*` or `wr_*` Wi-Fi is renamed at the next change.
+Each tool's other sections keep its own prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).
 
 ## Notes
 

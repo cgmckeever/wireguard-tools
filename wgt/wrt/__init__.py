@@ -17,7 +17,7 @@ import sys
 import time
 from typing import Dict, List, Optional, Tuple
 
-from ..ctl import home
+from ..ctl import appliance, home
 from ..errors import WgtError
 from ..tpk.core import (
     Stop,
@@ -227,6 +227,15 @@ class Wrt:
                 text += f.read()
         r = self.to(f"{AS_ROOT} sh -s -- {step} {joined}", input_text=text, capture=capture)
         return r.returncode, r.stdout or ""
+
+    def note_appliance(self) -> None:
+        """What the box is, in its README.md's block (appliance.py): for people, never read."""
+        if self.dry:
+            return
+        r = self.to(appliance.PROBE, capture=True)
+        found = appliance.parse(r.stdout or "")
+        if r.returncode == 0 and found:
+            log(f"noted in {shown(appliance.update_readme(self.name, found, 'wrt-ctl check'))}")
 
     def clock_check(self) -> None:
         """The router's clock against this machine's: a router without a battery keeps its
@@ -449,10 +458,11 @@ def dispatch(args: List[str], repo: str) -> int:
         w.cmd_config()
     elif cmd == "check":
         rc = w.run("check")[0]
-        w.clock_check()
         if rc == 255:
             log(f"couldn't reach {w.name} ({w.ssh})")
             return rc
+        w.clock_check()
+        w.note_appliance()
         log("nothing on the router clashes with wrt" if rc == 0 else "fix each CLASH above first")
         return rc
     elif cmd == "init":

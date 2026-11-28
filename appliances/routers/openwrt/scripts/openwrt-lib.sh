@@ -6,6 +6,9 @@
 #   OWNER     its name in messages (tunnel-puck, wrt); CTL, its command (tpk-ctl, wrt-ctl)
 #   THING     what the router is to it (puck, router); OWN_DIR, its notes (/etc/tunnel-puck)
 
+W=owrt                  # the box's Wi-Fi names, whichever tool writes them (not OWN)
+WDIR=/etc/owrt          # and its Wi-Fi notes
+
 # --- packages and the clock ---
 
 # sync_clock: apk refuses its package lists while the clock is at the image's build
@@ -106,16 +109,18 @@ fw_commit() {
 # --- Wi-Fi, through Travelmate ---
 #
 # Travelmate's own way: one uplink network that every station is on (the router's, as
-# wwan, if it has one; else ${OWNER}'s ${OWN}_wwan, in the wan zone), and a list of uplinks
-# it picks from (travelmate.${OWN}_up_<n>_<radio>, one per network in wifi.conf and radio).
-# A station the router already has for that network is used as it is; ${OWNER} makes
-# one (wireless.${OWN}_sta_<n>_<radio>) only where there's none. Travelmate switches each
+# wwan, if it has one; else ${W}_wwan, in the wan zone), and a list of uplinks it picks
+# from (travelmate.${W}_up_<n>_<radio>, one per network in wifi.conf and radio). A station
+# the router already has for that network is used as it is; one is made
+# (wireless.${W}_sta_<n>_<radio>) only where there's none. The names are the box's, not
+# a tool's (W, WDIR): tunnel-puck and wrt sync the same wifi.conf to the same result. Travelmate switches each
 # station on while it uses it and off otherwise, so the others show in LuCI, disabled;
 # STATIONS_WAS notes how each of the router's own was, for wifi remove all.
 
-# notes: where they are, from the target's OWN_DIR (set after this file is read, so
-# worked out when used). STATIONS_OFF: stations an older tunnel-puck set aside, put back.
-notes() { STATIONS_WAS="${OWN_DIR:?}/stations-was" STATIONS_OFF="${OWN_DIR:?}/stations-off"; }
+# notes: STATIONS_WAS, how the router's own stations were (/etc/owrt: the box's, whichever
+# tool); STATIONS_OFF, stations an older tunnel-puck set aside, put back (its OWN_DIR, set
+# after this file is read, so worked out when used).
+notes() { STATIONS_WAS="$WDIR/stations-was" STATIONS_OFF="${OWN_DIR:?}/stations-off"; }
 
 owrt_has_wifi() { [ -x /etc/init.d/travelmate ]; }
 need_trm() { owrt_has_wifi || die "Wi-Fi needs Travelmate (${CTL} init installs it)"; }
@@ -135,14 +140,14 @@ connected() {
 # station_on <radio> <ssid>: the station for that network on that radio, if any: the
 # router's own first, then ${OWNER}'s.
 station_on() {
-    for x in $(owrt_wifi_foreign | cut -d' ' -f1) $(stations | cut -d: -f1 | grep "^${OWN}_sta_"); do
+    for x in $(owrt_wifi_foreign | cut -d' ' -f1) $(stations | cut -d: -f1 | grep "^${W}_sta_"); do
         [ "$(uci -q get "wireless.$x.device")" = "$1" ] && [ "$(uci -q get "wireless.$x.ssid")" = "$2" ] && { echo "$x"; return 0; }
     done
     return 0
 }
 # uplinks: ${OWNER}'s uplink entries, "<section>:<ssid>".
 uplinks() {
-    uci -q show travelmate | sed -n "s/^travelmate\.\(${OWN}_up_[^.]*\)=uplink\$/\1/p" | while read -r u; do
+    uci -q show travelmate | sed -n "s/^travelmate\.\(${W}_up_[^.]*\)=uplink\$/\1/p" | while read -r u; do
         printf '%s:%s\n' "$u" "$(uci -q get "travelmate.$u.ssid")"
     done
 }
@@ -165,7 +170,49 @@ owrt_wifi_list() {
 }
 
 # owrt_wifi_foreign: the router's own stations, which Travelmate takes charge of (${CTL} asks first).
-owrt_wifi_foreign() { stations | awk -F: -v own="${OWN}_sta_" 'index($1, own) != 1 {print $1 " (" substr($0, length($1) + 2) ")"}'; }
+owrt_wifi_foreign() {
+    stations | awk -F: -v own="${W}_sta_" 'index($1, own) != 1 && index($1, "tpk_sta_") != 1 && index($1, "wr_sta_") != 1 {
+        print $1 " (" substr($0, length($1) + 2) ")"}'
+}
+
+# owrt_wifi_adopt: an older tool's own Wi-Fi names (tpk_*, wr_*: Travelmate's uplinks, the
+# stations, the uplink network, the notes) become the box's (${W}_*, $WDIR). Two lists'
+# entries with the same name keep the first; wifi sync puts the whole list back.
+owrt_wifi_adopt() {
+    oc=""
+    for op in tpk wr; do
+        for os_ in $(uci -q show travelmate | sed -n "s/^travelmate\.\(${op}_up_[0-9][^.=]*\)=uplink\$/\1/p"); do
+            ot="${W}${os_#"$op"}"
+            if uci -q get "travelmate.$ot" >/dev/null; then uci delete "travelmate.$os_"; else uci rename "travelmate.$os_=$ot"; fi
+            oc=1
+        done
+        for os_ in $(uci -q show wireless | sed -n "s/^wireless\.\(${op}_sta_[0-9][^.=]*\)=wifi-iface\$/\1/p"); do
+            ot="${W}${os_#"$op"}"
+            if uci -q get "wireless.$ot" >/dev/null; then uci delete "wireless.$os_"; else uci rename "wireless.$os_=$ot"; fi
+            oc=1
+        done
+        if uci -q get "network.${op}_wwan" >/dev/null; then
+            if uci -q get "network.${W}_wwan" >/dev/null; then uci delete "network.${op}_wwan"
+            else uci rename "network.${op}_wwan=${W}_wwan"; fi
+            for ox in $(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.network='${op}_wwan'\$/\1/p"); do
+                uci set "wireless.$ox.network=${W}_wwan"
+            done
+            [ "$(uci -q get travelmate.global.trm_iface)" != "${op}_wwan" ] || uci set "travelmate.global.trm_iface=${W}_wwan"
+            uci commit network
+            owrt_uplink_out "${op}_wwan"
+            owrt_uplink_in "${W}_wwan"
+            oc=1
+        fi
+        for od in /etc/tunnel-puck /etc/wrt; do
+            [ -f "$od/stations-was" ] || continue
+            mkdir -p "$WDIR"
+            if [ -f "$WDIR/stations-was" ]; then rm -f "$od/stations-was"; else mv "$od/stations-was" "$WDIR/stations-was"; fi
+        done
+    done
+    [ -n "$oc" ] || return 0
+    uci commit travelmate; uci commit wireless
+    log "Wi-Fi: an older tunnel-puck's or wrt's names are the box's now (${W}_*), whichever tool syncs it"
+}
 
 # stations_back_aside: stations an older ${OWNER} set aside (saved, then removed), back.
 stations_back_aside() {
@@ -179,7 +226,7 @@ stations_back_aside() {
 }
 
 # uplink_net: Travelmate's uplink network: the one the router's own stations are on; else
-# the one chosen before; else ${OWNER}'s ${OWN}_wwan, made with its zone.
+# the one chosen before; else ${OWNER}'s ${W}_wwan, made with its zone.
 uplink_net() {
     for x in $(owrt_wifi_foreign | cut -d' ' -f1); do
         n=$(uci -q get "wireless.$x.network" || true)
@@ -187,20 +234,21 @@ uplink_net() {
     done
     n=$(uci -q get travelmate.global.trm_iface || true)
     if [ -n "$n" ] && uci -q get "network.$n" >/dev/null && [ "$(uci -q get travelmate.global.trm_enabled)" = 1 ]; then echo "$n"; return 0; fi
-    if ! uci -q get network.${OWN}_wwan >/dev/null; then
-        uci set network.${OWN}_wwan=interface
-        uci set network.${OWN}_wwan.proto=dhcp
-        uci set network.${OWN}_wwan.metric=600     # behind a wired uplink when both work
+    if ! uci -q get network.${W}_wwan >/dev/null; then
+        uci set network.${W}_wwan=interface
+        uci set network.${W}_wwan.proto=dhcp
+        uci set network.${W}_wwan.metric=600     # behind a wired uplink when both work
         uci commit network
     fi
-    owrt_uplink_in "${OWN}_wwan" >&2
-    echo ${OWN}_wwan
+    owrt_uplink_in "${W}_wwan" >&2
+    echo ${W}_wwan
 }
 
 # wifi_base: Travelmate on, on its uplink network; how the router's own stations were, noted once.
 wifi_base() {
     notes
     owrt_uplink_migrate
+    owrt_wifi_adopt
     stations_back_aside
     if [ ! -f "$STATIONS_WAS" ]; then
         mkdir -p "${STATIONS_WAS%/*}"
@@ -211,20 +259,20 @@ wifi_base() {
     uci set "travelmate.global.trm_iface=$UPNET"
     uci set travelmate.global.trm_captive=0
     uci commit travelmate
-    [ "$UPNET" = ${OWN}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
-    [ "$UPNET" = ${OWN}_wwan ] || uplink_net_gone      # ${OWNER}'s own, not needed now
+    [ "$UPNET" = ${W}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
+    [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # ${OWNER}'s own, not needed now
 }
 
 # wifi_entry <n> <ssid> <password or empty>: on each radio, the router's station for it
-# (as it is) or ${OWNER}'s ${OWN}_sta_<n>_<radio>, and the uplink entry ${OWN}_up_<n>_<radio>.
+# (as it is) or ${OWNER}'s ${W}_sta_<n>_<radio>, and the uplink entry ${W}_up_<n>_<radio>.
 wifi_entry() {
     case "$2" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
     for r in $(radios); do
         x=$(station_on "$r" "$2")
         case "$x" in
-            ''|${OWN}_sta_*)
-                x="${OWN}_sta_$1_$r"
+            ''|${W}_sta_*)
+                x="${W}_sta_$1_$r"
                 uci set "wireless.$x=wifi-iface"
                 uci set "wireless.$x.device=$r"
                 uci set "wireless.$x.mode=sta"
@@ -234,9 +282,9 @@ wifi_entry() {
                 else uci set "wireless.$x.encryption=none"; fi
                 uci set "wireless.$x.disabled=1" ;;        # Travelmate turns on the one it uses
             *) log "Wi-Fi '$2' on $r: the router's own station $x, as it is"
-               ! uci -q get "wireless.${OWN}_sta_$1_$r" >/dev/null || uci delete "wireless.${OWN}_sta_$1_$r" ;;    # no duplicate
+               ! uci -q get "wireless.${W}_sta_$1_$r" >/dev/null || uci delete "wireless.${W}_sta_$1_$r" ;;    # no duplicate
         esac
-        u="${OWN}_up_$1_$r"
+        u="${W}_up_$1_$r"
         uci set "travelmate.$u=uplink"
         uci set "travelmate.$u.device=$r"
         uci set "travelmate.$u.ssid=$2"
@@ -254,13 +302,13 @@ wifi_apply() {
     log "Wi-Fi and Travelmate restart in a second (a session over Wi-Fi may drop for a moment)"
 }
 
-# uplink_net_gone: ${OWNER}'s own uplink network ${OWN}_wwan gone, and out of the wan zone.
+# uplink_net_gone: ${OWNER}'s own uplink network ${W}_wwan gone, and out of the wan zone.
 uplink_net_gone() {
     owrt_uplink_migrate
-    owrt_uplink_out ${OWN}_wwan
-    uci -q get network.${OWN}_wwan >/dev/null || return 0
-    uci delete network.${OWN}_wwan; uci commit network
-    log "${OWNER}'s Wi-Fi uplink network ${OWN}_wwan gone"
+    owrt_uplink_out ${W}_wwan
+    uci -q get network.${W}_wwan >/dev/null || return 0
+    uci delete network.${W}_wwan; uci commit network
+    log "${OWNER}'s Wi-Fi uplink network ${W}_wwan gone"
 }
 
 # wifi_off: none of ${OWNER}'s uplinks left: Travelmate off, the router's own stations
@@ -288,7 +336,7 @@ wifi_off() {
 # owrt_wifi_bootstrap: no uplink yet, and a Wi-Fi list: the first network's station on by
 # itself, without Travelmate (not installed yet: OpenWrt's own Wi-Fi client joins it), so
 # init can reach the package lists. wifi sync later hands the same station,
-# ${OWN}_sta_1_<radio>, to Travelmate. The router's own access points are left as they are.
+# ${W}_sta_1_<radio>, to Travelmate. The router's own access points are left as they are.
 owrt_wifi_bootstrap() {
     ip -4 route show default | grep -q . && return 0
     first=$(printf '%s\n' "${WIFI_LIST:-}" | grep -v '^#' | grep . | head -n 1)
@@ -298,7 +346,7 @@ owrt_wifi_bootstrap() {
     [ -n "$r" ] || die "no uplink, and no Wi-Fi radio to join '$ssid' with: plug the wan port into a network"
     log "no uplink: joining Wi-Fi '$ssid' (wifi.conf's first) on $r, so init can download"
     UPNET=$(uplink_net)
-    x="${OWN}_sta_1_$r"
+    x="${W}_sta_1_$r"
     uci set "wireless.$x=wifi-iface"
     uci set "wireless.$x.device=$r"
     uci set "wireless.$x.mode=sta"
@@ -316,12 +364,12 @@ owrt_wifi_bootstrap() {
     log "online through Wi-Fi '$ssid' ($(ip -4 route show default | awk '{print $5; exit}'))"
 }
 
-next_entry() { uplinks | sed -n "s/^${OWN}_up_\\([0-9]*\\)_.*/\\1/p" | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }
+next_entry() { uplinks | sed -n "s/^${W}_up_\\([0-9]*\\)_.*/\\1/p" | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }
 
 owrt_wifi_add() {
     need_trm; need WIFI_SSID
     wifi_base
-    n=$(uplinks | awk -F: -v x="$WIFI_SSID" -v own="${OWN}_up_" 'substr($0, length($1) + 2) == x {$1 = substr($1, length(own) + 1); sub(/_.*/, "", $1); print $1; exit}')
+    n=$(uplinks | awk -F: -v x="$WIFI_SSID" -v own="${W}_up_" 'substr($0, length($1) + 2) == x {$1 = substr($1, length(own) + 1); sub(/_.*/, "", $1); print $1; exit}')
     [ -n "$n" ] || n=$(next_entry)
     wifi_entry "$n" "$WIFI_SSID" "$WIFI_PSK"
     WIFI_PSK=""
@@ -348,7 +396,7 @@ $WIFI_LIST
 EOF
     WIFI_LIST=""
     while IFS=: read -r x ssid; do
-        case "$x" in ${OWN}_sta_*) ;; *) continue ;; esac
+        case "$x" in ${W}_sta_*) ;; *) continue ;; esac
         printf '%s\n' "$keep" | grep -qxF -- "$ssid" && continue
         d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
         if [ -n "$d" ] && [ "$d" = "$up" ]; then
@@ -378,7 +426,7 @@ $(uplinks)
 EOF
     [ -n "$found" ] || { log "no Wi-Fi of ${OWNER}'s named '$WIFI_SSID' (${CTL} wifi lists them)"; return 0; }
     for u in $found; do
-        ssid=$(uci -q get "travelmate.$u.ssid"); x="${OWN}_sta_${u#${OWN}_up_}"
+        ssid=$(uci -q get "travelmate.$u.ssid"); x="${W}_sta_${u#${W}_up_}"
         uci delete "travelmate.$u"
         if uci -q get "wireless.$x" >/dev/null; then uci delete "wireless.$x"; log "removed Wi-Fi '$ssid' ($x)"
         else log "Wi-Fi '$ssid' off Travelmate's list (the router's own station stays)"; fi
