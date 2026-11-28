@@ -15,7 +15,8 @@ One server:
   wgt-ctl SERVER move [--to ADDRESS] [--user U] [--branch B] [--yes] [-- setup flags]
                                         rebuild it from its own backup, on a new machine or in
                                         place: backup, down, restore (with the setup flags), test,
-                                        then (--to) point the list at it and tear the old one down
+                                        then (--to) point the list at it and offer to tear the old
+                                        one down (asked at a terminal, even with --yes)
 
 Every server, in turn:
   wgt-ctl all <wgt command> | pull | backup | branch <b> | sync

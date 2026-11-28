@@ -201,7 +201,8 @@ def _move_box(src: str, name: str, role: str, old: str) -> list:
     made = not os.path.exists(dest)
     make_dir(dest)
     moved = 0
-    for entry in sorted(os.listdir(src)):
+    # The Wi-Fi list first: one that can't be read stops this box before anything moved.
+    for entry in sorted(os.listdir(src), key=lambda e: (e != "wifi.conf", e)):
         here = os.path.join(src, entry)
         if entry == ".DS_Store":
             os.remove(here)
@@ -257,12 +258,14 @@ def _merge_wifi(src: str, dest: str, role: str) -> list:
         with open(dest, "a", encoding="utf-8") as f:
             f.write(("" if have.endswith("\n") else "\n") + "\n".join(add) + "\n")
         said.append(f"{_rel(dest)}: added {', '.join(n.split('::', 1)[0] for n in add)} from the {role}'s list")
-    if differ:
+    notes = [line for line in new.split("\n") if line.startswith("#") and line not in have.split("\n")]
+    if differ or notes:                     # a password of its own, or comments of its own: kept beside
         kept = _free(f"{dest}.{role}-was")
         os.rename(src, kept)
         os.chmod(kept, 0o600)
-        said.append(f"{_rel(dest)}: {', '.join(differ)} had another password in the {role}'s list, "
-                    f"kept as {_rel(kept)}")
+        why = (f"{', '.join(differ)} had another password in the {role}'s list" if differ
+               else f"the {role}'s list had comments of its own")
+        said.append(f"{_rel(dest)}: {why}, kept as {_rel(kept)}")
     else:
         os.remove(src)
     return said

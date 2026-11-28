@@ -38,7 +38,8 @@ CTL_COMMANDS = ("pull", "backup", "jump-add", "ssh", "branch", "forget", "remove
 WGT_COMMANDS = ("setup", "summary", "status", "test", "log", "history", "backup", "restore", "rollback", "client",
                 "device", "jump", "exit", "tunnel", "warp")
 
-TARGET = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9.:\[\]-]+$")
+# user@host; never a leading - (ssh would read it as an option).
+TARGET = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9.:\[\]-]+$")
 CHECKOUT_DIR = re.compile(r"^/[A-Za-z0-9._/-]+$")
 BRANCH = re.compile(r"^[A-Za-z0-9._/][A-Za-z0-9._/-]*$")
 

@@ -186,9 +186,10 @@ def do_move(s: Server, args: List[str]) -> int:
         remote.set_target(s, new)
         out.log(f"6. {s.name} is now {new} in {home.shown(home.login_file(s.name))}")
         out.info(f"the old machine ({s.target}) is down, its keys kept")
-        # No by default: Enter, or a lost terminal, must not destroy the way back.
-        # Its tests can't see a provider's firewall blocking the new machine's UDP port.
-        if sure or ui.yes(f"Tear wireguard-tools off the old machine ({s.target}) now?", default=False):
+        # No by default: Enter, or a lost terminal, must not destroy the way back, and
+        # --yes doesn't answer it either: the tests can't see a provider's firewall
+        # blocking the new machine's UDP port, so a person decides, at a terminal.
+        if ui.have_tty() and ui.yes(f"Tear wireguard-tools off the old machine ({s.target}) now?", default=False):
             if teardown(s.target, s.dir) != 0:
                 out.warn(f"teardown failed on {s.target}; run there: wgt rollback --purge")
         else:
@@ -217,7 +218,7 @@ def _move_failed(s: Server, new: str, in_place: bool, archive: str, why: str) ->
     # one server key, WARP account and set of jump keys from two machines.
     out.warn(f"bringing the old one back? first run {remote.DEF_WGT} rollback --purge on {new}: it may be running "
              f"{s.name}'s keys and WARP account")
-    if ui.have_tty() and ui.yes("Bring the old machine back up now (wgt setup there)?", default=True):
+    if ui.have_tty() and ui.yes("Bring the old machine back up now (wgt setup there)?", default=False):
         remote.ssh(s.target, f"{s.wgt} setup --yes", tty=True)
     else:
         out.info(f"bring it back with: wgt-ctl {s.name} setup --yes")

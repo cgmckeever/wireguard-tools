@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from .. import store, system
+from ..config import SERVER_NAME_RE
 from ..const import client_conf_name
 from ..ctx import SETTINGS_COMMANDS
 from ..errors import WgtError
@@ -269,6 +270,9 @@ def report(server: str, actions: List[Action]) -> None:
             out.warn(f"{server} {a.config}: {home.shown(a.path)}: {a.note}")
 
 
+NO_DIR = "@@wgt-no-client-dir@@"
+
+
 def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
     """Every client config the server has (config name -> text), the server's
     own SERVER_NAME ("" if unset), and the private keys of the files it can't name
@@ -277,19 +281,29 @@ def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
     d = remote.REMOTE.client_dir
     # A non-UTF-8 byte (a jump's label) is kept as it was: copies are the server's files as is,
     # and a decoding error would escape after()'s warning as a traceback.
+    # No client folder (not set up, or not wgt) is said, never read as "no configs": that
+    # would retire every copy naming this server. One that can't be read fails the same way.
     rc, o = remote.ssh(s.target, f"sed -n '/^SERVER_NAME=/p' {remote.q(remote.STATE_FILE)} 2>/dev/null | tail -n 1; "
-                                 f"cd {remote.q(d)} 2>/dev/null || exit 0; for f in *.conf; do "
+                                 f"[ -d {remote.q(d)} ] || {{ echo {NO_DIR}; exit 0; }}; "
+                                 f"cd {remote.q(d)} 2>/dev/null || exit 3; for f in *.conf; do "
                                  f"[ -f \"$f\" ] || continue; printf '{MARK}%s\\n' \"$f\"; cat \"$f\"; done",
                        batch=True, capture=True, errors="surrogateescape")
     if rc != 0:
         raise WgtError(f"can't read {s.name}'s client configs" + (" (unreachable)" if rc == 255 else ""))
+    if NO_DIR in o.split(MARK)[0]:
+        raise WgtError(f"{s.name} has no client folder ({d}: not set up yet?): nothing delivered or retired")
     head, *chunks = o.split(MARK)
     issued = {}
     kept = set()
     for chunk in chunks:
         file, _, text = chunk.partition("\n")
         h = header_of(text)
-        if h:
+        # Its names become paths here (devices/<device>/config/<server>.<config>.conf): a
+        # header that isn't a config's and a server's name is never used for one.
+        if h and (store.valid_client_name(h[0]) or not SERVER_NAME_RE.fullmatch(h[1])):
+            out.warn(f"{s.name}: {file}'s header names '{h[0]}' on '{h[1]}', not a config and a server: not delivered")
+            kept.add(key_of(text))
+        elif h:
             issued[h[0]] = text
         else:
             out.warn(f"{s.name}: {file} has no '# wireguard-tools client:' line; not delivered")
@@ -344,9 +358,10 @@ def do_sync(s: Server, args: List[str]) -> int:
     return deliver(s)
 
 
-# jump add: a new label is in its configs' "# exit:" line (exits._refresh_exit_lines).
-CHANGES = {"client": ("add", "rotate", "rename", "remove"), "device": ("rename",), "jump": ("add",),
-           "exit": ("add",)}
+# jump add and jump routes: a new label or routes is in its configs' "# exit:" line
+# (exits._refresh_exit_lines).
+CHANGES = {"client": ("add", "rotate", "rename", "remove"), "device": ("rename",), "jump": ("add", "routes"),
+           "exit": ("add", "routes")}
 REWRITES_ALL = SETTINGS_COMMANDS   # sync_client_configs: settings and, after --name, every header
 
 

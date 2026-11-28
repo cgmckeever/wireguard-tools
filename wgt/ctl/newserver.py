@@ -41,6 +41,9 @@ def cmd_init(argv: List[str]) -> None:
         return
     if saved or facts.get("checkout") == "1":
         out.info("an unfinished setup is there; running it again")
+    if remote.dry_run(setup_args):
+        out.info("dry run: setup changes nothing, but the checkout it runs from is installed first (git, "
+                 f"python3, {remote.DEF_DIR})")
     install_checkout(target, opts["--branch"])
     used = fleet_subnets()
     env = f"{FLEET_SUBNETS_ENV}={q(','.join(used))} " if used else ""

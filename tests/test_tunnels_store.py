@@ -411,6 +411,24 @@ def test_a_renamed_servers_last_config_still_retires(store, monkeypatch):
     assert not gone.exists()
 
 
+def test_a_server_without_a_client_folder_retires_nothing(store, monkeypatch):
+    kept = put(store, "iphone", "dengar.phone.conf", conf("phone", "K1", server="dengar"))
+    monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, f"SERVER_NAME=dengar\n{tunnels.NO_DIR}\n"))
+    with pytest.raises(WgtError, match="no client folder"):
+        tunnels.deliver(remote.Server("dengar", "root@h"))
+    assert kept.exists()
+
+
+@pytest.mark.parametrize("header", ["x./private/tmp/evil on boba", "phone on ../../x", "phone on /tmp"])
+def test_a_header_that_isnt_names_never_becomes_a_path(store, monkeypatch, header):
+    text = f"# wireguard-tools client: {header}\n[Interface]\nPrivateKey = K9=\n"
+    reply = f"SERVER_NAME=boba\n{tunnels.MARK}x.conf\n{text}"
+    monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, reply))
+    tunnels.deliver(remote.Server("boba", "root@h"))
+    made = list(store.rglob("*.conf"))
+    assert made == [] and not any("evil" in str(p) for p in store.parent.rglob("*"))
+
+
 @pytest.mark.parametrize("cmd,args,delivers", [
     ("client", ["add", "phone"], True), ("client", ["rotate", "warp.phone"], True),
     ("client", ["rename", "a.phone", "b.phone"], True), ("client", ["remove", "a.phone"], True),
@@ -423,6 +441,7 @@ def test_a_renamed_servers_last_config_still_retires(store, monkeypatch):
     ("restore", ["/root/x.tar.gz"], True),
     ("jump", ["add", "par-fr", "/tmp/p.conf"], True), ("jump", ["remove", "par-fr"], False),
     ("jump", ["add", "par-fr", "-", "--dry-run"], False),
+    ("jump", ["routes", "par-fr", "10.0.0.0/8"], True),
 ])
 def test_which_commands_deliver(cmd, args, delivers):
     assert tunnels.changes_configs(cmd, args) is delivers
