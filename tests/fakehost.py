@@ -279,21 +279,21 @@ class Host(FakeRunner):
         if m:
             k.routes = {x for x in k.routes if not (x[0] == m.group(1) and x[1] == m.group(2))}
             return 0
-        m = re.fullmatch(r"(ip6?tables) -t (\S+) -C (\S+) (.*?) 2>/dev/null \|\| \1 -t \2 -I \3 \4", line)
+        m = re.fullmatch(r"(ip6?tables)( -w)? -t (\S+) -C (\S+) (.*?) 2>/dev/null \|\| \1\2 -t \3 -I \4 \5", line)
         if m:
-            cmd, table, chain, rule = m.groups()
+            cmd, _, table, chain, rule = m.groups()
             rows = k.chains.setdefault((cmd, table, chain), [])
             if rule not in rows:
                 rows.insert(0, rule)
             return 0
-        m = re.fullmatch(r"while (ip6?tables) -t (\S+) -C (\S+) (.*?) 2>/dev/null; do .*", line)
+        m = re.fullmatch(r"while (ip6?tables)(?: -w)? -t (\S+) -C (\S+) (.*?) 2>/dev/null; do .*", line)
         if m:
             cmd, table, chain, rule = m.groups()
             rows = k.chains.get((cmd, table, chain), [])
             while rule in rows:
                 rows.remove(rule)
             return 0
-        m = re.fullmatch(r"(ip6?tables) -t (\S+) -([NFX]) (\S+) 2>/dev/null \|\| true", line)
+        m = re.fullmatch(r"(ip6?tables)(?: -w)? -t (\S+) -([NFX]) (\S+) 2>/dev/null \|\| true", line)
         if m:
             cmd, table, op, chain = m.groups()
             key = (cmd, table, chain)

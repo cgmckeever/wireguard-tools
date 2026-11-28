@@ -133,7 +133,10 @@ def ipt_rules(cfg: Config, pub_if: str, exits: Sequence[Exit]) -> List[IptRule]:
         for out_if in out_ifs(cfg, pub_if, exits):
             if cmd == "iptables" or out_if not in v4_only:
                 found += ipt_rules_for(cfg, cmd, out_if)
-    found.append(("iptables", "filter", "INPUT", f"-p udp --dport {cfg.WG_PORT} -j ACCEPT"))
+    # The WireGuard port, for each family clients may reach it by (an IPv6 endpoint, or a
+    # name with an AAAA record, on a host whose ip6tables INPUT drops).
+    for cmd in ("iptables", "ip6tables") if cfg.ipv6 else ("iptables",):
+        found.append((cmd, "filter", "INPUT", f"-p udp --dport {cfg.WG_PORT} -j ACCEPT"))
     return found + device_ipt_rules(cfg)
 
 
@@ -196,10 +199,11 @@ def ipt_rules_via(cfg: Config, out_if: str, v4_only: bool = False) -> List[IptRu
 
 
 def ipt_cmds(rules: Iterable[IptRule], up: bool) -> List[str]:
-    """Firewall rules as idempotent shell lines that add (<up>) or remove them."""
+    """Firewall rules as idempotent shell lines that add (<up>) or remove them. -w: wait
+    for the xtables lock (Docker, ufw or fail2ban holding it would fail the hook)."""
     if up:
-        return [f"{x} -t {t} -C {c} {r} 2>/dev/null || {x} -t {t} -I {c} {r}" for x, t, c, r in rules]
-    return [f"while {x} -t {t} -C {c} {r} 2>/dev/null; do {x} -t {t} -D {c} {r} || break; done"
+        return [f"{x} -w -t {t} -C {c} {r} 2>/dev/null || {x} -w -t {t} -I {c} {r}" for x, t, c, r in rules]
+    return [f"while {x} -w -t {t} -C {c} {r} 2>/dev/null; do {x} -w -t {t} -D {c} {r} || break; done"
             for x, t, c, r in rules]
 
 
@@ -367,7 +371,7 @@ def hook_cmds(cfg: Config, snap: Snapshot, pub_if: str, up: bool) -> List[str]:
         for f in cfg.families():
             out += _table_routes(cfg, f, rt, warp)
         out += warp_rule_cmds(cfg, True)
-        out += [f"{x} -t {t} -N {c} 2>/dev/null || true" for x, t, c in device_chains(cfg)]
+        out += [f"{x} -w -t {t} -N {c} 2>/dev/null || true" for x, t, c in device_chains(cfg)]
         out += ipt_cmds(ipt_rules(cfg, pub_if, snap.exits), up=True)
         out.append(_rule_replace("ip", device_rule(cfg)))
         for e in snap.exits:
@@ -382,8 +386,8 @@ def hook_cmds(cfg: Config, snap: Snapshot, pub_if: str, up: bool) -> List[str]:
         out.append(_rule_del("ip", device_rule(cfg)))
         out += ipt_cmds(reversed(ipt_rules(cfg, pub_if, snap.exits)), up=False)
         for cmd, table, chain in reversed(device_chains(cfg)):
-            out.append(f"{cmd} -t {table} -F {chain} 2>/dev/null || true")
-            out.append(f"{cmd} -t {table} -X {chain} 2>/dev/null || true")
+            out.append(f"{cmd} -w -t {table} -F {chain} 2>/dev/null || true")
+            out.append(f"{cmd} -w -t {table} -X {chain} 2>/dev/null || true")
         out += list(reversed(warp_rule_cmds(cfg, False)))
         for f in reversed(cfg.families()):
             out.append(f"{f} route del blackhole default metric {BLACKHOLE_METRIC} table {rt} 2>/dev/null || true")
