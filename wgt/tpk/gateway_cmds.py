@@ -171,7 +171,7 @@ class GatewayCmds(Reach):
             return
         self.confirm_gateway(f"wgt jump routes {code} {lan}")
         log(f"gateway: jump '{code}' sent {now} into the puck; its LAN is now {lan}: wgt jump routes {code} {lan}")
-        if self.wgt_gateway("jump", "routes", code, lan)[0]:
+        if self.wgt_gateway("jump", "routes", code, lan, "--yes")[0]:      # confirm_gateway asked
             die(f"wgt jump routes {code} {lan} failed")
 
     def cmd_exit(self) -> None:
