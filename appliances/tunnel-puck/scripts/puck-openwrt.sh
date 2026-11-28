@@ -94,8 +94,10 @@ EXIT=/usr/local/sbin/tunnel-puck-exit
 case "$INTERFACE" in
     wgpk*)
         case "$ACTION" in
-            ifup) mode=$(sed -n 's|^PostUp = .*tunnel-puck-exit up %i \([a-z+]*\)$|\1|p' "/etc/wireguard/$INTERFACE.conf" 2>/dev/null | head -n 1)
-                  [ -z "$mode" ] || "$EXIT" up "$INTERFACE" "$mode" 2>&1 | logger -t tunnel-puck-exit ;;
+            # The exit's arguments as its config's PostUp gives them: the mode (and a LAN map).
+            ifup) args=$(sed -n 's|^PostUp = .*tunnel-puck-exit up %i \([a-z+][a-z+]*\( [0-9./]*\)\{0,1\}\)$|\1|p' "/etc/wireguard/$INTERFACE.conf" 2>/dev/null | head -n 1)
+                  # shellcheck disable=SC2086
+                  [ -z "$args" ] || "$EXIT" up "$INTERFACE" $args 2>&1 | logger -t tunnel-puck-exit ;;
             ifdown) "$EXIT" down "$INTERFACE" 2>&1 | logger -t tunnel-puck-exit ;;    # its config may be gone already
         esac ;;
     *)

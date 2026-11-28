@@ -2,7 +2,9 @@
 
 How the code is laid out, the conventions it keeps, the templates, and how it is tested.
 README.md covers using it; [Updating servers](README.md#updating-servers)
-covers rolling a change out.
+covers rolling a change out. [NETWORKS.md](NETWORKS.md) lists every address range
+the tools use: a new one goes there, and in the code that owns it, with a check
+keeping it clear of the others.
 
 ## Layout
 

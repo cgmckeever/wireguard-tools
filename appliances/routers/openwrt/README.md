@@ -150,6 +150,9 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
 
 ## What It Changes on the Router
 
+wrt has no address ranges of its own: its tunnels use their servers' client addresses
+([NETWORKS.md](../../../NETWORKS.md) has every range the tools use).
+
 Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
 sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared

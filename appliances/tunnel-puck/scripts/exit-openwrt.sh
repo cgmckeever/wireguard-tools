@@ -5,10 +5,14 @@
 
 NFT_TABLE="inet tunnel_puck"
 
-# The table, its forward chain and the map from an interface to its own chain.
+# The table, its forward chain and the map from an interface to its own chain; and the
+# LAN maps' prerouting chain, with its map from an interface to its own (m_<interface>).
 nft_base() {
     nft add table $NFT_TABLE
     nft add map $NFT_TABLE exits '{ type ifname : verdict; }'
+    nft add map $NFT_TABLE lanmaps '{ type ifname : verdict; }'
+    nft add chain $NFT_TABLE prerouting '{ type nat hook prerouting priority dstnat; policy accept; }'
+    nft list chain $NFT_TABLE prerouting | grep -q 'vmap @lanmaps' || nft add rule $NFT_TABLE prerouting iifname vmap @lanmaps
     nft add chain $NFT_TABLE forward '{ type filter hook forward priority -5; policy accept; }'
     nft list chain $NFT_TABLE forward | grep -q 'vmap @exits' || nft add rule $NFT_TABLE forward iifname vmap @exits
     # Fail closed: tunnel-puck's interface with no chain of its own yet (between its ifup
@@ -43,9 +47,23 @@ rules_up() {
         fi
     } | nft -f -
     nft add element $NFT_TABLE exits "{ $1 : jump $c }"
+    # The LAN as the gateway reaches it: <map> one to one onto the LAN's /24, before
+    # routing (the forward chain then sees the LAN); conntrack turns the replies back.
+    m="m_$1"
+    if [ "$5" != - ] && [ "$6" != - ]; then
+        nft add chain $NFT_TABLE "$m"
+        printf 'flush chain %s %s\nadd rule %s %s ip daddr %s dnat ip prefix to %s\n' \
+            "$NFT_TABLE" "$m" "$NFT_TABLE" "$m" "$5" "$6" | nft -f -
+        nft add element $NFT_TABLE lanmaps "{ $1 : jump $m }"
+    else
+        nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true
+        nft delete chain $NFT_TABLE "$m" 2>/dev/null || true
+    fi
 }
 
 rules_down() {
+    nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true
+    nft delete chain $NFT_TABLE "m_$1" 2>/dev/null || true
     nft delete element $NFT_TABLE exits "{ $1 }" 2>/dev/null || true
     nft delete chain $NFT_TABLE "x_$1" 2>/dev/null || true
 }

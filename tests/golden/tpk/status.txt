@@ -6,6 +6,7 @@ home: via SSH_LAN
   uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
 GATEWAY    STATE     LINK                     RTUN                      JUMP
 boba       serving   wgpk_boba 41s ago        wgpke_boba never          home idle
+  its LAN through boba: 10.100.1.0/24 (192.168.3.x as 10.100.1.x)
   CONFIG                       LAST HANDSHAKE RX      TX
   home.iphone                  41s ago        1.0M    2.0M
   home-l.mac                   disabled       0       0

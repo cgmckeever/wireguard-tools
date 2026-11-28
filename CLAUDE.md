@@ -92,6 +92,9 @@ server, bossk too.
   server's own, and people read it: add to a line, don't reshape it. A server
   set up before `HISTORY_MONTHS` has no such key saved: 12 applies.
 - `wgt-ctl` assumes every server runs a recent `wgt`: pull everywhere first.
+- The address ranges in `NETWORKS.md` (each server's `WG_SUBNET`, the devices'
+  `10.9.8.0/24`, tunnel-puck's `10.98.n`, `10.99.0`, `10.100.n`): running servers and
+  pucks hold them. A new range goes there first, kept clear of the others by a check.
 
 ## Rules
 

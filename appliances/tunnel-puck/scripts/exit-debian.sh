@@ -23,9 +23,13 @@ rules_up() {
     done
     [ "$4" = - ] || ensure filter -I FORWARD -i "$1" -o "$2" -d "$4" -j ACCEPT    # above the DROP
     ensure nat -A POSTROUTING -o "$2" -j MASQUERADE
+    # The LAN as the gateway reaches it: <map> one to one onto the LAN's /24 (conntrack
+    # turns the replies back), before routing, so the FORWARD rule above sees the LAN.
+    [ "$5" = - ] || [ "$6" = - ] || ensure nat -A PREROUTING -i "$1" -d "$5" -j NETMAP --to "$6"
 }
 
 rules_down() {
+    [ "$5" = - ] || [ "$6" = - ] || iptables -t nat -D PREROUTING -i "$1" -d "$5" -j NETMAP --to "$6" || true
     [ "$4" = - ] || iptables -D FORWARD -i "$1" -o "$2" -d "$4" -j ACCEPT || true
     forward_rules "$1" "$2" "$3" | while read -r op rule; do
         # shellcheck disable=SC2086

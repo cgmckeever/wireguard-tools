@@ -25,7 +25,8 @@ BASE_REPLIES = {
         "puck.sh status": ["UPLINK=eth0\nLAN=192.168.3.0/24\nWIFI=Bespin\nIP=203.0.113.7\n"
                            "HS wgpk_boba 41\nHS wgpke_boba none\n", 0],
         "puck.sh jump main": ["JUMPFILE=/etc/wireguard/jump-main.conf\n", 0],
-        "puck.sh jump lanonly": ["JUMPFILE=/etc/wireguard/jump-lo.conf\nLAN=192.168.3.0/24\n", 0],
+        "puck.sh jump lanonly": ["JUMPFILE=/etc/wireguard/jump-lo.conf\nLAN=10.100.1.0/24\n"
+                                 "PUCK_LAN=192.168.3.0/24\n", 0],
         "puck.sh lan": ["LAN=192.168.3.0/24\n", 0],
         "puck.sh mode": ["MODE=egress\n", 0],
         "puck.sh wifi-list": ["Bespin  (in use)\n", 0],
@@ -41,7 +42,7 @@ BASE_REPLIES = {
         "client list --tsv": ["home.iphone\thome\t-\t41s ago\t1.0M/2.0M\n"
                               "home-l.mac\thome-l\t-\tdisabled\t0/0\n"
                               "dengar.phone\t-\t-\t3m ago\t5M/9M\n", 0],
-        "jump routes home-l": ["192.168.3.0/24\n", 0],
+        "jump routes home-l": ["10.100.1.0/24\n", 0],
         "jump test home": ["jump home: plain traffic exits through the jump (ip=203.0.113.7)\n", 0],
     },
     "cmd": {"openwrt_release": ["debian\n", 0], "curl": ["ip=203.0.113.7\n", 0],

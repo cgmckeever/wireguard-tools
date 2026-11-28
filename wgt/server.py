@@ -29,6 +29,7 @@ from .const import (
     SET_UP_KEYS,
     SETTING_KEYS,
     SETUP_DONE,
+    TPK_NETS,
     WATCHDOGS,
     device_ip,
 )
@@ -554,6 +555,10 @@ def refuse_routed_subnet(ctx: Ctx) -> None:
         raise WgtError(f"this host already routes {clash}, which overlaps {DEVICE_NET}, the devices' static "
                        f"addresses ({ctx.cfg.WG_IF} would take {device_ip(DEVICE_SERVER)}): free it first")
     subnet = ctx.cfg.WG_SUBNET
+    for reserved in TPK_NETS:
+        if ipaddress.ip_network(subnet, strict=False).overlaps(ipaddress.ip_network(reserved)):
+            raise WgtError(f"subnet {subnet} overlaps {reserved}, which tunnel-puck uses on a gateway "
+                           "(NETWORKS.md): pick another")
     if subnet == ctx.cfg.saved.get("WG_SUBNET") and ops.wg_up(ctx):
         return   # it's wg0's own route (a restored subnet is still new to this host)
     clash = net.routed_overlap(subnet, ctx.facts.routes4, own_if)

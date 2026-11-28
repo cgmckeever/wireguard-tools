@@ -58,8 +58,11 @@ keypair() {
 
 # The exit mode written in an interface's .conf (egress if none yet).
 current_mode() {
-    sed -n "s|^PostUp = $EXIT_SCRIPT up %i \([a-z+]*\)$|\1|p" "$WG/$1.conf" 2>/dev/null | head -n 1 | grep . || echo egress
+    sed -n "s|^PostUp = $EXIT_SCRIPT up %i \([a-z+]*\).*$|\1|p" "$WG/$1.conf" 2>/dev/null | head -n 1 | grep . || echo egress
 }
+# exit_args <mode>: what an interface's PostUp gives tunnel-puck-exit up: the mode, and for
+# the modes that let the LAN in, the link's LAN_MAP (the LAN as the gateway reaches it).
+exit_args() { case "$1" in egress+lan|lan) echo "$1 $LAN_MAP" ;; *) echo "$1" ;; esac; }
 
 # jump_vars main|lan|lanonly: the names and addresses of that reverse tunnel: a
 # WireGuard server on the puck that the gateway reaches in through, over its link

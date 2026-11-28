@@ -68,6 +68,9 @@ password differed, the first list's is kept, and the other list is kept beside i
 The store's `fleet/README-tools.md`, if it's still an earlier version unedited, becomes
 the current one.
 
+The address ranges the roles use (a puck's links and its LAN's `10.100.n` map;
+a router's tunnels use its servers' addresses) are in [NETWORKS.md](../NETWORKS.md).
+
 ## In This Folder
 
 ```

@@ -34,8 +34,20 @@ GATEWAY_VARS = [
 ID_VARS = [
     "LINK_IF", "KILL_NAME", "LINK_NET", "GATEWAY_LINK", "PUCK_LINK", "JUMP_NET", "TABLE", "PRIO_ROUTE",
     "PRIO_KILL", "LINK_N", "PK_IF", "RTUN_IF", "RTUN_LAN_IF", "RTUN_LO_IF", "RTUN_PORT", "RTUN_LAN_PORT",
-    "RTUN_LO_PORT",
+    "RTUN_LO_PORT", "LAN_MAP",
 ]
+
+
+def lan_as(lan: str, lan_map: str) -> str:
+    """How a puck's LAN is reached through its LAN jumps: 192.168.1.0/24 and 10.100.0.0/24 ->
+    "192.168.1.x as 10.100.0.x" (the /24 the puck is in, mapped one to one)."""
+    if not lan or not lan_map or "/" not in lan:
+        return ""
+    net, bits = lan.split("/", 1)
+    to = lan_map.split("/")[0].rsplit(".", 1)[0]
+    if not bits.isdigit() or int(bits) < 24:
+        return f"the /24 of it the puck is in, as {to}.x"      # a bigger LAN: only that /24 is mapped
+    return f"{net.rsplit('.', 1)[0]}.x as {to}.x"
 
 
 class Stop(Exception):

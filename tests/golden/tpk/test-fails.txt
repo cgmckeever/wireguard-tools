@@ -5,7 +5,7 @@ $ tpk-ctl home.boba test
 PASS  uplink eth0
 PASS  the link answers
 PASS  the gateway's end
-PASS  the LAN-only jump home-l sends the puck's LAN into it: 192.168.3.0/24
+PASS  the LAN-only jump home-l sends 10.100.1.0/24 into the puck: its LAN 192.168.3.0/24, 192.168.3.x as 10.100.1.x
 FAIL  clients exit from the puck's network: wgt jump test home gave no plain trace (is wgt on boba up to date?):
       jump home: FAIL no answer
 --- stderr

@@ -10,7 +10,7 @@ import sys
 import time
 from typing import List
 
-from .core import die, log, out, result, words
+from .core import die, lan_as, log, out, result, words
 from .reach import AS_ROOT, TRACE_URL, Reach
 
 
@@ -114,17 +114,20 @@ class GatewayCmds(Reach):
 
     def add_jump(self, kind: str, code: str, label: str) -> None:
         """The puck's rtun, added to wgt as a jump. lanonly: a routes-only jump sending only the
-        puck's LAN into it; when it's there already, its routes follow the LAN."""
+        puck's LAN into it, as the link's LAN_MAP (10.100.n.0/24: the puck maps it onto whatever
+        LAN it's on, so the routes never go stale); one there already with other routes (an
+        older tunnel-puck routed the LAN itself) is moved to it."""
         self.guard_jump(code, self.jump_port(kind))
         rc, got = self.run("puck", "puck.sh", "jump", kind, capture=True)
         self.must(rc)
         file, lan = result("JUMPFILE", got), ""
         if kind == "lanonly":
-            lan = result("LAN", got)
-            if not lan and not self.dry:
-                die("the puck reported no LAN (its uplink has no IPv4 address?): the LAN-only jump needs one")
-            if not lan:
-                log("[dry-run] the LAN-only jump's routes: the puck's LAN, as puck.sh jump lanonly reports it")
+            lan = result("LAN", got) or self.ids["LAN_MAP"]
+            puck_lan = result("PUCK_LAN", got)
+            if puck_lan:
+                log(f"the puck's LAN {puck_lan} is reached as {lan} ({lan_as(puck_lan, lan)})")
+            elif not self.dry:
+                log(f"the puck has no LAN right now (its uplink has no IPv4 address?): {lan} reaches it once it has")
         routes = f" --routes {lan}" if lan else ""
         if file:
             self.confirm_gateway(f"wgt jump add {code}{routes}")
@@ -164,15 +167,16 @@ class GatewayCmds(Reach):
         return lines[-1].replace(" ", "").replace("\r", "") if lines else ""
 
     def follow_lan(self, code: str, lan: str) -> None:
-        """The LAN-only jump's routes become the puck's LAN, if they aren't already."""
+        """The LAN-only jump's routes become the link's LAN_MAP, if they aren't already."""
         now = self.jump_routes(code)
         if not now:
             die(f"wgt jump routes {code} gave nothing (is wgt on {self.gw_name} up to date?)")
         if now == lan:
-            log(f"jump '{code}' sends {lan} into the puck: its LAN")
+            log(f"jump '{code}' sends {lan} into the puck: its LAN, mapped")
             return
         self.confirm_gateway(f"wgt jump routes {code} {lan}")
-        log(f"gateway: jump '{code}' sent {now} into the puck; its LAN is now {lan}: wgt jump routes {code} {lan}")
+        log(f"gateway: jump '{code}' sent {now} into the puck; its LAN is reached as {lan} now, "
+            f"whatever LAN the puck is on: wgt jump routes {code} {lan}")
         if self.wgt_gateway("jump", "routes", code, lan, "--yes")[0]:      # confirm_gateway asked
             die(f"wgt jump routes {code} {lan} failed")
 
@@ -300,23 +304,24 @@ class GatewayCmds(Reach):
         return 1
 
     def test_lan_routes(self) -> int:
-        """The LAN-only jump sends the puck's LAN into it, as it is now."""
+        """The LAN-only jump sends the link's LAN_MAP into the puck (which maps it onto its LAN)."""
         code, fix = self.g["JUMP_LANONLY_CODE"], f"tpk-ctl {self.puck_name}.{self.gw_name} exit"
+        want = self.ids["LAN_MAP"]
         lan = result("LAN", self.run("puck", "puck.sh", "lan", capture=True, quiet_err=True)[1])
         routes = self.jump_routes(code)
-        if not lan:
-            out(f"FAIL  the puck reports no LAN for the LAN-only jump {code} ({fix} installs the current exit script)")
-            return 1
         if not routes:
             out(f"FAIL  wgt jump routes {code} gave nothing: is the jump on {self.gw_name}, "
                 f"and wgt up to date? ({fix})")
             return 1
-        if routes == lan:
-            out(f"PASS  the LAN-only jump {code} sends the puck's LAN into it: {lan}")
+        if routes != want:
+            out(f"FAIL  the LAN-only jump {code} sends {routes} into the puck, not its LAN as {want}: "
+                f"{fix} (it moves them)")
+            return 1
+        if not lan:
+            out(f"INFO  the LAN-only jump {code} sends {want} into the puck, which has no LAN right now")
             return 0
-        out(f"FAIL  the LAN-only jump {code} sends {routes} into the puck, but its LAN is {lan}: "
-            f"{fix} (it updates them)")
-        return 1
+        out(f"PASS  the LAN-only jump {code} sends {want} into the puck: its LAN {lan}, {lan_as(lan, want)}")
+        return 0
 
     def test_gateway(self) -> int:
         """The loaded gateway: the puck's end of its link, the gateway's, then end to end."""

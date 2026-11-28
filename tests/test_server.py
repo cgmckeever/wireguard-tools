@@ -748,3 +748,11 @@ def test_dns_on_the_servers_own_tunnel_address_is_named(make_ctx):
     for own in (ctx.cfg.server_ip, "10.9.8.1", f"{ctx.cfg.p6}::1"):
         ctx.cfg.values["WG_DNS"] = f"1.1.1.1, {own}, home.lan"
         assert srv.dns_on_server(ctx) == [own]
+
+
+@pytest.mark.parametrize("subnet", ["10.100.3.0/24", "10.99.0.0/24", "10.98.7.0/24"])
+def test_a_server_subnet_in_tunnel_pucks_ranges_is_refused(make_ctx, subnet):
+    """NETWORKS.md: a link's jumps (10.98), the links (10.99.0), the LAN maps (10.100)."""
+    from wgt import server
+    with pytest.raises(WgtError, match="tunnel-puck uses"):
+        server.refuse_routed_subnet(make_ctx(argv=["--subnet", subnet]))

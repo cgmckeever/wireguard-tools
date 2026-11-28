@@ -8,8 +8,10 @@
 # the link's subnet (TPK_LINK, in that gateway file), a /30 in 10.99.0.0/24 that
 # gateway.sh pick chooses while it's empty, free on that gateway and among the puck's
 # other links. The n-th /30 gives the jumps' ports on the puck (51822+3n, 51823+3n and
-# 51824+3n), wgt jump addresses 10.98.n.x, and on the gateway table 260+n and rules
-# 900+2n and 901+2n.
+# 51824+3n), wgt jump addresses 10.98.n.x, the puck's LAN as the gateway reaches it,
+# 10.100.n.0/24 (LAN_MAP: the puck maps it onto whatever LAN it's on, so the gateway's
+# routes never go stale), and on the gateway table 260+n and rules 900+2n and 901+2n.
+# NETWORKS.md, at the repository's top, has every range the tools use.
 
 # link_ids: set the values below (exit 1 on a bad PUCK_NAME or TPK_LINK). With
 # TPK_LINK still empty only the names are set; need_link stops a step that needs
@@ -21,7 +23,7 @@ link_ids() {
     LINK_IF="wgpk_$PUCK_NAME"                        # the link's interface on the gateway (on the puck: wgpk_<gateway>)
     KILL_NAME="tunnel-puck-killswitch-$PUCK_NAME"    # tpk routing: the kill switch's script and service on the gateway
     LINK_NET="" GATEWAY_LINK="" PUCK_LINK="" JUMP_NET="" TABLE="" PRIO_ROUTE="" PRIO_KILL=""
-    LINK_N="" PK_IF="" RTUN_IF="" RTUN_LAN_IF="" RTUN_LO_IF="" RTUN_PORT="" RTUN_LAN_PORT="" RTUN_LO_PORT=""
+    LAN_MAP="" LINK_N="" PK_IF="" RTUN_IF="" RTUN_LAN_IF="" RTUN_LO_IF="" RTUN_PORT="" RTUN_LAN_PORT="" RTUN_LO_PORT=""
     [ -n "${TPK_LINK:-}" ] || return 0
     host="${TPK_LINK#10.99.0.}"; host="${host%/30}"
     case "$TPK_LINK" in 10.99.0.*/30) ;; *) host=x ;; esac
@@ -45,6 +47,7 @@ link_ids() {
     GATEWAY_LINK="10.99.0.$((host + 1))"     # the gateway's end of the link
     PUCK_LINK="10.99.0.$((host + 2))"    # the puck's end
     JUMP_NET="10.98.$n"                  # wgt routing: jump servers $JUMP_NET.1/.2, the LAN jump .5/.6, the LAN-only .9/.10
+    LAN_MAP="10.100.$n.0/24"             # the LAN jumps: the puck's LAN as clients reach it (mapped on the puck)
     TABLE=$((260 + n))                   # tpk routing: the table that goes to the puck
     PRIO_ROUTE=$((900 + 2 * n))          # tpk routing: the rule sending CLIENT_IPS to TABLE
     PRIO_KILL=$((PRIO_ROUTE + 1))        # tpk routing: the kill switch's rule

@@ -11,7 +11,7 @@
 - [Pucks and OpenWrt routers](#pucks-and-openwrt-routers): tunnel-puck and wrt-ctl, their own READMEs
 - [Updating servers](#updating-servers)
 - [Troubleshooting](TROUBLESHOOTING.md) (its own file)
-- [How it works](#how-it-works): interfaces, routing, [files](#files)
+- [How it works](#how-it-works): interfaces, routing, [files](#files); every address range in [NETWORKS.md](NETWORKS.md)
 - [Development](#development)
 
 ## Overview
@@ -1090,7 +1090,8 @@ In [TROUBLESHOOTING.md](TROUBLESHOOTING.md): common problems, and registering WA
 ## How it works
 
 Reference: what setup builds on the server. You don't need this to use the
-tools.
+tools. Every address range the tools use (the server's subnets, the devices'
+`10.9.8.0/24`, tunnel-puck's links and LAN maps) is in [NETWORKS.md](NETWORKS.md).
 
 The server has two WireGuard interfaces: `wg0`, which devices connect to,
 and `warp`, its own tunnel to Cloudflare.

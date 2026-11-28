@@ -12,7 +12,7 @@ import sys
 import time
 from typing import List
 
-from .core import Stop, ago, die, out, size
+from .core import Stop, ago, die, lan_as, out, size
 from .gateway_cmds import GatewayCmds
 
 # A jump's state in wgt's jump list: the column before CLIENTS and ENDPOINT, the row's last
@@ -136,6 +136,9 @@ class Status(GatewayCmds):
                                                      quiet_err=True)[1])
                 configs = config_rows("CLIENT", clients, f"  clients (CLIENT_IPS): {g['CLIENT_IPS'] or 'none'}")
             out(row.format(v, self.gateway_state(), link, rtun, jump))
+            if g["TPK_ROUTING"] == "wgt" and (g["JUMP_LAN_CODE"] or g["JUMP_LANONLY_CODE"]) and ids["LAN_MAP"]:
+                seen = lan_as(lan, ids["LAN_MAP"])
+                out(f"  its LAN through {v}: {ids['LAN_MAP']}" + (f" ({seen})" if seen else ""))
             out(configs)
 
     def status_watch(self, bell: bool, args: List[str]) -> None:

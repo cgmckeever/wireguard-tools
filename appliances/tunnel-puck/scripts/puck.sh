@@ -124,8 +124,17 @@ EOF
 do_jump() {
     jump_vars "$1"
     [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl link installs it)"
-    [ "$JMODE" != lan ] || echo "LAN=$(lan_net)"    # what the gateway sends into the LAN-only jump
+    # What the gateway sends into the LAN-only jump: the LAN as it reaches it, fixed for the
+    # link (the puck maps it onto its LAN, whichever that is now); and the LAN itself.
+    [ "$JMODE" != lan ] || echo "LAN=$LAN_MAP"
+    [ "$JMODE" != lan ] || echo "PUCK_LAN=$(lan_net)"
     if [ -f "$WG/$JIF.conf" ] && [ "${TPK_RENEW:-}" != 1 ]; then
+        # One made before LAN_MAP: its exit line gains the map (the same mode).
+        want="PostUp = $EXIT_SCRIPT up %i $(exit_args "$(current_mode "$JIF")")"
+        if ! grep -qxF "$want" "$WG/$JIF.conf"; then
+            sed -i "s|^PostUp = $EXIT_SCRIPT up %i .*|$want|" "$WG/$JIF.conf"
+            target_wg_restart "$JIF"
+        fi
         target_wg_ensure "$JIF"
         log "$JIF already exists; its jump file was handed over when it was made (TPK_RENEW=1 makes new keys)"
         echo "JUMP=exists"
@@ -145,7 +154,7 @@ Address = $JADDR
 ListenPort = $JPORT
 MTU = 1420
 PostUp = wg set %i private-key $WG/$JIF.key
-PostUp = $EXIT_SCRIPT up %i $JMODE
+PostUp = $EXIT_SCRIPT up %i $(exit_args "$JMODE")
 PostDown = $EXIT_SCRIPT down %i
 
 [Peer]
@@ -176,7 +185,7 @@ do_mode() {
     case "$mode" in egress|egress+lan) ;; *) die "mode <interface> [egress|egress+lan]" ;; esac
     # The gateway sends only the LAN into the LAN-only jump: another mode there gives nothing more.
     [ "$(current_mode "$ifc")" != lan ] || die "$ifc is the LAN-only jump's: it stays lan"
-    sed -i "s|^PostUp = $EXIT_SCRIPT up %i .*|PostUp = $EXIT_SCRIPT up %i $mode|" "$WG/$ifc.conf"
+    sed -i "s|^PostUp = $EXIT_SCRIPT up %i .*|PostUp = $EXIT_SCRIPT up %i $(exit_args "$mode")|" "$WG/$ifc.conf"
     target_wg_restart "$ifc"
 }
 

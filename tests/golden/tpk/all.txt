@@ -6,7 +6,7 @@ PASS  the link answers
 PASS  uplink eth0
 PASS  the link answers
 PASS  the gateway's end
-PASS  the LAN-only jump home-l sends the puck's LAN into it: 192.168.3.0/24
+PASS  the LAN-only jump home-l sends 10.100.1.0/24 into the puck: its LAN 192.168.3.0/24, 192.168.3.x as 10.100.1.x
 PASS  clients exit from the puck's network: 203.0.113.7 (wgt jump test home, without WARP)
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
@@ -17,7 +17,8 @@ PASS  clients exit from the puck's network: 203.0.113.7 (wgt jump test home, wit
 ==> puck: the link (wgpk_boba)
 ==> waiting for the first handshake
 ==> gateway: wgt jump add home (the jump file goes puck -> gateway through a pipe, never shown)
-==> gateway: wgt jump add home-l --routes 192.168.3.0/24 (the jump file goes puck -> gateway through a pipe, never shown)
+==> the puck's LAN 192.168.3.0/24 is reached as 10.100.1.0/24 (192.168.3.x as 10.100.1.x)
+==> gateway: wgt jump add home-l --routes 10.100.1.0/24 (the jump file goes puck -> gateway through a pipe, never shown)
 ==> next: tpk-ctl home.boba client <device> to give a device a config through the puck
 ==> puck: Wi-Fi from <T>/store/fleet/appliances/home/wifi.conf
 ==> puck (pi@home.local)
@@ -57,7 +58,7 @@ ssh pi@home.local ()
   on pi@home.local: puck.sh jump lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh pi@home.local (-n)
   on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S cat /etc/wireguard/jump-lo.conf
-wgt-ctl boba jump add home-l - --label Home (LAN only) --routes 192.168.3.0/24 --yes  < [Interface]
+wgt-ctl boba jump add home-l - --label Home (LAN only) --routes 10.100.1.0/24 --yes  < [Interface]
 PrivateKey = jumpkey
 ssh pi@home.local ()
   on pi@home.local: puck.sh jump-done lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
