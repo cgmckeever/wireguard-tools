@@ -10,7 +10,8 @@ wrt-ctl [<router>] sync                    the device's configs become its tunne
 wrt-ctl [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
 wrt-ctl [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
 wrt-ctl [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down)
-wrt-ctl [<router>] killswitch [on|off]      on: all traffic required through WireGuard; off: not required
+wrt-ctl [<router>] killswitch [on|off]      on: all traffic required through WireGuard
+                                          off: traffic is not required through WireGuard
 wrt-ctl [<router>] status                  the tunnels, the one in use, the kill switch
 wrt-ctl [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
 wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router

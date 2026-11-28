@@ -134,6 +134,32 @@ sections named `wr_*`, and `/etc/wrt`.
 | uci `travelmate.wr_up_*`, `wireless.wr_sta_*`, `/etc/wrt/stations-was` | `wifi` | as tunnel-puck's Wi-Fi does ([shared code](#the-shared-code)) |
 | uci `network.wr_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
 
+## A Router That's Also a Tunnel Puck
+
+One OpenWrt router can be both: a wrt router (its LAN through a tunnel, with the kill
+switch) and a [tunnel-puck](../tunnel-puck/README.md) (a gateway's clients exit from
+its network). Tested on a GL.iNet GL-AR300M16 with both, and a Raspberry Pi puck on its
+LAN. They keep out of each other's way:
+
+- **wrt's tunnels and kill switch are for the LAN's traffic only** ("all traffic" on
+  the page means the LAN's). The puck's link and jumps are the router's own traffic,
+  so they go out the uplink whatever wrt does: with a wrt tunnel up, or the kill
+  switch on with none, the puck's clients still exit from the router's own network.
+- **A puck on the LAN** (a Pi plugged into the router) is a LAN device like any other:
+  with a tunnel up, its clients exit where that tunnel does; with the kill switch on
+  and no tunnel, it has no internet (its link goes down too).
+- **Every uplink is in the wan zone** ([the shared code](#the-shared-code)), so either
+  tool's Wi-Fi uplink, or the wan port, serves both.
+- **One of them runs the Wi-Fi list:** both would edit Travelmate's list of uplinks.
+  Give the router a `wifi.conf` in one place only (`fleet/openwrt/<router>/` or
+  `fleet/pucks/<puck>/`); `tpk-ctl check` warns about Travelmate uplinks it didn't make.
+- **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
+- **Names:** the router has a device name for wrt (`glmini1`) and a puck name for
+  tpk-ctl (`glmini1` too, here); its puck name is 10 characters at most, as any puck's.
+- **Ethernet:** on a two-port router, `tpk-ctl <puck> port lan` makes the wan port a
+  second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again; the Tunnel
+  Puck page has the button.
+
 ## The Shared Code
 
 Every uplink is in the router's **wan zone**: the router's own, and any network a tool

@@ -61,7 +61,8 @@ def usage() -> str:
 {PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
 {PROG} [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
 {PROG} [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down)
-{PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard; off: not required
+{PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
+                                          off: traffic is not required through WireGuard
 {PROG} [<router>] status                  the tunnels, the one in use, the kill switch
 {PROG} [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
 {PROG} [<router>] ssh [<command>]          a shell (or a command) on the router

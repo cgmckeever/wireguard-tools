@@ -191,11 +191,16 @@ with these differences:
 - **The same OpenWrt code as wrt:** packages, the clock, netifd's WireGuard and
   Travelmate's Wi-Fi are `openwrt/scripts/openwrt-lib.sh`, which `wrt-ctl` (an
   OpenWrt router's WireGuard routing, [openwrt/README.md](../openwrt/README.md))
-  uses too. A puck and a wrt router can share a box: wrt's routes are in a table of
-  their own, for the router's LAN only, so they don't take a puck's exit traffic.
+  uses too.
+- **It can also be a wrt router** (its LAN through a tunnel, with a kill switch): wrt's
+  routes are for the router's LAN only, so they never take the puck's link or its
+  clients' traffic, and the kill switch doesn't stop them. Only one of the two should
+  have the router's `wifi.conf`. See [A Router That's Also a Tunnel
+  Puck](../openwrt/README.md#a-router-thats-also-a-tunnel-puck).
 - **It changes only what's its own,** by name: its interfaces (`wgpk_<gateway>`,
-  `wgpke_<gateway>`, ...) and uci sections named `tpk_*`. `check` shows what's on the
-  router, and anything that would clash.
+  `wgpke_<gateway>`, ...) and uci sections named `tpk_*`, and an uplink network it makes
+  goes into the router's wan zone. `check` shows what's on the router, and anything
+  that would clash.
 
 **Flash it** clean, with the current stable release's sysupgrade image and the
 settings not kept (`sysupgrade -n`), then set a root password and add your ssh
