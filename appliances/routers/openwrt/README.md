@@ -107,7 +107,7 @@ and back in: a new page shows from the next login.
 | `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
-| `use <tunnel>\|none` | the LAN goes out through that tunnel, or none. The others go down: wrt's, and any other WireGuard interface that takes the default route (a hand-made VPN would pull the router's own traffic, and wrt's tunnels, into it), taken down for now with its settings unchanged. A puck's link and jumps, or a tunnel to one network, are left alone |
+| `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` (`name::password` lines, most preferred first) |
@@ -116,6 +116,27 @@ and back in: a new page shows from the next login.
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); `WRT_DRY_RUN=1` shows what would run.
+
+## Other WireGuard Interfaces on the Router
+
+wrt runs one of its own tunnels at a time, and keeps its hands off the rest, with one
+exception: another WireGuard interface that **takes the default route** (a hand-made
+VPN, a peer with `0.0.0.0/0` or `::/0` and its routes allowed). Left up, it pulls the
+router's own traffic, and wrt's tunnels with it, into that VPN.
+
+- **Whenever a wrt tunnel comes up**, such an interface goes down first: on **Use**
+  (the page, or `wrt-ctl <router> use <tunnel>`), at **boot** (`wrt-tunnel` brings the
+  tunnel in use back), and on `wrt-tunnel`'s **Start**. It's taken down for now, its
+  settings unchanged, and the log says which.
+- **It's left alone** with no tunnel in use (`use none`), with `wrt-tunnel` stopped or
+  disabled, and when you bring it up yourself afterwards (the next Use takes it down
+  again).
+- **One that starts at boot** is up for the few seconds before `wrt-tunnel` starts:
+  the router's own traffic goes through it then (the LAN doesn't: the kill switch keeps
+  it from that interface's zone). `check` warns about it; turn its "Bring up on boot"
+  off (Network > Interfaces > it > Edit) if you only want wrt's.
+- **Never touched:** WireGuard interfaces that don't take the default route, like a
+  tunnel-puck's link and jumps (`wgpk*`) or a tunnel to one network.
 
 ## What It Changes on the Router
 
