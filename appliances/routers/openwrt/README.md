@@ -18,8 +18,9 @@ Once the router is set up ([Steps](#steps)), from the repository's top
 - **How is it?** `status`: each tunnel with its path (LAN → dengar → Proton Chicago, IL
   (chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
   uplink. LuCI's **Services > WireGuard Routing** page shows the same.
-- **Switch tunnels:** `use <tunnel>`, or `use none`. Do it here or on that page, not under
-  Network > Interfaces.
+- **Switch tunnels:** `use <tunnel>`, or `use none`. On that page it's **Start** on a tunnel
+  (`use <tunnel>`) and **Stop** on the one that's up (`use none`; how that differs from
+  Startup's Stop: [In LuCI](#in-luci)). Do it here or there, not under Network > Interfaces.
 - **The kill switch:** `killswitch on` (all traffic required through WireGuard) or `off`.
   With no tunnels at all it's **held off**, whatever you chose (status: `off (set on: held
   off …)`), so a router with nothing to go through never blocks its LAN unseen; your

@@ -97,8 +97,25 @@ and 2 ran from a fresh image, and an iPhone on cellular came out with the
 puck's home IP. Unplugged and moved behind a travel router, the puck came back
 on its own and was reached through the link. The same puck then served a
 second gateway alongside the first, each with its own link and jump, and the
-iPhone went through both. Still untested: the rest of phase 3 (fail closed, a
-DNS leak test), `tpk` routing and the Cloudflare door.
+iPhone went through both.
+
+**Exercised without hands:**
+- **`tpk-ctl test`'s own checks:** the link both ways, each jump, the LAN map, and a
+  client's way out leaving from the puck's IP. They pass on the Pi after each update.
+- **The fail-closed pieces:**
+  - wgt's rule that a jump that's down leaves its clients with nothing, never the
+    gateway's IP. A puck's `wgt` routing is such a jump. `tools/trial.sh` runs that rule
+    on the test gateway, but with a provider's jump, not a puck's.
+  - On OpenWrt pucks, the exit's table drops what comes from an exit interface that
+    doesn't have its chain yet, both what it would forward and what would reach the puck
+    itself. Checked by the tests; on the GL, the forward drop at boot and the input drops'
+    nftables syntax.
+
+**Not yet signed off by hand:** [phase 3](#phase-3-finalize-and-validate-connectivity) as
+written, on a hotspot with a client: the DNS leak test, the link-down tests (5–8), the
+LAN test (9) and the power cut. `tpk` routing and the Cloudflare door haven't been run
+at all.
+
 Run it first on a gateway nobody else depends on.
 
 ## Installation Success

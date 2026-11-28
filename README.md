@@ -791,6 +791,7 @@ and nothing in your clone:
     appliances/glmini1/     one box you own and place
       README.md    your notes, and what the tools found (model, OS, ports, roles)
       wifi.conf    its Wi-Fi, whatever its roles
+      ap.conf      OpenWrt: the Wi-Fi it broadcasts (its access points)
       puck/        tunnel-puck's settings: it's a puck (puck.conf, gateways/)
       router/      wrt-ctl's settings: it routes its LAN through WireGuard (router.conf, backups/)
     device-list.json each device's static number, across servers
@@ -1064,8 +1065,10 @@ Two companions, each with its own README, use the same servers and the same
 
 Both are **appliances**, hardware you own and place: each box has one folder,
 `fleet/appliances/<name>/`, with a folder per role (`puck/`, `router/`; a box can be
-both), its one Wi-Fi list `wifi.conf`, and a `README.md` for your notes. See
-[appliances/README.md](appliances/README.md).
+both), its one Wi-Fi list `wifi.conf` (what it joins), on OpenWrt an `ap.conf` (the Wi-Fi it
+broadcasts: either tool's `ap sync` makes its access points), and a `README.md` for your notes.
+See [appliances/README.md](appliances/README.md) ([In the Store](appliances/README.md#in-the-store)
+has both lists).
 
 Both stream their scripts to the router or puck over ssh, as `wgt-ctl` does; on
 OpenWrt they share `appliances/routers/openwrt/scripts/openwrt-lib.sh` (packages, netifd, Travelmate's
