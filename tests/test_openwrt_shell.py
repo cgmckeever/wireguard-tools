@@ -109,6 +109,16 @@ def test_use_brings_one_up_and_the_others_down(tmp_path):
     assert b.file("etc/wrt/active") == "wg_t1\n"
 
 
+def test_use_says_nothing_extra_when_sigpipe_is_ignored(tmp_path):
+    """LuCI's Start runs wrt through rpcd, which ignores SIGPIPE: a shell function piped into a
+    grep that quits early then prints "write error" lines, which the page shows."""
+    b = router_with(tmp_path, tunnels=3)
+    script = str(b.root / "usr/local/sbin/wrt")
+    rc, _, err = b._run([*SHELL, "-c", f"trap '' PIPE; exec {' '.join(SHELL)} {script} use wg_t1"])
+    assert rc == 0, err
+    assert "error" not in err.lower() and b.is_up("wg_t1")
+
+
 def test_use_takes_down_a_rival_that_takes_the_default_route(tmp_path):
     """Another WireGuard interface with the whole internet in its peer (routes allowed) would
     pull the router's traffic into another VPN: down, its settings unchanged."""

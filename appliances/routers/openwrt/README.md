@@ -69,8 +69,8 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
     its LAN with nothing to show why, so while wrt has no tunnels (a new router, or the
     last config removed) the switch is off whatever you chose. Your choice is kept
     (`/etc/wrt/killswitch`) and comes back with the first tunnel's `sync`; meanwhile
-    `status` and the page say "set on, held off". A tunnel that's down, or **No tunnel**,
-    doesn't count: with tunnels there, on means on.
+    `status` and the page say "set on, held off". A tunnel that's down, or none in use
+    (**Stop**), doesn't count: with tunnels there, on means on.
 - **DNS goes through the tunnel too.** LAN devices ask the router, and the router's
   own lookups (dnsmasq asking upstream for them) are marked and follow wrt's table:
   with a tunnel in use they go through it, to its DNS server (WARP's 1.1.1.1, Proton's
@@ -116,7 +116,8 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
   (chicago-US-IL-802); the config's name when you point at it), its state, last handshake and
   traffic (received, sent, how long it's been up, its address, as Network > Interfaces
   shows them),
-  a **Use** button for each (and **No tunnel**), and the kill switch with its
+  one button for each: **Stop** on the one in use (no tunnel up after), **Start** on the
+  others (it comes up, and the one in use goes down), and the kill switch with its
   button (on: all traffic required through WireGuard; off: traffic is not required
   through WireGuard). Switch tunnels here, not under Network > Interfaces: starting one
   there doesn't take the others down, and the router loses track of the one in use.

@@ -87,10 +87,15 @@ return view.extend({
 				E('td', { 'class': 'td' }, t.up),
 				E('td', { 'class': 'td' }, ago(t.age)),
 				E('td', { 'class': 'td' }, statsCell(s.stats[t.name])),
-				E('td', { 'class': 'td' }, t.active ? E('em', _('in use')) : E('button', {
+				// One action: Stop on the tunnel in use (none up after), Start on the others (it
+				// comes up and the one in use goes down: one at a time).
+				E('td', { 'class': 'td' }, t.active ? E('button', {
+					'class': 'btn cbi-button cbi-button-reset',
+					'click': function() { return self.run([ 'use', 'none' ]); }
+				}, _('Stop')) : E('button', {
 					'class': 'btn cbi-button cbi-button-apply',
 					'click': function() { return self.run([ 'use', t.name ], 5000); }
-				}, _('Use')))
+				}, _('Start')))
 			]);
 		});
 		if (!rows.length)
@@ -123,13 +128,7 @@ return view.extend({
 						E('th', { 'class': 'th' }, _('Tunnel')), E('th', { 'class': 'th' }, _('Path')),
 						E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')), E('th', { 'class': 'th' }, _('Traffic')), E('th', { 'class': 'th' }, '')
 					])
-				].concat(rows)),
-				E('div', { 'class': 'cbi-page-actions' }, [
-					E('button', {
-						'class': 'btn cbi-button',
-						'click': function() { return self.run([ 'use', 'none' ]); }
-					}, _('No tunnel'))
-				])
+				].concat(rows))
 			])
 		]);
 	},

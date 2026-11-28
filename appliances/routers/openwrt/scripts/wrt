@@ -140,7 +140,9 @@ killswitch() {
 
 use() {
     want="$1"
-    [ "$want" = none ] || tunnels | grep -qx "$want" || { say "no tunnel $want (wrt-ctl sync makes them)"; exit 1; }
+    # grep reads them all (no -q): under rpcd (LuCI's buttons) SIGPIPE is ignored, so an
+    # echo into a grep that had already quit says "write error" on the page.
+    [ "$want" = none ] || tunnels | grep -x "$want" >/dev/null || { say "no tunnel $want (wrt-ctl sync makes them)"; exit 1; }
     for t in $(tunnels); do [ "$t" = "$want" ] || ! coming "$t" || ifdown "$t"; done
     # Once more a moment later: an ifdown sent while netifd was still bringing that one up
     # (use x, then use none at once) can be undone by netifd's own retry.
