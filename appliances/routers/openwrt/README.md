@@ -10,6 +10,28 @@ through your own server or Cloudflare WARP is the case it's for.
 This folder also holds the OpenWrt code that [tunnel-puck](../../tunnel-puck/README.md)
 shares with it: `scripts/openwrt-lib.sh`.
 
+## Day to Day
+
+Once the router is set up ([Steps](#steps)), from the repository's top
+(`bin/wrt-ctl <router> …`, or without the name while there's one router):
+
+- **How is it?** `status`: each tunnel with its path (LAN → dengar → Proton Chicago, IL
+  (chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
+  uplink. LuCI's **Services > WireGuard Routing** page shows the same.
+- **Switch tunnels:** `use <tunnel>`, or `use none`. Do it here or on that page, not under
+  Network > Interfaces.
+- **The kill switch:** `killswitch on` (all traffic required through WireGuard) or `off`.
+  With no tunnels at all it's **held off**, whatever you chose (status: `off (set on: held
+  off …)`), so a router with nothing to go through never blocks its LAN unseen; your
+  choice comes back with the first tunnel.
+- **Its tunnels:** `add <server>` (a config from that server, then `sync`), `remove <server>
+  <config>`, `sync` after a server changed them. Removing the last one, or syncing an
+  empty folder, takes `--allow-empty`.
+- **Its Wi-Fi:** edit `fleet/appliances/<router>/wifi.conf` (what it joins) or `ap.conf`
+  (what it broadcasts), then `wifi sync` or `ap sync`; `wifi add <name>` (`--open` for no
+  password). [Appliances](../../README.md#in-the-store) has both files.
+- **Something feels off:** `check` (reads only: what's there, what would clash).
+
 ## How It Works
 
 ```
@@ -114,19 +136,19 @@ and back in: a new page shows from the next login.
 | `config` | the settings, and the tunnels the device's configs make |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
-| `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page (with no configs yet, all of it but the tunnels: the kill switch is held off) |
+| `sync [--allow-empty]` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page. A new router with no configs yet gets all of it but the tunnels. A folder that can't be read, or is missing while the router has tunnels, stops; an empty one with tunnels needs `--allow-empty` (every tunnel goes and the kill switch is held off) |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
-| `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
+| `remove <server> <config> [--allow-empty]` | that config off the server, through wgt-ctl, then `sync`; the router's last config needs `--allow-empty`, checked before the server changes |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
-| `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` (`name::password` lines, most preferred first) |
+| `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` asks for the password (or reads one line of stdin); an open network takes `--open`. `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
-and `remove`); `WRT_DRY_RUN=1` shows what would run.
+and `remove`); it never stands in for `--allow-empty`. `WRT_DRY_RUN=1` shows what would run.
 
 ## Other WireGuard Interfaces on the Router
 
@@ -210,14 +232,14 @@ An older install's own uplink zone (`wr_up`, `tpk_up`) is moved into wan.
 `scripts/openwrt-lib.sh` is what OpenWrt targets share, streamed ahead of each
 tool's own script: packages and the clock (apk refuses its lists while a router
 without a battery is at its build date), netifd's protocols (it reads them only when
-it starts, so `init` restarts the network once), firewall helpers, and Wi-Fi through
-Travelmate. Travelmate's own way: one uplink network, and its list of uplinks; a
-station the router already has for a listed network is used as it is, one is made
-only where there's none, and every station stays in LuCI (Travelmate switches off
-the ones it isn't using). The Wi-Fi's names are the box's, not a tool's (`owrt_*`,
-notes in `/etc/owrt/`): tunnel-puck and wrt sync the same `wifi.conf` to the same
-result, and an older install's `tpk_*` or `wr_*` Wi-Fi is renamed at the next change.
-Each tool's other sections keep its own prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).
+it starts, so `init` restarts the network once), firewall helpers, Wi-Fi through
+Travelmate, and the access points. The Wi-Fi's names are the box's, not a tool's
+(`owrt_*`, notes in `/etc/owrt/`), so tunnel-puck and wrt sync the same `wifi.conf` to
+the same result. What a sync does with the router's own stations and Travelmate entries
+(a station it has for a listed network is used as it is; its entries for other networks
+are switched off while the list is in charge, and `wifi remove all` puts them back) is
+written once, at the top of its Wi-Fi section. Each tool's other sections keep its own
+prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).
 
 ## Notes
 

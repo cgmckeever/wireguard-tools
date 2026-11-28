@@ -21,8 +21,8 @@ For the steps in the [tunnel-puck README](README.md).
 | `tpk`: sites load, names don't resolve | **[Puck]** `systemctl status unbound`; **[Gateway]** `iptables -t nat -L PREROUTING -v` |
 | large pages hang | MTU: keep each client config's `MTU` at 1280 or below. The jump runs inside the link, so a larger packet is split in two, and behind a busy NAT that can drop the speed to a few Mbit/s |
 | a client shows the gateway's IP | `tpk`: is it in `CLIENT_IPS`? `systemctl status tunnel-puck-killswitch-<puck>`. `wgt`: is the config named `<code>.<device>`? |
-| FAIL `the LAN-only jump ... sends ... into the puck, but its LAN is ...` | the puck is on another network since `exit`: `bin/tpk-ctl <puck>.<gateway> exit` sets the jump's routes to its LAN |
-| FAIL `the puck reports no LAN for the LAN-only jump` | the puck's `tunnel-puck-exit` predates it (`bin/tpk-ctl <puck>.<gateway> exit` installs the current one), or its uplink has no IPv4 address (`test`'s `uplink:` line) |
+| FAIL `the LAN-only jump <code> sends <routes> into the puck, not its LAN as 10.100.n.0/24` | an older tunnel-puck set the jump's routes to the puck's LAN itself: `bin/tpk-ctl <puck>.<gateway> exit` moves them to the link's fixed `10.100.n.0/24`, which the puck maps onto whatever LAN it's on |
+| INFO `the LAN-only jump ... sends 10.100.n.0/24 into the puck, which has no LAN right now` | its uplink has no IPv4 address yet (`test`'s `uplink:` line); the jump's routes are right, and reach the LAN once it has one |
 | FAIL `wgt jump routes <code> gave nothing` | the LAN-only jump isn't on the gateway (`exit` adds it), or wgt there is older than routes-only jumps: `bin/wgt-ctl <gateway> pull` |
 | traffic stops after the puck changes networks | **[Puck]** `journalctl -t tunnel-puck-exit -n 20` shows each move; if none, reboot the puck |
 | with the LAN: some LAN addresses don't answer | the friend's LAN overlaps the client's own network (a café on `192.168.1.0/24` too), a subnet of `WG_IF`, or the link's addresses ([Fixed values](README.md#fixed-values)). Try the client from another network |
@@ -30,7 +30,9 @@ For the steps in the [tunnel-puck README](README.md).
 | OpenWrt: `apk` can't read its package lists | the clock is at the image's build date (no battery): `init` and `link` set it; by hand, `ntpd -n -q -p pool.ntp.org` |
 | OpenWrt: no DHCP on the LAN, `unable to set dhcp-range` | the LAN has no prefix (a /32): `uci set network.lan.ipaddr=<address>/24; uci commit network; reload_config` |
 | OpenWrt: a fresh router at `192.168.1.1` answers as your home router | the same subnet as home: reach it at its IPv6 link-local address over the cable (`ssh root@fe80::...%<interface>`), then move its LAN |
-| OpenWrt: a Wi-Fi station shows disabled in LuCI | Travelmate switches off the stations it isn't using (one per network it can use): as meant. `wifi remove all` puts them as they were |
+| OpenWrt: a Wi-Fi station, or one of Travelmate's own entries, shows disabled in LuCI | Travelmate switches off the stations it isn't using, and the router's own entries for networks not in `wifi.conf` are off while the list is in charge: as meant. `wifi remove all` puts the router's own as they were |
+| `wifi sync`: `... lists no networks: a sync would take every one off the box` | the list has only comments (the example, unedited): put your networks in it, or `wifi remove all` to mean no Wi-Fi |
+| `wifi add`: `no password on stdin ... (it ended)` or `an empty password ...` | give the password at the prompt (or one line on stdin); an open network takes `--open` |
 | OpenWrt: the links stay down after a reboot | LuCI, System > Startup: is `tunnel-puck` enabled (and not stopped)? Its Start brings them up |
 | OpenWrt: after `port wan` the cable doesn't reach the router | as meant: reach it through the link (`bin/tpk-ctl test` says `via the link to ...`), and `port lan` puts the port back |
 | OpenWrt: the Wi-Fi uplink is gone after `init` | `wifi up` on the router (a network restart can leave the stations down; current `init` runs it) |

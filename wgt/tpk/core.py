@@ -324,6 +324,10 @@ def valid_psk(pw: str) -> bool:
 
 
 BANDS = ("@2g", "@5g", "@6g")
+# The examples' sample lines with a password (appliances/wifi.conf.example, ap.conf.example):
+# one left in a list uncommented would broadcast or join with a password everyone can read.
+# (Their open ones, guest:: say, are real names too: those are commented out, not refused.)
+EXAMPLE_LINES = ("home-wifi::correct horse battery", "MomsHouse::hunter2hunter2", "MomsHouse-5G::hunter2hunter2")
 OPEN_FLAG = "--open"     # wifi add: the network is open (no password asked for)
 
 
@@ -393,6 +397,9 @@ def read_list(file: str, missing: str, bands: bool = False) -> str:
                     die(f"{where}: want ap_radios=<radio>[,<radio>] (0,1 or radio0,radio1)")
                 kept.append(line)
                 continue
+            if line in EXAMPLE_LINES:
+                die(f"{where}: '{line}' is the example's sample line (its password is published): "
+                    "put your own networks in")
             if "::" not in line:
                 die(f"{where}: want name::password (password empty for an open network)")
             name, pw = line.split("::", 1)

@@ -171,3 +171,16 @@ def test_ap_conf_lines(tmp_path):
     f.write_text("ap_radios=0\n")
     with pytest.raises(Stop):
         read_list(str(f), "none")          # wifi.conf has no ap_radios
+
+
+def test_an_examples_sample_line_with_a_password_is_refused(tmp_path):
+    """M11: a list copied from the example, its sample left in, would use a published password."""
+    from wgt.tpk.core import Stop, read_list
+    f = tmp_path / "ap.conf"
+    for line in ("home-wifi::correct horse battery", "MomsHouse::hunter2hunter2"):
+        f.write_text(line + "\n")
+        with pytest.raises(Stop, match="published"):
+            read_list(str(f), "none", bands=True)
+    example = (Path(__file__).resolve().parent.parent / "appliances" / "ap.conf.example").read_text()
+    f.write_text(example)
+    assert read_list(str(f), "none", bands=True) == ""      # the example lists nothing until edited

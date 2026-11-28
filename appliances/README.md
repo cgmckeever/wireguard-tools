@@ -14,6 +14,19 @@ GL-AR300M16 is tested as both: [A Router That's Also a Tunnel
 Puck](routers/openwrt/README.md#a-router-thats-also-a-tunnel-puck)). The tools work out
 what a box runs by asking it (OpenWrt or Debian); nothing in the settings says so.
 
+## Day to Day
+
+From the repository's top, by role (each tool's README has more):
+
+- **A puck:** `bin/tpk-ctl <puck> status` (at a glance), `test` (PASS/FAIL), `client
+  <device>` (a config through it), `disable`/`enable` ([tunnel-puck](tunnel-puck/README.md#day-to-day)).
+- **A router:** `bin/wrt-ctl <router> status`, `use <tunnel>`, `killswitch on|off`,
+  `sync` ([openwrt](routers/openwrt/README.md#day-to-day)).
+- **Its Wi-Fi, either role:** edit `wifi.conf` (what it joins) or `ap.conf` (what it
+  broadcasts, OpenWrt) below, then `wifi sync` or `ap sync` with either tool.
+- **What's on it:** `check` with either tool (reads only), which also notes the box in
+  its README here.
+
 ## In the Store
 
 Each box has one folder in `~/wg-tunnels/fleet/appliances/` (`$WG_CONFIG_HOME`),
@@ -32,20 +45,35 @@ fleet/appliances/glmini1/
   device's name for `wrt-ctl` (its tunnels are `devices/<name>/config/`). A puck's name
   is 10 characters at most (its interfaces' names hold it), so a box that's a puck too
   keeps to that.
-- **One Wi-Fi list:** `wifi.conf` (`name::password` lines, most preferred first; the
-  example is [wifi.conf.example](wifi.conf.example)). Either tool's `wifi sync` turns
-  it into the box's Wi-Fi, to the same result: on OpenWrt, Travelmate's list of uplinks,
-  named the same whichever tool ran; on a Pi, NetworkManager's saved networks.
+- **One Wi-Fi list:** `wifi.conf` (`name::password` lines, most preferred first; an
+  empty password is an open network; the example is [wifi.conf.example](wifi.conf.example)).
+  Either tool's `wifi sync` turns it into the box's Wi-Fi, to the same result: on
+  OpenWrt, Travelmate's list of uplinks, named the same whichever tool ran; on a Pi,
+  NetworkManager's saved networks.
+  - **Only the list is joined:** on OpenWrt, a station the router already has for a
+    listed network is used as it is; Travelmate's own entries for anything else are
+    switched off while the list is in charge (how each was is noted in
+    `/etc/owrt/`), and `wifi remove all` puts them back.
+  - **Refused:** a list with no networks (an unedited example would take every network
+    off the box: `wifi remove all` is how to mean that), and removing the network
+    that's the uplink right now (`all` too: plug in ethernet first). The examples'
+    sample lines with a published password are refused too.
+  - **`wifi add <name>`** asks for the password (or reads one line of stdin); an open
+    network takes `--open`, so an empty or missing answer is never taken for one.
+  - **Passwords** go to the box over ssh's stdin, and into uci through `uci batch`'s
+    stdin, never on a command line; a quote in one works.
 - **What it broadcasts (OpenWrt):** `ap.conf`, the same kind of lines (the example is
   [ap.conf.example](ap.conf.example)). Either tool's `ap sync` makes an access point
   for each on the LAN, one of them on at a time: the first, unless you've switched to
   another listed one (LuCI, or `ap use <name>`), which stays on. `ap` lists them. It
   needs nothing installed first: a fresh OpenWrt with SSH is enough.
-  - **Radios:** each network goes on the radios the Wi-Fi uplink isn't on, with the
-    same name on each, since an access point on the uplink's radio has to use the
-    uplink's channel and may drop while it reconnects. A box with one radio (the GL)
-    gets them there anyway, and says so. `ap_radios=0,1` in the file says which
-    yourself; `@2g` or `@5g` at the end of a line keeps that network to one band.
+  - **Radios:** one radio is the client (the one the uplink is on now; with none, the
+    2.4 GHz one), the others carry the access points, with the same name on each: an
+    access point on the uplink's radio has to use its channel and may drop while it
+    reconnects. `ap sync` takes the box's uplink entries off the access points' radios,
+    and `wifi sync` keeps off them, while another radio is left. A box with one radio
+    (the GL) shares it, and says so. `ap_radios=0,1` in the file says which yourself;
+    `@2g` or `@5g` at the end of a line keeps that network to one band.
   - **The router's own access points:** one with a listed name is used as it is (only
     its on/off changes, noted in `/etc/owrt/aps-was`; taking its name off the list puts
     it back as it was). One with a name that isn't listed is left alone.
@@ -60,13 +88,8 @@ fleet/appliances/glmini1/
 - Folders are 700 and files 600 (they hold keys and passwords). Nothing goes in this
   repository.
 
-Earlier, the store had `fleet/pucks/<puck>/` and `fleet/openwrt/<router>/`:
-either tool moves them here the first time it runs, putting a box that was in both
-in one folder, with one `wifi.conf` holding the networks of both (where a network's
-password differed, the first list's is kept, and the other list is kept beside it as
-`wifi.conf.router-was`). It never overwrites a file, and leaves a symlink where it is.
-The store's `fleet/README-tools.md`, if it's still an earlier version unedited, becomes
-the current one.
+An older store's `fleet/pucks/` and `fleet/openwrt/` are moved here the first time
+either tool runs (`home.migrate_appliances`: one folder per box, never overwriting).
 
 The address ranges the roles use (a puck's links and its LAN's `10.100.n` map;
 a router's tunnels use its servers' addresses) are in [NETWORKS.md](../NETWORKS.md).

@@ -27,6 +27,29 @@ and a network (Wi-Fi or ethernet).
 One puck can serve several gateways, each over its own link
 ([One puck, several gateways](#one-puck-several-gateways)).
 
+## Day to Day
+
+Once a puck is built and dropped off (Phases 1 to 4 below), this is most of what you
+run, from the repository's top: `bin/tpk-ctl <puck> …` (the name can go while there's
+one puck; `<puck>.<gateway>` for one gateway):
+
+- **How is it?** `status` (reads only): its uplink and LAN, each gateway's link and
+  jump, each config with its last handshake and traffic; `status --watch` keeps it on
+  screen. `test` says what's wrong, PASS or FAIL.
+- **A device through it:** `client <device>` (the friend's IP), `--lan` (the friend's
+  LAN only), `--egress --lan` (both). The friend's LAN is reached as `10.100.n.x`
+  ([2.3](#23-optional-access-mode)).
+- **Off and on, nothing deleted:** `disable [<device>]`, `enable [<device>]`
+  ([Turning Clients Off and On](#turning-clients-off-and-on)).
+- **Its Wi-Fi:** edit `wifi.conf` (and on OpenWrt `ap.conf`, what it broadcasts), then
+  `wifi sync` or `ap sync`; `wifi add <name>` (`--open` for no password)
+  ([Appliances](../README.md#in-the-store)).
+- **A shell on it:** `ssh`, the first way that answers (its LAN, a gateway's link, or
+  Cloudflare).
+- **A gateway was restored, moved, or changed IP:** `link` ([the details](#day-to-day-details)).
+- **What's on it:** `check` (reads only: what's there and what would clash); then
+  [Troubleshooting](TROUBLESHOOTING.md).
+
 ## How It Works
 
 Your clients still connect to your gateway. The ones you choose get a config of
@@ -174,13 +197,11 @@ with these differences:
   the wan port a second LAN port (`port wan` makes it the uplink again, as it was; it
   won't while that port is the uplink); `check` and the Tunnel Puck page say which kind
   it is, and the page has the button.
-- **Wi-Fi through Travelmate,** used its own way: one uplink network (the
-  router's, like `wwan`), and Travelmate's list of uplinks to pick from. A
-  station the router already has for a network in `wifi.conf` is used as it is;
-  tunnel-puck makes one only where there's none. Travelmate switches each
-  station on while it uses it and off otherwise, so they all stay in LuCI.
-  `wifi add` and `wifi sync` ask first; `wifi remove all` puts the router's own
-  stations as they were.
+- **Wi-Fi through Travelmate,** from the box's one `wifi.conf`: a station the router
+  already has for a listed network is used as it is, Travelmate's own entries for
+  anything else are switched off while the list is in charge, and `wifi remove all`
+  puts the router's own as they were (the rules: [Appliances](../README.md#in-the-store)).
+  `wifi add` and `wifi sync` ask first.
 - **A page in LuCI,** Services > **Tunnel Puck**: whether it's on and starts at boot,
   the ethernet port's role, the uplink, and each link and jump with its last
   handshake and traffic (received, sent, up for, address); with buttons for on and off, at boot, and the port (it asks before
@@ -738,13 +759,13 @@ ethernet winning when plugged in. It needs the friend's Wi-Fi password, and
 helps where a cable can't reach:
 
 ```sh
-bin/tpk-ctl wifi                              # what's saved, and what the puck is using
-bin/tpk-ctl wifi add "<friend's network>"     # add their Wi-Fi (asks for the password)
+bin/tpk-ctl wifi                              # what's saved, and what the puck is using (reads only)
+bin/tpk-ctl wifi add "<friend's network>"     # add their Wi-Fi (asks for the password; --open: none)
 bin/tpk-ctl wifi remove all                   # back to ethernet only
 ```
 
-`remove` won't remove the network the puck is using right now: plug in
-ethernet first.
+`remove` won't remove the network the puck is using right now, and nor will `remove
+all`: plug in ethernet first.
 
 **Or keep a list:** several networks, most preferred first,
 in `~/wg-tunnels/fleet/appliances/<puck>/wifi.conf`, the box's list, one folder above
@@ -762,7 +783,8 @@ to the next if one fails to connect; ethernet still wins when plugged in.
 `sync` removes the networks tunnel-puck saved earlier that aren't on the list
 (not the one in use right now) and leaves others, like Raspberry Pi Imager's,
 alone. Edit the file and sync again to change it; `tpk-ctl all` syncs it
-too. With no `wifi.conf`, the puck's Wi-Fi is left as it is.
+too. With no `wifi.conf`, or one that lists no networks, the puck's Wi-Fi is left as
+it is (`wifi sync` refuses an empty list: `wifi remove all` is how to mean that).
 
 On an OpenWrt puck, Travelmate runs this Wi-Fi ([An OpenWrt Puck](#an-openwrt-puck)).
 
@@ -811,7 +833,7 @@ in at all, bring the puck home to change it.
 
 ---
 
-# Day to Day
+# Day to Day: Details
 
 - **Add or remove a `tpk` client:** edit `CLIENT_IPS` (and `CLIENT_IP6S`) in
   that gateway's settings file, then `bin/tpk-ctl link`. A removed client's
@@ -945,8 +967,8 @@ asks):
 | `mode [--egress [--lan]] [<interface>]` | one gateway, every client: the internet only, or the friend's LAN too (default `wgpk_<gateway>` or `wgpke_<gateway>`); no flags: show it. `--lan` alone is per device (`client --lan`) |
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
 | `status` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs |
-| `wifi`, `wifi add <name>`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time |
-| `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order |
+| `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only; `add` asks for the password, `--open` for none; `remove` refuses the uplink, `all` too) |
+| `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
 | `test` | PASS/FAIL: the puck, then each gateway (or the one named) on both ends; with `wgt`, the LAN-only jump's routes (the link's `10.100.n.0/24`), then a client's way out end to end (`wgt jump test`: the IP must be the puck's) |
 | `ssh [<command>]` | a shell (or one command) on the puck, the first way that answers |
@@ -1038,7 +1060,7 @@ the gateway through a pipe.
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
-| `/etc/owrt/stations-was` | `wifi add`, `wifi sync` | how the router's own stations were, for `wifi remove all` |
+| `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` |
 | uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/tunnel-puck/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |

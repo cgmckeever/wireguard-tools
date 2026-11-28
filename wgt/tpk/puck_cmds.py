@@ -266,9 +266,11 @@ class PuckCmds(Status):
             log(f"{self.puck_name} may now answer only through a gateway's link: tpk-ctl finds it there next time")
 
     def cmd_wifi(self, args: List[str]) -> None:
+        """The puck's Wi-Fi (its saved networks, through puck.sh). Nothing else is installed or
+        rewritten here: the exit script, port helper and LuCI page are link's, exit's and
+        init's. Without them (a puck not linked yet), its uplink shows as none."""
         sub = args[0] if args else "list"
         if sub == "list":
-            self.install_exit_script()
             self.must(self.run("puck", "puck.sh", "wifi-list")[0])
         elif sub == "add":
             names = [a for a in args[1:] if a != OPEN_FLAG]
@@ -277,7 +279,6 @@ class PuckCmds(Status):
             self.extra["WIFI_SSID"] = names[0]
             if not self.dry:
                 self.extra["WIFI_PSK"] = wifi_password(names[0], OPEN_FLAG in args)
-            self.install_exit_script()
             self.confirm_takeover()
             self.must(self.run("puck", "puck.sh", "wifi-add")[0])
             self.extra["WIFI_PSK"] = ""
@@ -285,11 +286,9 @@ class PuckCmds(Status):
             self.extra["WIFI_SSID"] = args[1] if len(args) > 1 else ""
             if not self.extra["WIFI_SSID"]:
                 die("tpk-ctl wifi remove <network name>|all")
-            self.install_exit_script()
             self.must(self.run("puck", "puck.sh", "wifi-remove")[0])
         elif sub == "sync":
             self.extra["WIFI_LIST"] = wifi_list_or_stop(self.wifi_list(), wifi_file(self.puck_name), "tpk-ctl")
-            self.install_exit_script()
             self.confirm_takeover()
             self.must(self.run("puck", "puck.sh", "wifi-sync")[0])
             self.extra["WIFI_LIST"] = ""

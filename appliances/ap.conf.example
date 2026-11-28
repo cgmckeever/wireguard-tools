@@ -15,5 +15,7 @@
 # The router's own access points for a listed name are used as they are (only their
 # on/off changes, and an empty list puts them back); those for other names are left alone.
 
-home-wifi::correct horse battery
-guest::
+# Your lines, without the # (these are examples: copied as they are, they'd broadcast an
+# open network, and a password everyone can read here; tpk-ctl and wrt-ctl refuse them):
+# home-wifi::correct horse battery
+# guest::
