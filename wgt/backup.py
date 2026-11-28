@@ -69,7 +69,11 @@ def join_history(archived: bytes, here: bytes) -> bytes:
     first = here[:nl + 1] if nl >= 0 else here
     p = archived.find(first)
     while p != -1:
-        if (p == 0 or archived[p - 1:p] == b"\n") and here.startswith(archived[p:]):
+        # here holds the rest of the archive: from a line start, and ending at a line end
+        # (a truncated archive's partial last line isn't joined into here's)
+        rest = len(archived) - p
+        if (p == 0 or archived[p - 1:p] == b"\n") and len(here) >= rest \
+                and archived.startswith(here[:rest], p) and (archived.endswith(b"\n") or rest == len(here)):
             return archived[:p] + here
         p = archived.find(first, p + 1)
     return archived + here

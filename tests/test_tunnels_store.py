@@ -427,6 +427,16 @@ def test_a_set_up_server_with_no_clients_yet_has_no_configs(store, monkeypatch):
     assert not gone.exists()
 
 
+def test_a_missing_folder_while_clients_db_lists_configs_retires_nothing(store, monkeypatch):
+    # a restore or move stopped part-way, or the folder deleted: not "no configs"
+    kept = put(store, "iphone", "dengar.phone.conf", conf("phone", "K1", server="dengar"))
+    reply = f"SERVER_NAME=dengar\n{tunnels.NO_DIR}\n{tunnels.HAS_CLIENTS}\n"
+    monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, reply))
+    with pytest.raises(WgtError, match="clients.db lists"):
+        tunnels.deliver(remote.Server("dengar", "root@h"))
+    assert kept.exists()
+
+
 @pytest.mark.parametrize("header", ["x./private/tmp/evil on boba", "phone on ../../x", "phone on /tmp"])
 def test_a_header_that_isnt_names_never_becomes_a_path(store, monkeypatch, header):
     text = f"# wireguard-tools client: {header}\n[Interface]\nPrivateKey = K9=\n"

@@ -271,6 +271,7 @@ def report(server: str, actions: List[Action]) -> None:
 
 
 NO_DIR = "@@wgt-no-client-dir@@"
+HAS_CLIENTS = "@@wgt-clients-listed@@"
 
 
 def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
@@ -283,8 +284,9 @@ def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
     # and a decoding error would escape after()'s warning as a traceback.
     # No client folder (not set up, or not wgt) is said, never read as "no configs": that
     # would retire every copy naming this server. One that can't be read fails the same way.
+    listed = f"grep -q '^[^#]' {remote.q(remote.REMOTE.client_db)} 2>/dev/null && echo {HAS_CLIENTS}"
     rc, o = remote.ssh(s.target, f"sed -n '/^SERVER_NAME=/p' {remote.q(remote.STATE_FILE)} 2>/dev/null | tail -n 1; "
-                                 f"[ -d {remote.q(d)} ] || {{ echo {NO_DIR}; exit 0; }}; "
+                                 f"[ -d {remote.q(d)} ] || {{ echo {NO_DIR}; {listed}; exit 0; }}; "
                                  f"cd {remote.q(d)} 2>/dev/null || exit 3; for f in *.conf; do "
                                  f"[ -f \"$f\" ] || continue; printf '{MARK}%s\\n' \"$f\"; cat \"$f\"; done",
                        batch=True, capture=True, errors="surrogateescape")
@@ -292,8 +294,14 @@ def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
         raise WgtError(f"can't read {s.name}'s client configs" + (" (unreachable)" if rc == 255 else ""))
     # The first client add makes the folder: a server set up (its state names it) with no
     # clients has none, and that's "no configs". With no state, it isn't wgt's (yet).
-    if NO_DIR in o.split(MARK)[0] and not store.state_get(o.split(MARK)[0], "SERVER_NAME").strip():
+    # A folder gone while clients.db still lists configs (a restore or move stopped part-way,
+    # or it was deleted) isn't "no configs" either.
+    first = o.split(MARK)[0]
+    if NO_DIR in first and not store.state_get(first, "SERVER_NAME").strip():
         raise WgtError(f"{s.name} has no client folder and no wgt state ({d}: not set up yet?): "
+                           "nothing delivered or retired")
+    if NO_DIR in first and HAS_CLIENTS in first:
+        raise WgtError(f"{s.name} has no client folder ({d}) but its clients.db lists configs: "
                            "nothing delivered or retired")
     head, *chunks = o.split(MARK)
     issued = {}

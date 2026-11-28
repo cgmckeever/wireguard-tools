@@ -23,6 +23,11 @@ def test_a_restore_never_repeats_the_history(archived, here, joined):
     assert join_history(lines(*archived), lines(*here)) == lines(*joined)
 
 
+def test_a_cut_short_archives_last_line_isnt_joined_into_heres():
+    # its "x" (no newline) isn't a whole line here: nothing is shared, so nothing dropped
+    assert join_history(b"xy\ny\nx", b"y\nxy\ny\n") == b"xy\ny\nx" + b"y\nxy\ny\n"
+
+
 def test_a_command_with_a_newline_writes_one_line():
     line = system.history_line("wg-tools", "jump added", "wgt jump add x - --label Paris\n2026-01-01T00:00:00Z forged")
     assert line.count("\n") == 1 and "forged" in line
