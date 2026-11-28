@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""The other commands OpenWrt's scripts run, for the shell harness: one program, linked
+under each name. Each call is logged to $OWRT_ROOT/calls.log. Answers come from the
+box's state under $OWRT_ROOT/state/:
+  route            ip -4 route show default's line ("" : no uplink)
+  addr/<if>        ip -4 -o addr show dev <if>: its address, 192.168.3.2/24
+  iwinfo           iwinfo's whole output
+  hs/<if>          wg show <if> latest-handshakes
+  up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
+Anything else succeeds and prints nothing."""
+
+import os
+import sys
+
+ROOT = os.environ["OWRT_ROOT"]
+ST = os.path.join(ROOT, "state")
+
+
+def read(*p, default=""):
+    try:
+        with open(os.path.join(ST, *p)) as f:
+            return f.read()
+    except FileNotFoundError:
+        return default
+
+
+def main(me, args):
+    with open(os.path.join(ROOT, "calls.log"), "a") as log:
+        log.write(" ".join([me, *args]) + "\n")
+    if me == "id":
+        print("0")          # the scripts run as root
+        return 0
+    if me == "ip":
+        words = [a for a in args if a not in ("-4", "-o", "-br")]
+        if words[:3] == ["route", "show", "default"]:
+            sys.stdout.write(read("route"))
+        elif words[:3] == ["addr", "show", "dev"] and len(words) > 3:
+            a = read("addr", words[3]).strip()
+            if a:
+                print(f"2: {words[3]}    inet {a} brd + scope global {words[3]}")
+        return 0
+    if me == "iwinfo":
+        sys.stdout.write(read("iwinfo"))
+        return 0
+    if me == "wg":
+        if args[:1] == ["show"] and len(args) > 2 and args[2] == "latest-handshakes":
+            sys.stdout.write(read("hs", args[1]))
+        elif args[:2] == ["show", "interfaces"]:
+            print(" ".join(sorted(os.listdir(os.path.join(ST, "up")))) if os.path.isdir(os.path.join(ST, "up")) else "")
+        return 0
+    if me in ("ifup", "ifdown"):
+        os.makedirs(os.path.join(ST, "up"), exist_ok=True)
+        f = os.path.join(ST, "up", args[0])
+        if me == "ifup":
+            open(f, "w").close()
+        elif os.path.exists(f):
+            os.remove(f)
+        return 0
+    if me == "ubus":
+        if args[:1] == ["call"] and len(args) > 2 and args[1].startswith("network.interface.") and args[2] == "status":
+            up = os.path.exists(os.path.join(ST, "up", args[1][len("network.interface."):]))
+            print('{\n\t"up": %s,\n\t"pending": false\n}' % ("true" if up else "false"))
+        elif args[:3] == ["call", "network", "get_proto_handlers"]:
+            print('{\n\t"wireguard": {\n\t}\n}')
+        return 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(os.path.basename(sys.argv[0]), sys.argv[1:]))

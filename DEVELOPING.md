@@ -210,6 +210,16 @@ tools/trial.sh <jump.conf> # on a throwaway server: the full cycle, back to clea
   `iptables` to do: `tools/trial.sh` remains the real check.
 - **Remote scripts.** ssh is faked, so `test_ctl.py` checks the real ssh options
   with `ssh -G` and the scripts sent to servers with `bash -n`.
+- **What runs on an OpenWrt box.** `tests/test_openwrt_shell.py` runs `openwrt-lib.sh`
+  with `router.sh` (as `wrt-ctl` streams them) and the `wrt` helper, under BusyBox `sh`
+  (OpenWrt's ash) where it's installed, else `dash`. `tests/openwrt/harness.py` gives
+  each test a box: a fake `uci` with real staging (`commit`, `revert`, `@type[n]`,
+  lists, `batch`), and stand-ins for `iwinfo`, `ubus`, `ip`, `wg`, `ifup` and the rest
+  (`tests/openwrt/fakes/`), answering from the box's own state; the scripts' absolute
+  paths are pointed into it, and each fake is a shell function (BusyBox runs its own
+  `ip`, `ifup` ... ahead of `PATH`). It also runs `sh -n` and shellcheck on every
+  script under `appliances/`. CI installs BusyBox and shellcheck; locally shellcheck is
+  skipped when it's missing. **A bug in the on-box shell ends as a scenario there.**
 - **Live checks.** `tools/render-diff.sh` (read-only, every server) before a
   deploy; `tools/trial.sh` on a throwaway server for the full cycle.
 - **Before each commit.** `./test.sh hooks` points git at `.githooks/`, whose

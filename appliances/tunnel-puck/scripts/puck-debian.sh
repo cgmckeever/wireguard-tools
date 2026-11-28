@@ -37,7 +37,7 @@ target_init() {
 cloudflared_setup() {
     if ! command -v cloudflared >/dev/null; then
         log "installing cloudflared from Cloudflare's apt repository"
-        mkdir -p --mode=0755 /usr/share/keyrings
+        install -d -m 0755 /usr/share/keyrings
         curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
         chmod 644 /usr/share/keyrings/cloudflare-main.gpg
         echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' \

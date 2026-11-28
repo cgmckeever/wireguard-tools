@@ -32,6 +32,7 @@ main() {
     set -eu
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
+    # shellcheck disable=SC1090    # a settings file, by design wherever TPK_CONF says
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
     # By hand, the names come from TPK_CONF's path, fleet/appliances/<puck>/puck/gateways/<gateway>.conf.
     if [ -n "${TPK_CONF:-}" ]; then
@@ -238,7 +239,7 @@ prune() {
     while read -r rule; do
         ip=$(printf '%s\n' "$rule" | sed -n 's|.* -s \([0-9.]*\)/32 .*|\1|p')
         [ -n "$ip" ] && ! listed "$ip" "$routed" || continue
-        # shellcheck disable=SC2086
+        # shellcheck disable=SC2046    # the rule's words, split on purpose
         iptables -t nat $(printf '%s\n' "$rule" | sed 's/^-A /-D /') && log "removed the DNS redirect for $ip"
     done
     # An older gateway.sh blocked IPv6 with ip6tables REJECT rules, which nothing said were

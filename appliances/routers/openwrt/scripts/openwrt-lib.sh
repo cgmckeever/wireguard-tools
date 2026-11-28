@@ -237,7 +237,8 @@ owrt_wifi_adopt() {
     for od in /etc/tunnel-puck /etc/wrt; do
         [ -f "$od/stations-was" ] || continue
         mkdir -p "$WDIR"
-        if [ ! -f "$WDIR/stations-was" ] || [ "$od/stations-was" -ot "$WDIR/stations-was" ]; then
+        # The older of the two notes is how the stations were (POSIX test has no -ot: find -newer).
+        if [ ! -f "$WDIR/stations-was" ] || [ -n "$(find "$WDIR/stations-was" -newer "$od/stations-was" 2>/dev/null)" ]; then
             mv "$od/stations-was" "$WDIR/stations-was"
         else rm -f "$od/stations-was"; fi
     done

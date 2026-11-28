@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""A stand-in for OpenWrt's uci, for the shell harness (tests/openwrt). State is in
+$OWRT_ROOT/uci/<package>.json (working) and <package>.committed.json: set/delete/...
+change the working copy, commit copies it over, revert copies it back. Sections keep
+their order; anonymous ones show as @type[n], as uci show does. Options are strings,
+lists are lists. Covers what the scripts use: show get set add add_list del_list
+delete rename reorder commit revert batch (and -q)."""
+
+import json
+import os
+import re
+import shlex
+import sys
+
+ROOT = os.environ["OWRT_ROOT"]
+D = os.path.join(ROOT, "uci")
+
+
+def path(pkg, committed=False):
+    return os.path.join(D, f"{pkg}{'.committed' if committed else ''}.json")
+
+
+def load(pkg, committed=False):
+    try:
+        with open(path(pkg, committed)) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return [] if committed or not os.path.exists(path(pkg, True)) else load(pkg, True)
+
+
+def save(pkg, secs, committed=False):
+    os.makedirs(D, exist_ok=True)
+    with open(path(pkg, committed), "w") as f:
+        json.dump(secs, f)
+
+
+class Fail(Exception):
+    pass
+
+
+def find(secs, ref):
+    m = re.fullmatch(r"@([A-Za-z0-9_-]+)\[(-?\d+)\]", ref)
+    if m:
+        typed = [s for s in secs if s["type"] == m.group(1)]
+        try:
+            return typed[int(m.group(2))]
+        except IndexError:
+            raise Fail(ref) from None
+    for s in secs:
+        if s["name"] == ref:
+            return s
+    raise Fail(ref)
+
+
+def shown_name(secs, s):
+    if not s["anon"]:
+        return s["name"]
+    typed = [x for x in secs if x["type"] == s["type"]]
+    return f"@{s['type']}[{typed.index(s)}]"
+
+
+def q(v):
+    return "'" + v.replace("'", "'\\''") + "'"
+
+
+def fmt(v):
+    return " ".join(q(x) for x in v) if isinstance(v, list) else q(v)
+
+
+def show(target):
+    pkgs = [target.split(".")[0]] if target else sorted(
+        f[:-5] for f in os.listdir(D) if f.endswith(".json") and not f.endswith(".committed.json")) if os.path.isdir(D) else []
+    parts = target.split(".") if target else []
+    out = []
+    for pkg in pkgs:
+        secs = load(pkg)
+        chosen = secs
+        if len(parts) >= 2:
+            chosen = [find(secs, parts[1])]
+        for s in chosen:
+            n = shown_name(secs, s)
+            if len(parts) >= 3:
+                if parts[2] not in s["opts"]:
+                    raise Fail(target)
+                out.append(f"{pkg}.{n}.{parts[2]}={fmt(s['opts'][parts[2]])}")
+                continue
+            out.append(f"{pkg}.{n}={s['type']}")
+            out += [f"{pkg}.{n}.{o}={fmt(v)}" for o, v in s["opts"].items()]
+    if target and not out:
+        raise Fail(target)
+    print("\n".join(out))
+
+
+def split_assign(arg):
+    left, eq, value = arg.partition("=")
+    return left.split("."), eq, value
+
+
+def do(cmd, args):
+    if cmd == "show":
+        show(args[0] if args else "")
+        return
+    if cmd in ("commit", "revert"):
+        pkgs = [args[0].split(".")[0]] if args else [f[:-5] for f in os.listdir(D)
+                                                    if f.endswith(".json") and not f.endswith(".committed.json")]
+        for pkg in pkgs:
+            if cmd == "commit":
+                save(pkg, load(pkg), committed=True)
+            else:
+                save(pkg, load(pkg, committed=True))
+        return
+    if cmd == "add":
+        pkg, typ = args
+        secs = load(pkg)
+        name = f"cfg{len(secs) + 1:02x}{abs(hash(typ)) % 4096:04x}"
+        secs.append({"name": name, "type": typ, "anon": True, "opts": {}})
+        save(pkg, secs)
+        print(name)
+        return
+    parts, eq, value = split_assign(args[0])
+    pkg = parts[0]
+    secs = load(pkg)
+    if cmd == "get":
+        if len(parts) == 2:
+            print(find(secs, parts[1])["type"])
+        else:
+            s = find(secs, parts[1])
+            if parts[2] not in s["opts"]:
+                raise Fail(args[0])
+            v = s["opts"][parts[2]]
+            print(" ".join(v) if isinstance(v, list) else v)
+        return
+    if cmd == "set":
+        if len(parts) == 2:
+            try:
+                find(secs, parts[1])["type"] = value
+            except Fail:
+                secs.append({"name": parts[1], "type": value, "anon": False, "opts": {}})
+        else:
+            find(secs, parts[1])["opts"][parts[2]] = value
+    elif cmd == "add_list":
+        o = find(secs, parts[1])["opts"]
+        cur = o.get(parts[2], [])
+        o[parts[2]] = (cur if isinstance(cur, list) else [cur]) + [value]
+    elif cmd == "del_list":
+        o = find(secs, parts[1])["opts"]
+        cur = o.get(parts[2], [])
+        o[parts[2]] = [x for x in (cur if isinstance(cur, list) else [cur]) if x != value]
+    elif cmd == "delete":
+        s = find(secs, parts[1])
+        if len(parts) == 2:
+            secs.remove(s)
+        elif parts[2] in s["opts"]:
+            del s["opts"][parts[2]]
+        else:
+            raise Fail(args[0])
+    elif cmd == "rename":
+        s = find(secs, parts[1])
+        if len(parts) == 2:
+            s["name"], s["anon"] = value, False
+        else:
+            s["opts"][value] = s["opts"].pop(parts[2])
+    elif cmd == "reorder":
+        s = find(secs, parts[1])
+        secs.remove(s)
+        secs.insert(int(value), s)
+    else:
+        raise Fail(f"unknown command {cmd}")
+    save(pkg, secs)
+
+
+def main(argv):
+    quiet = False
+    while argv and argv[0].startswith("-"):
+        quiet = quiet or argv[0] == "-q"
+        argv = argv[1:]
+    with open(os.path.join(ROOT, "calls.log"), "a") as log:
+        log.write("uci " + " ".join(argv) + "\n")
+    if not argv:
+        return 1
+    try:
+        if argv[0] == "batch":
+            for line in sys.stdin.read().splitlines():
+                words = shlex.split(line)
+                if words:
+                    do(words[0], words[1:])
+        else:
+            do(argv[0], argv[1:])
+    except Fail as e:
+        if not quiet:
+            print(f"uci: Entry not found ({e})", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

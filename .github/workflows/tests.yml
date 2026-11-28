@@ -17,4 +17,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      # BusyBox sh (OpenWrt's ash) and shellcheck, for tests/test_openwrt_shell.py
+      - run: sudo apt-get install -y -q busybox shellcheck
       - run: ./test.sh all

@@ -49,6 +49,7 @@ main() {
     set -eu
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
+    # shellcheck disable=SC1090    # a settings file, by design wherever TPK_CONF says
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
     # By hand, the names come from TPK_CONF's path, fleet/appliances/<puck>/puck/gateways/<gateway>.conf.
     if [ -n "${TPK_CONF:-}" ]; then
