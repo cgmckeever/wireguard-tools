@@ -25,7 +25,7 @@ just that one.
                                                 the puck: the internet (no flags, or --egress), the internet and the
                                                 friend's LAN (--egress --lan: JUMP_LAN), or the LAN only (--lan: JUMP_LANONLY)
   tpk-ctl [<puck>[.<gateway>]] mode [--egress [--lan]] [<interface>]   2.3: the internet only, or the friend's LAN too
-                                                (default: wggw<n> or wgrtun<n>); no flags: show it
+                                                (default: wgpk_<gateway> or wgpke_<gateway>); no flags: show it
   tpk-ctl [<puck>[.<gateway>]] disable [<device>]   the puck's clients (or one device's) on each gateway, or that one, off;
                                                 links, keys and configs stay
   tpk-ctl [<puck>[.<gateway>]] enable [<device>]   let back in what disable turned off

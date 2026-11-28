@@ -10,9 +10,9 @@ PASS  the link answers
 ==> gateway: choosing the link's subnet and port (not 10.99.0.4/30: the puck's other links)
 ==> saved TPK_LINK="10.99.0.8/30" in <T>/store/fleet/pucks/home/gateways/vps.conf
 ==> saved PUCK_PORT="51823" in <T>/store/fleet/pucks/home/gateways/vps.conf
-==> puck: WireGuard and its key (wggw2)
-==> gateway: the link wgpk-home
-==> puck: the link (wggw2)
+==> puck: WireGuard and its key (wgpk_vps)
+==> gateway: the link wgpk_home
+==> puck: the link (wgpk_vps)
 ==> waiting for the first handshake
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
@@ -21,16 +21,16 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 ssh root@vps.test ()
-  on root@vps.test: gateway.sh pick  [PUCK_NAME='home' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
+  on root@vps.test: gateway.sh pick  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
 ssh root@vps.test ()
-  on root@vps.test: gateway.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=']
+  on root@vps.test: gateway.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh-keygen -R tunnel-puck-home -f
 ssh pi@home.local ()
-  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='vps.test' PUCK_PORT='51823' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 --- files
 store/fleet/pucks/home/gateways/vps.conf:
 TPK_ROUTING="tpk"

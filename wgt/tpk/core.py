@@ -232,14 +232,17 @@ class Ids:
         if r.returncode:
             raise Stop(r.returncode, r.stderr.rstrip("\n"))
 
-    def link_ids(self, puck: str, link: str) -> Dict[str, str]:
+    def link_ids(self, puck: str, link: str, gateway: str = "") -> Dict[str, str]:
         show = "; ".join(f'printf "%s=%s\\n" {v} "${v}"' for v in ID_VARS)
-        r = self._sh(f"link_ids && {{ {show}; }}", PUCK_NAME=puck, TPK_LINK=link)
+        r = self._sh(f"link_ids && {{ {show}; }}", PUCK_NAME=puck, TPK_LINK=link, GATEWAY_NAME=gateway)
         self._check(r)
         return dict(line.split("=", 1) for line in r.stdout.splitlines())
 
     def name_ok(self, kind: str, name: str) -> None:
         self._check(self._sh('name_ok "$K" "$N"', K=kind, N=name))
+
+    def gateway_name_ok(self, name: str) -> None:
+        self._check(self._sh('gateway_name_ok "$N"', N=name))
 
     def puck_name_ok(self, name: str) -> None:
         self.link_ids(name, "")

@@ -7,16 +7,17 @@
 #   check                 what's on the router, and anything that would clash (reads only)
 #   init                  the packages (WireGuard; Travelmate with WANT_WIFI=1; LuCI's pages
 #                         when LuCI is there), then the network restarts once for WireGuard
-#   sync                  TUNNELS (the device's configs) become the router's wr_* tunnels, in
+#   sync                  TUNNELS (the device's configs) become the router's wg_* tunnels, in
 #                         zone wr_tun; ones no longer there go; the services and hook
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
-#   undo                  every wr_* tunnel, zone, forwarding, rule and service, and the
+#   undo                  every wrt tunnel, zone, forwarding, rule and service, and the
 #                         router's own LAN-to-wan paths as they were; Wi-Fi stays
 #
-# wrt changes only what's its own, by name: interfaces wr_* and their peers, uci sections
-# named wr_*, and /etc/wrt. Everything else is read, never written (the kill switch
-# switches the router's own LAN-to-wan paths off, noting how they were, for undo).
+# wrt changes only what's its own: its tunnels (interfaces wg_* whose peer it described,
+# "wrt: ..."), uci sections named wr_*, and /etc/wrt. Everything else is read, never
+# written (the kill switch switches the router's own LAN-to-wan paths off, noting how
+# they were, for undo).
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'router.sh: %s\n' "$*" >&2; exit 1; }
@@ -40,6 +41,15 @@ DIR=/etc/wrt
 TABLE=2600                      # wrt's routing table: the tunnel in use's routes, for the LAN only
 HELPER=/usr/local/sbin/wrt
 HOTPLUG=/etc/hotplug.d/iface/91-wrt
+
+# tunnels: wrt's tunnels: interfaces named wg_*, whose peer wrt described ("wrt: ..."), so a
+# wg_ interface made by hand is never taken for one.
+tunnels() {
+    uci -q show network | sed -n "s/^network\.\(wg_[^.]*\)=interface$/\1/p" | while read -r t; do
+        uci -q get "network.${t}_peer.description" 2>/dev/null | grep -q '^wrt: ' && echo "$t"
+    done
+    return 0
+}
 
 helper() { [ -x "$HELPER" ] || die "$HELPER is missing (wrt-ctl sync installs it)"; "$HELPER" "$@"; }
 
@@ -147,7 +157,7 @@ do_sync() {
     lan_rule
     CHANGED_TUNNELS=""
     for t in $wanted; do apply_tunnel "$t" "$DIR/tunnels/$t.conf"; done
-    for t in $(uci -q show network | sed -n "s/^network\.\(wr_[^.]*\)=interface$/\1/p"); do
+    for t in $(tunnels); do
         case " $wanted " in *" $t "*) ;; *) drop_tunnel "$t" ;; esac
     done
     # The device network (# device-network: in the configs): ssh and ping into the router
@@ -215,7 +225,7 @@ EOF
 # wrt: when an uplink comes up, the tunnel in use comes back if it's down (its endpoint may
 # not have resolved at boot), unless wrt-tunnel is disabled.
 [ "$ACTION" = ifup ] || exit 0
-case "$INTERFACE" in wr_*|loopback|lan) exit 0 ;; esac
+case "$INTERFACE" in wg_*|loopback|lan) exit 0 ;; esac
 /etc/init.d/wrt-tunnel enabled || exit 0
 a=$(cat /etc/wrt/active 2>/dev/null || echo none)
 [ "$a" != none ] || exit 0
@@ -254,7 +264,14 @@ do_check() {
     [ -z "$paths" ] || info "the router's own LAN-to-wan paths: $paths(the kill switch switches them off, undo puts them back)"
     for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='wireguard'$/\1/p"); do
         case "$s" in
-            wr_*) info "wrt's tunnel $s" ;;
+            wg_*) if tunnels | grep -qx "$s"; then info "wrt's tunnel $s"; continue; fi
+                  takes=""
+                  for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$s\$/\1/p"); do
+                      [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
+                      uci -q get "network.$pr.allowed_ips" | tr ' ' '\n' | grep -qx '0.0.0.0/0' && takes=1
+                  done
+                  if [ -n "$takes" ]; then clash "WireGuard $s isn't wrt's, takes the default route, and has a name wrt's tunnels use: retire or rename it"
+                  else info "WireGuard $s (not wrt's): doesn't take the default route"; fi ;;
             *) takes=""
                for pr in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)=wireguard_$s\$/\1/p"); do
                    [ "$(uci -q get "network.$pr.route_allowed_ips")" = 1 ] || continue
@@ -275,7 +292,7 @@ do_check() {
 
 do_undo() {
     [ ! -x "$HELPER" ] || "$HELPER" down 2>/dev/null || true
-    for t in $(uci -q show network | sed -n "s/^network\.\(wr_[^.]*\)=interface$/\1/p"); do
+    for t in $(tunnels); do
         uci -q delete "network.$t" || true
         uci -q delete "network.${t}_peer" || true
     done

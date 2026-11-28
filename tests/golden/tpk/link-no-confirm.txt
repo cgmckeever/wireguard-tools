@@ -6,7 +6,7 @@ $ tpk-ctl home.vps link
 ==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
 ==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
 ==> puck: pi@home.local, via SSH_LAN
-This changes the gateway vps (root@vps.test: the link wgpk-home). Continue? [y/N] (no terminal to answer on: no)
+This changes the gateway vps (root@vps.test: the link wgpk_home). Continue? [y/N] (no terminal to answer on: no)
 tpk-ctl: stopped; nothing more was changed on vps
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0

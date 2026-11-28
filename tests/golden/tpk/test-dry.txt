@@ -9,7 +9,7 @@ FAIL  no link to vps yet (tpk-ctl home.vps link)
 ==> puck (pi@home.local)
 ==> [dry-run] on pi@home.local: puck.sh test
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
-==> puck: the link to boba (wggw1)
+==> puck: the link to boba (wgpk_boba)
 ==> [dry-run] on pi@home.local: puck.sh test-link
 ==> gateway boba (root@boba.test)
 ==> [dry-run] on root@boba.test: gateway.sh test

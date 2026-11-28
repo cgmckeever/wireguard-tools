@@ -13,7 +13,7 @@ FAIL  no link to vps yet (tpk-ctl home.vps link)
 ==> puck: pi@home.local, via SSH_LAN
 ==> puck (pi@home.local)
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
-==> puck: the link to boba (wggw1)
+==> puck: the link to boba (wgpk_boba)
 ==> gateway boba (root@boba.test)
 ==> end to end through boba (a client's way out; up to 30s while wgt brings the jump up)
 ==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
@@ -25,11 +25,11 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: puck.sh test  [PUCK_NAME='home']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba ssh
-  on boba: gateway.sh test  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on boba: gateway.sh test  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh lan  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on pi@home.local: puck.sh lan  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba jump routes home-l
 ssh pi@home.local ()
   on pi@home.local: curl -4 -fsS -m 10 https://www.cloudflare.com/cdn-cgi/trace

@@ -7,9 +7,9 @@ PASS  the link answers
 ==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
-==> puck: WireGuard and its key (wggw1)
-==> gateway: the link wgpk-home
-==> puck: the link (wggw1)
+==> puck: WireGuard and its key (wgpk_boba)
+==> gateway: the link wgpk_home
+==> puck: the link (wgpk_boba)
 ==> waiting for the first handshake
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
@@ -18,12 +18,12 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 ssh pi@home.local ()
-  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba ssh
-  on boba: gateway.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=']
+  on boba: gateway.sh link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh-keygen -R tunnel-puck-home -f
 ssh pi@home.local ()
-  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 --- files

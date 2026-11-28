@@ -8,7 +8,7 @@
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
 #   killswitch [on|off]     on: the LAN reaches the internet only through a tunnel (the
 #                           blackhole); off: straight out too. No argument: say which.
-# The router's tunnels are wr_* interfaces in zone wr_tun (only one up at a time: each
+# The router's tunnels are wg_* interfaces in zone wr_tun (only one up at a time: each
 # takes the default route). The kill switch: wrt's own forwarding wr_bypass (lan -> wan)
 # is off with it on, and the router's own lan -> wan paths (forwardings, and ACCEPT rules
 # from lan to wan) are switched off too, noted as they were in WAS for undo.
@@ -18,7 +18,14 @@ ACTIVE=$DIR/active
 WAS=$DIR/lan-wan-was
 
 say() { echo "wrt: $*" >&2; logger -t wrt "$*" 2>/dev/null || true; }
-tunnels() { uci -q show network | sed -n "s/^network\.\(wr_[^.]*\)=interface$/\1/p"; }
+# tunnels: wrt's tunnels: interfaces named wg_*, whose peer wrt described ("wrt: ..."), so a
+# wg_ interface made by hand is never taken for one.
+tunnels() {
+    uci -q show network | sed -n "s/^network\.\(wg_[^.]*\)=interface$/\1/p" | while read -r t; do
+        uci -q get "network.${t}_peer.description" 2>/dev/null | grep -q '^wrt: ' && echo "$t"
+    done
+    return 0
+}
 is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true'; }
 age() {
     t=$(wg show "$1" latest-handshakes 2>/dev/null | awk '$2 > m {m = $2} END {print m + 0}')

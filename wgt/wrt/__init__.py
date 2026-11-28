@@ -91,8 +91,8 @@ def clean(text: str) -> str:
 
 
 def tunnel_names(files: List[str], device: str) -> List[Tuple[str, str]]:
-    """(tunnel, file) for each config: wr_<server>[_wp][<the rest>], 15 characters at most
-    (Linux's limit), as fruitsalad's were named: dengar.warp.chi-us -> wr_dengar_wpchi."""
+    """(tunnel, file) for each config: wg_<server>[_wp][<the rest>], 15 characters at most
+    (Linux's limit), as fruitsalad's were named: dengar.warp.chi-us -> wg_dengar_wpchi."""
     taken: Dict[str, str] = {}
     found = []
     for f in sorted(files):
@@ -103,9 +103,9 @@ def tunnel_names(files: List[str], device: str) -> List[Tuple[str, str]]:
         server, rest = clean(words[0])[:6], words[1:]
         wp = "wp" if "warp" in rest else ""
         tail = clean("".join(w for w in rest if w != "warp"))
-        name = f"wr_{server}" + (f"_{wp}{tail}" if wp or tail else "")
+        name = f"wg_{server}" + (f"_{wp}{tail}" if wp or tail else "")
         if len(name) > 15:
-            head = f"wr_{server}_{wp}"
+            head = f"wg_{server}_{wp}"
             keep = 15 - len(head)
             name = head + (tail[:2] + tail[-3:] if keep >= 5 else tail[:keep])
         n, base_name = 2, name

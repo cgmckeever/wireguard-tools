@@ -1,6 +1,6 @@
 {
 	"admin/services/tunnel-puck": {
-		"title": "tunnel-puck",
+		"title": "Tunnel Puck",
 		"order": 60,
 		"action": {
 			"type": "view",

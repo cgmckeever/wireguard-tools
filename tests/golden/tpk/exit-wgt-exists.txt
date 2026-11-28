@@ -19,11 +19,11 @@ ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 wgt-ctl boba jump list
 ssh pi@home.local ()
-  on pi@home.local: puck.sh jump main  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on pi@home.local: puck.sh jump main  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba jump list
 wgt-ctl boba jump list
 ssh pi@home.local ()
-  on pi@home.local: puck.sh jump lanonly  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on pi@home.local: puck.sh jump lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba jump list
 wgt-ctl boba jump routes home-l
 wgt-ctl boba jump routes home-l 192.168.7.0/24

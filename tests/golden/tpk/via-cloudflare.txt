@@ -13,7 +13,7 @@ FAIL  no link to vps yet (tpk-ctl home.vps link)
 ==> puck: ssh.home.test, via SSH_CLOUDFLARE: Cloudflare, the emergency door (SSH_LAN and the links didn't answer)
 ==> puck (ssh.home.test)
 ==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
-==> puck: the link to boba (wggw1)
+==> puck: the link to boba (wgpk_boba)
 ==> gateway boba (root@boba.test)
 ==> end to end through boba (a client's way out; up to 30s while wgt brings the jump up)
 ==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
@@ -26,11 +26,11 @@ ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostnam
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
   on ssh.home.test: puck.sh test  [PUCK_NAME='home' SSH_CLOUDFLARE='ssh.home.test']
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
-  on ssh.home.test: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
+  on ssh.home.test: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
 wgt-ctl boba ssh
-  on boba: gateway.sh test  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
+  on boba: gateway.sh test  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
-  on ssh.home.test: puck.sh lan  [PUCK_NAME='home' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
+  on ssh.home.test: puck.sh lan  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
 wgt-ctl boba jump routes home-l
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
   on ssh.home.test: curl -4 -fsS -m 10 https://www.cloudflare.com/cdn-cgi/trace

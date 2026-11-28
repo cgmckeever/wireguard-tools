@@ -3,7 +3,7 @@
 'require fs';
 'require ui';
 
-// tunnel-puck's page in LuCI (Services > tunnel-puck): its state, on and off, at boot or
+// tunnel-puck's page in LuCI (Services > Tunnel Puck): its state, on and off, at boot or
 // not, and the ethernet port's role. Installed by bin/tpk-ctl; it runs only what its ACL
 // allows: tunnel-puck-status, /etc/init.d/tunnel-puck and tunnel-puck-port.
 
@@ -87,11 +87,11 @@ return view.extend({
 		]);
 
 		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', _('tunnel-puck')),
+			E('h2', _('Tunnel Puck')),
 			E('div', { 'class': 'cbi-map-descr' }, _('This router as a tunnel-puck: a residential exit for a WireGuard gateway\'s clients. Set up and changed with tpk-ctl from your computer; here, on and off and the port.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('table', { 'class': 'table' }, [
-					row(_('tunnel-puck'), on ? _('on') : _('off')),
+					row(_('Tunnel Puck'), on ? _('on') : _('off')),
 					row(_('At boot'), boot ? _('starts') : _('stays off')),
 					row(_('Ethernet port'), uplink ? _('the uplink') : _('the router\'s LAN')),
 					row(_('Uplink now'), s.UPLINK || _('none'))

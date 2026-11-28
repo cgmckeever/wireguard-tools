@@ -40,7 +40,8 @@ from .core import (
 
 # The settings puck.sh and gateway.sh read, sent ahead of ids.sh and the script.
 SENT = [
-    "PUCK_NAME", "TPK_LINK", "TPK_LINK_AVOID", "GATEWAY_HOST", "PUCK_PORT", "TPK_ROUTING", "TPK_DISABLED",
+    "PUCK_NAME", "GATEWAY_NAME", "TPK_LINK", "TPK_LINK_AVOID", "GATEWAY_HOST", "PUCK_PORT", "TPK_ROUTING",
+    "TPK_DISABLED",
     "WG_IF", "JUMP_CODE", "JUMP_LAN_CODE", "JUMP_LANONLY_CODE", "CLIENT_IPS", "CLIENT_IP6S", "WG_SUBNET",
     "SSH_CLOUDFLARE", "PUCK_PUBKEY", "GATEWAY_PUBKEY", "CF_TOKEN", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST",
 ]
@@ -92,6 +93,8 @@ class Session:
         """A setting or value by its shell name (for vars, require and show_settings)."""
         if name == "PUCK_NAME":
             return self.puck_name
+        if name == "GATEWAY_NAME":
+            return self.gw_name
         if name == "TPK_LINK_AVOID":
             return self.link_avoid_v
         if name == "PUCK_PUBKEY":
@@ -109,7 +112,7 @@ class Session:
         return text + (f"TPK_RENEW={q(renew)}\n" if renew else "")
 
     def link_ids(self) -> None:
-        self.ids = self.idsh.link_ids(self.puck_name, self.g["TPK_LINK"])
+        self.ids = self.idsh.link_ids(self.puck_name, self.g["TPK_LINK"], self.gw_name)
 
     # --- settings ---
 
@@ -153,7 +156,7 @@ class Session:
     def load_gateway(self, gw: str, quiet: bool = False) -> None:
         """Read the gateway's settings file, and fill in what follows from it. quiet: no
         log line, and no questions (stops instead)."""
-        self.idsh.name_ok("gateway", gw)
+        self.idsh.gateway_name_ok(gw)
         self.reset_gateway()
         self.gw_name, self.conf = gw, gateway_file(self.puck_name, gw)
         if not os.access(self.conf, os.R_OK):

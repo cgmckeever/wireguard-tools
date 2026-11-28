@@ -3,13 +3,13 @@
 # "LINK <interface> <up|down> <seconds since its handshake, or none> <link|jump> <peer>"
 # per interface. Installed as /usr/local/sbin/tunnel-puck-status by bin/tpk-ctl. Reads only.
 running=no
-for f in /etc/wireguard/wggw*.conf /etc/wireguard/wgrtun*.conf; do
+for f in /etc/wireguard/wgpk*.conf; do
     [ -e "$f" ] || continue
     i=$(basename "$f" .conf)
     if ubus call "network.interface.$i" status 2>/dev/null | grep -q '"up": true'; then up=up; running=yes; else up=down; fi
     t=$(wg show "$i" latest-handshakes 2>/dev/null | awk '$2 > m {m = $2} END {print m + 0}')
     if [ "${t:-0}" -gt 0 ]; then age=$(( $(date +%s) - t )); else age=none; fi
-    case "$i" in wggw*) kind=link; peer=$(sed -n 's/^Endpoint = //p' "$f" | head -n 1) ;; *) kind=jump; peer=$(sed -n 's/^AllowedIPs = //p' "$f" | head -n 1) ;; esac
+    case "$i" in wgpk_*) kind=link; peer=$(sed -n 's/^Endpoint = //p' "$f" | head -n 1) ;; *) kind=jump; peer=$(sed -n 's/^AllowedIPs = //p' "$f" | head -n 1) ;; esac
     echo "LINK $i $up $age $kind ${peer:--}"
 done
 [ ! -e /var/run/tunnel-puck.stopped ] || running=no

@@ -17,8 +17,7 @@ TPK_ROUTING="tpk"
 PUCK_PORT=""                        # the link's UDP port on the gateway. Empty: link picks a free one (from 51821) and saves it here. 443, if free, is rarely filtered
 # The link's subnet, a /30 in 10.99.0.0/24. Leave it empty: link picks one that's
 # free on the gateway and among the puck's other links, and saves it here. The
-# puck's interfaces for this gateway are named from it (the n-th /30: wggw<n>,
-# wgrtun<n>). Never change it once set.
+# puck's jump ports and addresses come from it (the n-th /30). Never change it once set.
 TPK_LINK=""
 
 # TPK_ROUTING="tpk" only

@@ -11,9 +11,9 @@ PASS  the link answers
 ==> gateway: choosing the link's subnet and port (not 10.99.0.4/30: the puck's other links)
 ==> saved TPK_LINK="10.99.0.8/30" in <T>/store/fleet/pucks/home/gateways/dengar.conf
 ==> saved PUCK_PORT="51823" in <T>/store/fleet/pucks/home/gateways/dengar.conf
-==> puck: WireGuard and its key (wggw2)
-==> gateway: the link wgpk-home
-==> puck: the link (wggw2)
+==> puck: WireGuard and its key (wgpk_dengar)
+==> gateway: the link wgpk_home
+==> puck: the link (wgpk_dengar)
 ==> waiting for the first handshake
 tpk-ctl: dengar already has a jump 'home', pointing at 10.99.0.6:51825, not this puck: set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE) to another code, or TPK_TAKEOVER=1 to take it over
 --- calls
@@ -23,16 +23,16 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 wgt-ctl dengar ssh
-  on dengar: gateway.sh pick  [PUCK_NAME='home' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
+  on dengar: gateway.sh pick  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
 wgt-ctl dengar ssh
-  on dengar: gateway.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=']
+  on dengar: gateway.sh link  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+  on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh-keygen -R tunnel-puck-home -f
 ssh pi@home.local ()
-  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 wgt-ctl dengar jump list
@@ -57,8 +57,7 @@ TPK_ROUTING="wgt"
 PUCK_PORT="51823"
 # The link's subnet, a /30 in 10.99.0.0/24. Leave it empty: link picks one that's
 # free on the gateway and among the puck's other links, and saves it here. The
-# puck's interfaces for this gateway are named from it (the n-th /30: wggw<n>,
-# wgrtun<n>). Never change it once set.
+# puck's jump ports and addresses come from it (the n-th /30). Never change it once set.
 TPK_LINK="10.99.0.8/30"
 
 # TPK_ROUTING="tpk" only

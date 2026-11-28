@@ -5,7 +5,7 @@ $ tpk-ctl home status
 home: via SSH_LAN
   uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
 GATEWAY    STATE     LINK                 RTUN                  JUMP
-boba       serving   wggw1 41s ago        wgrtun1 never         home idle
+boba       serving   wgpk_boba 41s ago    wgpke_boba never      home idle
   CONFIG                       LAST HANDSHAKE RX      TX
   home.iphone                  41s ago        1.0M    2.0M
   home-l.mac                   disabled       0       0

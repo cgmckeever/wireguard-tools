@@ -344,7 +344,7 @@ class PuckCmds(Status):
         if not name:
             die(f"tpk-ctl {p} gateway add <gateway>: a wgt-ctl server's name (bin/wgt-ctl list), or a name of your "
                 "own for a TPK_ROUTING=tpk gateway")
-        self.idsh.name_ok("gateway", name)
+        self.idsh.gateway_name_ok(name)
         f, example = gateway_file(p, name), os.path.join(self.examples, "puck.gateway.conf.example")
         try:
             listed = name in self.wgt_servers()
