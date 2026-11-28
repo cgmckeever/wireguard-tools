@@ -4,12 +4,15 @@
 # uplink's) and does the NAT. bin/tpk-ctl puts this in at tunnel-puck-exit's @rules@ line.
 
 NFT_TABLE="inet tunnel_puck"
+EXIT_IFS="wgpke wgpka wgpkl"      # ids.sh's jumps' prefixes (egress, egress+lan, lan), each <prefix>_*
 
 # The table: a forward chain that sends each interface to its own chain (the exits map),
 # and drops anything from a wgpk* interface that has none yet; an input chain sending each
 # exit's interface to its own chain, for what reaches the puck itself (the inputs map; a
-# wgt-routing link has no exit, and its peer is the gateway alone); and the LAN maps'
-# prerouting chain.
+# wgt-routing link has no exit, and its peer is the gateway alone), and dropping anything
+# from an exit's interface that has none yet; and the LAN maps' prerouting chain.
+# The input drop names the exits' prefixes (EXIT_IFS, each <prefix>_*), not wgpk*: the link, wgpk_<gateway>,
+# has no inputs element, and tpk-ctl reaches the puck over it.
 # Made in one transaction (nft -f), the drop in it from the start, so it never stands
 # without it; each piece is checked again after (a table from an older tunnel-puck-exit).
 nft_base() {
@@ -24,6 +27,7 @@ add rule $NFT_TABLE forward iifname vmap @exits
 add rule $NFT_TABLE forward iifname "wgpk*" drop
 add chain $NFT_TABLE input { type filter hook input priority -5; policy accept; }
 add rule $NFT_TABLE input iifname vmap @inputs
+$(for x in $EXIT_IFS; do echo "add rule $NFT_TABLE input iifname \"${x}_*\" drop"; done)
 add chain $NFT_TABLE prerouting { type nat hook prerouting priority dstnat; policy accept; }
 add rule $NFT_TABLE prerouting iifname vmap @lanmaps
 EOF
@@ -37,6 +41,9 @@ EOF
     nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop' || nft add rule $NFT_TABLE forward iifname "wgpk*" drop
     nft add chain $NFT_TABLE input '{ type filter hook input priority -5; policy accept; }'
     nft list chain $NFT_TABLE input | grep -q 'vmap @inputs' || nft add rule $NFT_TABLE input iifname vmap @inputs
+    for x in $EXIT_IFS; do
+        nft list chain $NFT_TABLE input | grep -qF "iifname \"${x}_*\" drop" || nft add rule $NFT_TABLE input iifname "${x}_*" drop
+    done
     nft add chain $NFT_TABLE prerouting '{ type nat hook prerouting priority dstnat; policy accept; }'
     nft list chain $NFT_TABLE prerouting | grep -q 'vmap @lanmaps' || nft add rule $NFT_TABLE prerouting iifname vmap @lanmaps
 }

@@ -54,7 +54,10 @@ MARK=0x2600                     # the router's own DNS, marked to look up wrt's 
 # wg_ interface made by hand is never taken for one.
 tunnels() {
     uci -q show network | sed -n "s/^network\.\(wg_[^.]*\)=interface$/\1/p" | while read -r t; do
-        uci -q get "network.${t}_peer.description" 2>/dev/null | grep -q '^wrt: ' && echo "$t"
+        # if, not &&: this loop is a pipeline's last part, whose status is its last pass's.
+        # Under set -e dash ends the run on it when a foreign wg_* is listed last (sync's
+        # mine=$(tunnels)); OpenWrt's ash carries on, but the script is plain sh.
+        if uci -q get "network.${t}_peer.description" 2>/dev/null | grep -q '^wrt: '; then echo "$t"; fi
     done
     return 0
 }

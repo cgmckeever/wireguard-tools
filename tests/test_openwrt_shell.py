@@ -109,6 +109,24 @@ def test_use_brings_one_up_and_the_others_down(tmp_path):
     assert b.file("etc/wrt/active") == "wg_t1\n"
 
 
+def test_use_none_takes_them_all_down_and_up_then_brings_none_back(tmp_path):
+    """M7: use none forgets the choice (LuCI's Stop); up (System > Startup's Start, and boot)
+    then brings nothing up. down keeps the choice, and up brings it back."""
+    b = router_with(tmp_path, tunnels=2)
+    b.wrt("use", "wg_t1")
+    rc, _, err = b.wrt("use", "none")
+    assert rc == 0, err
+    assert not b.is_up("wg_t1") and not b.is_up("wg_t2") and b.file("etc/wrt/active") == "none\n"
+    b.wrt("up")
+    assert not b.is_up("wg_t1") and not b.is_up("wg_t2")
+    b.wrt("use", "wg_t2")
+    b.wrt("down")
+    assert not b.is_up("wg_t2") and b.file("etc/wrt/active") == "wg_t2\n"
+    rc, _, err = b.wrt("up")
+    assert rc == 0, err
+    assert b.is_up("wg_t2") and not b.is_up("wg_t1")
+
+
 def test_use_says_nothing_extra_when_sigpipe_is_ignored(tmp_path):
     """LuCI's Start runs wrt through rpcd, which ignores SIGPIPE: a shell function piped into a
     grep that quits early then prints "write error" lines, which the page shows."""
@@ -203,6 +221,24 @@ def test_sync_again_changes_nothing(tmp_path):
     rc, _, err = b.router("sync", TUNNELS=payload)
     assert rc == 0, err
     assert (b.show("network"), b.show("firewall")) == before
+
+
+def test_sync_succeeds_with_a_foreign_wireguard_interface_listed_last(tmp_path):
+    """H1: tunnels()'s loop ended on a failed grep for a wg_* that isn't wrt's, and under set -e
+    dash ended sync there (mine=$(tunnels)), the uci changes reverted. BusyBox ash carries on,
+    so this catches it where the harness runs dash."""
+    b = fresh_router(tmp_path)
+    payload = f"@@@ wg_dengar_wp dengar.warp.r1\n{CONF}"
+    b.router("sync", TUNNELS=payload)
+    b.uci("set network.wg_zz=interface", "set network.wg_zz.proto=wireguard",
+          "set network.wg_zz_peer=wireguard_wg_zz", "set network.wg_zz_peer.description='mine'")
+    assert b.show("network").rstrip().split("\n")[-1].startswith("network.wg_zz")
+    rc, _, err = b.router("sync", TUNNELS=payload)
+    assert rc == 0, err
+    assert b.get("network.wg_dengar_wp.proto") == "wireguard" and b.get("network.wg_zz.proto") == "wireguard"
+    rc, out, err = b.wrt("status")
+    assert rc == 0, err
+    assert "TUNNEL wg_dengar_wp" in out and "wg_zz" not in out.replace("network.wg_zz", "")
 
 
 def test_sync_with_no_configs_takes_the_tunnels_off_and_holds_the_kill_switch_off(tmp_path):

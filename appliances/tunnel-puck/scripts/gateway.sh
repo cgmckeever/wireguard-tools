@@ -227,20 +227,23 @@ prune() {
     while read -r prio ip; do
         if [ "$prio" = "$PRIO_ROUTE" ]; then listed "$ip" "$routed" && continue
         else listed "$ip" "$CLIENT_IPS" && continue; fi
-        ip rule del priority "$prio" from "$ip" iif "$WG_IF" && log "removed rule $prio for $ip"
+        # if, not &&, here and below: a loop piped into is a pipeline, whose status is its last
+        # pass's, and dash (Debian's sh) ends a set -e run on it. A del that fails (the rule
+        # already gone) says so itself, and the rest are still pruned.
+        if ip rule del priority "$prio" from "$ip" iif "$WG_IF"; then log "removed rule $prio for $ip"; fi
     done
     ip -6 rule show | awk -v ifc="$WG_IF" -v k="$PRIO_KILL:" '$1 == k && $2 == "from" {
         for (i = 3; i < NF; i++) if ($i == "iif" && $(i + 1) == ifc) print $3 }' |
     while read -r ip; do
         listed "${ip%/128}" "$CLIENT_IP6S" && continue
-        ip -6 rule del priority "$PRIO_KILL" from "$ip" iif "$WG_IF" && log "removed the IPv6 block for $ip"
+        if ip -6 rule del priority "$PRIO_KILL" from "$ip" iif "$WG_IF"; then log "removed the IPv6 block for $ip"; fi
     done
     iptables -t nat -S PREROUTING | grep -- "-i $WG_IF .*--to-destination $PUCK_LINK\$" |
     while read -r rule; do
         ip=$(printf '%s\n' "$rule" | sed -n 's|.* -s \([0-9.]*\)/32 .*|\1|p')
         [ -n "$ip" ] && ! listed "$ip" "$routed" || continue
         # shellcheck disable=SC2046    # the rule's words, split on purpose
-        iptables -t nat $(printf '%s\n' "$rule" | sed 's/^-A /-D /') && log "removed the DNS redirect for $ip"
+        if iptables -t nat $(printf '%s\n' "$rule" | sed 's/^-A /-D /'); then log "removed the DNS redirect for $ip"; fi
     done
     # An older gateway.sh blocked IPv6 with ip6tables REJECT rules, which nothing said were
     # this puck's: the ones for its own clients go (the rules above block them now).
