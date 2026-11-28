@@ -26,3 +26,15 @@ def test_a_restore_never_repeats_the_history(archived, here, joined):
 def test_a_command_with_a_newline_writes_one_line():
     line = system.history_line("wg-tools", "jump added", "wgt jump add x - --label Paris\n2026-01-01T00:00:00Z forged")
     assert line.count("\n") == 1 and "forged" in line
+
+
+def test_a_cut_short_gz_is_skipped_and_counted_once(tmp_path):
+    import gzip
+    p = tmp_path / "wireguard-tools.log"
+    p.write_text("3\n")
+    (tmp_path / "wireguard-tools.log.1").write_text("2\n")
+    whole = gzip.compress(b"2\n")
+    (tmp_path / "wireguard-tools.log.1.gz").write_bytes(whole[: len(whole) // 2])   # logrotate mid-compress
+    (tmp_path / "wireguard-tools.log.2.gz").write_bytes(gzip.compress(b"1\n"))
+    (tmp_path / "wireguard-tools.log.3.gz").write_bytes(whole[:10])                  # cut short
+    assert system.read_history(str(p)) == ["1", "2", "3"]

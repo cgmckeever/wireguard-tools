@@ -115,7 +115,9 @@ def _exits_pass(ctx: Ctx) -> None:
     now = int(ctx.clock())
     if not live.if_exists(r, ctx.cfg.WG_IF):
         return   # no handshakes to read, not every client idle: wg0 may just be restarting
-    hs = live.handshakes(r, ctx.cfg.WG_IF)
+    # The saved ones too: right after wg0 restarts, every peer reads "never", and the
+    # first pass would take down every jump with users on it.
+    hs = live.last_handshakes(r, ctx.cfg.WG_IF, ctx.paths.handshake_db)
     for e in ctx.snap.exits:
         if _held(ctx, e.code, now):
             continue

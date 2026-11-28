@@ -75,10 +75,12 @@ WARP_WATCHDOG = "wg-tools-warp-watchdog"
 EXIT_WATCHDOG = "wg-tools-exit-watchdog"
 DEVICE_WATCHDOG = "wg-tools-device-watchdog"
 RULES_RESTART_GAP = 300      # seconds between the device watchdog's restarts of wg0 for missing rules
-EXIT_HOLD = 60               # seconds a hold file (jump test) keeps the watchdog off a jump
+# Seconds a hold file (jump test) keeps the watchdog off a jump: longer than a probe's
+# worst case (EXIT_WARP_WAIT, then two traces of up to 34s each: about 93s). A probe
+# takes its hold away when it ends; only one a command died in waits this long.
+EXIT_HOLD = 120
 # Seconds a jump check gives a just-started jump for its WARP handshake (it returns as
-# soon as there is one; usually 5-10s). Under EXIT_HOLD, so the watchdog stays off
-# meanwhile. A WARP that doesn't answer at all (seen on a Nord jump started over and
+# soon as there is one; usually 5-10s). A WARP that doesn't answer at all (seen on a Nord jump started over and
 # over) isn't helped by waiting longer.
 EXIT_WARP_WAIT = 25
 WATCHDOG_STALE = 180         # seconds without a handshake before a watchdog acts on a tunnel

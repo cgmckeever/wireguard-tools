@@ -211,3 +211,27 @@ def test_pump_shows_notices_and_passes_the_rest(tmp_path, monkeypatch):
         monkeypatch.setattr(notify.sys, "stdout", fake_stdout)
         notify.pump(r, shown.append)
     assert os.read(out_r, 4096) == b"row 1\nrow 2\n" and shown == ["a connected"]
+
+
+def test_follow_reads_the_old_files_last_lines_across_a_rotation(tmp_path):
+    import io
+    import threading
+
+    from wgt import logview
+    p = tmp_path / "h.log"
+    p.write_text("old\n")
+    out, steps = io.StringIO(), []
+
+    def stop():
+        steps.append(1)
+        if len(steps) == 2:
+            with open(p, "a") as f:
+                f.write("late line\nhalf")          # appended just before logrotate's rename
+            p.rename(tmp_path / "h.log.1")
+            p.write_text("new\n")
+        return len(steps) > 4
+
+    t = threading.Thread(target=logview.follow, args=(str(p), out, 0.01, stop))
+    t.start()
+    t.join(5)
+    assert out.getvalue() == "late line\nhalf\nnew\n"

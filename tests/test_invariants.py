@@ -1385,3 +1385,9 @@ def test_a_name_that_differs_only_in_case_is_refused(world):
         world.run(["client", "add", "Casey", "--warp", "off"])
     with pytest.raises(WgtError, match="only in case"):
         world.run(["client", "add", "warp.CASEY"])
+
+
+def test_a_routes_only_jump_has_no_warp_to_rotate(world):
+    world.run(world.words(["jump", "add", "lan", "JUMPFILE", "--routes", "10.20.30.0/24"]))
+    with pytest.raises(WgtError, match="routes-only"):
+        world.run(["warp", "rotate", "lan"])

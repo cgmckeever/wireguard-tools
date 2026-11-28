@@ -59,17 +59,23 @@ def take_lock(ctx: Ctx) -> None:
                        "command (setup); run it again")
 
 
-def try_lock(ctx: Ctx) -> bool:
-    """Take the lock only if it's free right now (the watchdogs skip a run
-    rather than wait), then re-read the server's files."""
+def try_lock(ctx: Ctx, wait: float = 3.0) -> bool:
+    """Take the lock if it's free within <wait> seconds (the watchdogs skip a run
+    rather than wait longer: a command holding it may take minutes), then re-read the
+    server's files. The wait is for the other watchdog: their timers fire together."""
     fd = _open_lock(ctx)
     if fd is None:
         return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        os.close(fd)
-        return False
+    give_up = time.monotonic() + wait
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if time.monotonic() >= give_up:
+                os.close(fd)
+                return False
+            time.sleep(0.2)
     ctx.lock_fd = fd
     ctx.reload()
     if settings_moved(ctx):   # the next run loads the new ones

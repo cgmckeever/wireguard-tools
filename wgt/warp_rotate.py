@@ -63,8 +63,9 @@ def rotate_jump_warp(ctx: Ctx, res: results.Results, e: store.Exit) -> None:
         ctx.out.info(f"[dry-run] would rewrite {ctx.paths.wx_conf(e.code)} and restart the jump if it's up")
         return
     exits.write_confs(ctx, e)
-    if exits.any_up(ctx, e):
-        exits.down(ctx, e)
+    if exits.any_up(ctx, e) and not exits.down(ctx, e, check=False):
+        res.check(f"jump {e.code}: down for its new WARP account", False)    # the others still rotate
+        return
     exits.probed(ctx, res, e, lambda: exits.path_result(res, ctx.snap.jump_label(e.code), True, exits.trace(ctx, e)))
 
 
@@ -80,6 +81,13 @@ def cmd_warp_rotate(ctx: Ctx, words: List[str]) -> int:
         raise WgtError(f"no jump '{which}' (host, all, or one of: "
                        f"{', '.join(e.code for e in ctx.snap.exits) or 'no jumps'})")
     jumps = ctx.snap.exits if which == store.ALL_JUMPS else [e for e in ctx.snap.exits if e.code == which]
+    # A routes-only jump runs no WARP (its configs can't have it): nothing to rotate.
+    routes_only = [e for e in jumps if ctx.snap.exit_routes(e.code)]
+    if routes_only and which != store.ALL_JUMPS:
+        raise WgtError(f"jump {which} is routes-only: it has no WARP to rotate")
+    for e in routes_only:
+        ctx.out.info(f"jump {e.code}: routes-only, no WARP: skipped")
+    jumps = [e for e in jumps if e not in routes_only]
     names = (["this server"] if host_too else []) + [f"jump {e.code}" for e in jumps]
     # As README says: a jump goes down whole, its plain configs too, not only its warp. ones.
     pauses = (["this server's warp. configs pause for a few seconds"] if host_too else []) \

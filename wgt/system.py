@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, TextIO, Tuple
 
 from . import store
@@ -177,12 +178,15 @@ def history_files(path: str) -> List[str]:
         names = os.listdir(d or ".")
     except OSError:
         return []
-    old = []
+    old: Dict[int, str] = {}
     for n in names:
         m = re.fullmatch(re.escape(name) + r"\.(\d+)(\.gz)?", n)
         if m:
-            old.append((int(m.group(1)), os.path.join(d, n)))
-    files = [p for _, p in sorted(old, reverse=True)]
+            # Both .N and .N.gz while logrotate compresses: the plain one (the .gz may be half written).
+            k = int(m.group(1))
+            if k not in old or not m.group(2):
+                old[k] = os.path.join(d, n)
+    files = [old[k] for k in sorted(old, reverse=True)]
     return files + ([path] if os.path.isfile(path) else [])
 
 
@@ -194,7 +198,7 @@ def read_history(path: str) -> List[str]:
         try:
             with opener(f, "rt", encoding="utf-8", errors="replace") as fh:
                 lines += fh.read().splitlines()
-        except OSError:
+        except (OSError, EOFError, zlib.error):   # unreadable, or a .gz cut short: skipped
             continue
     return lines
 

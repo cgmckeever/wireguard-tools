@@ -65,7 +65,7 @@ def warp_needed(snap: store.Snapshot, code: str, users: List[store.Client]) -> b
 
 def needs_wx(ctx: Ctx, e: store.Exit) -> bool:
     """An active client of <e> has WARP on (so the jump's WARP must run)."""
-    hs = live.handshakes(ctx.runner, ctx.cfg.WG_IF)
+    hs = live.last_handshakes(ctx.runner, ctx.cfg.WG_IF, ctx.paths.handshake_db)
     return warp_needed(ctx.snap, e.code, active_clients(ctx.snap, e.code, hs, ctx.clock()))
 
 
@@ -107,7 +107,8 @@ def refuse_warp_configs(ctx: Ctx, code: str) -> None:
 
 def active_count(ctx: Ctx, code: str) -> int:
     """How many of <code>'s clients are active right now."""
-    return len(active_clients(ctx.snap, code, live.handshakes(ctx.runner, ctx.cfg.WG_IF), ctx.clock()))
+    hs = live.last_handshakes(ctx.runner, ctx.cfg.WG_IF, ctx.paths.handshake_db)
+    return len(active_clients(ctx.snap, code, hs, ctx.clock()))
 
 
 def print_list(ctx: Ctx) -> None:
@@ -155,7 +156,7 @@ def jump_tunnel_conf(ctx: Ctx, e: store.Exit) -> str:
 
 
 def hold(ctx: Ctx, code: str) -> None:
-    """Hold off the exit watchdog from <code> for a minute (while we check it)."""
+    """Hold off the exit watchdog from <code> (EXIT_HOLD) while we check it."""
     ctx.files.write_marker(ctx.paths.exit_hold(code))
 
 

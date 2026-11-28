@@ -30,38 +30,54 @@ KEYS = {
     b"G": "newest", b"\x1b[F": "newest", b"\x1b[4~": "newest", b"\x1bOF": "newest",
     b"/": "search", b"n": "again_older", b"N": "again_newer",
     b"q": "quit", b"Q": "quit", b"\x1b": "quit", b"\x03": "quit", b"\x04": "quit",
+    b"": "quit",            # stdin closed: nothing more can be read (a loop would spin)
 }
 
 
 def follow(path: str, out: TextIO = sys.stdout, poll: float = 1.0,
            stop: Callable[[], bool] = lambda: False) -> None:
     """Print lines as they're appended to <path>, from its current end, until
-    Ctrl-C (or stop()). A rotated file (new inode, or shorter than what was read)
-    is read again from its start, so no line is missed across a rotation."""
-    pos = os.path.getsize(path) if os.path.isfile(path) else 0
-    inode = os.stat(path).st_ino if os.path.isfile(path) else None
+    Ctrl-C (or stop()). On a rotation (a new file at <path>, or this one cut shorter),
+    the rest of the old file is read first, as tail -F does, then the new one from
+    its start: no line is lost across it."""
+    f = None
     partial = ""
+
+    def emit(data: str) -> None:
+        nonlocal partial
+        *lines, partial = (partial + data).split("\n")
+        for line in lines:
+            out.write(line + "\n")
+        out.flush()
+
     try:
+        if os.path.isfile(path):
+            f = open(path, encoding="utf-8", errors="replace")  # noqa: SIM115 (kept open across polls)
+            f.seek(0, os.SEEK_END)
         while not stop():
             try:
                 st = os.stat(path)
             except OSError:
-                time.sleep(poll)
-                continue
-            if st.st_ino != inode or st.st_size < pos:
-                inode, pos = st.st_ino, 0
-            if st.st_size > pos:
-                with open(path, encoding="utf-8", errors="replace") as f:
-                    f.seek(pos)
-                    data = f.read()
-                    pos = f.tell()
-                *lines, partial = (partial + data).split("\n")
-                for line in lines:
-                    out.write(line + "\n")
-                out.flush()
+                st = None
+            if f is not None and st is not None and (os.fstat(f.fileno()).st_ino != st.st_ino or st.st_size < f.tell()):
+                if os.fstat(f.fileno()).st_ino != st.st_ino:
+                    emit(f.read())                 # what the old file got before it was moved
+                if partial:
+                    emit("\n")                     # its last line, unfinished: shown, not glued on
+                f.close()
+                f = None
+            if f is None and st is not None:
+                f = open(path, encoding="utf-8", errors="replace")  # noqa: SIM115 (kept open across polls)
+            if f is not None:
+                data = f.read()
+                if data:
+                    emit(data)
             time.sleep(poll)
     except KeyboardInterrupt:
         pass
+    finally:
+        if f is not None:
+            f.close()
 
 
 # --- the step view: pure parts ---

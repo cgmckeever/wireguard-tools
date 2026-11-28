@@ -56,6 +56,18 @@ def test_takes_down_idle_city(make):
     assert "systemctl stop wg-quick@wx-par-fr wg-quick@px-par-fr" in ctx.runner.calls
 
 
+def test_a_wg0_restart_doesnt_take_a_busy_jump_down(make):
+    """Right after wg0 restarts every peer reads "never": the saved handshakes keep the
+    jump its users."""
+    ctx = make({"ip link show dev px-par-fr": UP, "ip link show dev wx-par-fr": UP,
+                "ip link show dev px-nyc-us": DOWN, "ip link show dev wx-nyc-us": DOWN})
+    ctx.runner.answers["wg show wg0 latest-handshakes"] = (0, f"{pub(ctx, 'warp.par-fr.mbp-1')}\t0\n")
+    with open(ctx.paths.handshake_db, "w") as f:
+        f.write(f"{pub(ctx, 'warp.par-fr.mbp-1')} {NOW - 30}\n")
+    watchdog.run_exits(ctx)
+    assert not any(c.startswith("systemctl stop") and "par-fr" in c for c in ctx.runner.calls)
+
+
 def test_disabled_client_doesnt_keep_city_up(make):
     ctx = make({"ip link show dev px-par-fr": DOWN, "ip link show dev wx-par-fr": DOWN,
                 "ip link show dev px-nyc-us": DOWN, "ip link show dev wx-nyc-us": DOWN})
