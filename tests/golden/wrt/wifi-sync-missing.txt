@@ -4,6 +4,6 @@ $ WRT_YES=1 wrt-ctl r1 wifi sync
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-wrt-ctl: no Wi-Fi list for r1: <T>/store/fleet/appliances/r1/wifi.conf, one name::password per line
+wrt-ctl: no Wi-Fi list for r1: cp <T>/repo/appliances/wifi.conf.example <T>/store/fleet/appliances/r1/wifi.conf (wrt-ctl new r1 --wifi makes it), and fill it in
 --- calls
 --- files

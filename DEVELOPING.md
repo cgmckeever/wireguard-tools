@@ -14,11 +14,14 @@ wgt/                      the package (Python 3.8+, standard library only)
   ctx.py                  the command line (Args) and what every command gets (Ctx)
   ctl/                    wgt-ctl, from your own machine: main and per-server dispatch (__init__.py),
                           ~/wg-tunnels' layout (home.py, and its one-time move to fleet/appliances/: migrate_appliances),
-                          an appliance's README block (appliance.py), the server list and ssh (remote.py), desktop notifications for --alert
+                          an appliance's README block (appliance.py), what the appliance tools share (applctl.py:
+                          messages, settings files, the Wi-Fi lists and passwords, dry runs; applwifi.py: the wifi and ap
+                          commands, given each tool's box), the server list and ssh (remote.py), desktop notifications for --alert
                           (notify.py), init (newserver.py), backup, remove and move (rebuild.py), numbers across servers (fleet_cmds.py; fleet.py is its pure part: fleet/device-list.json,
                           no ssh, no files), jump files (jumpfiles.py), ~/wg-tunnels and client config
                           delivery (tunnels.py; plan() is its pure part)
-  tpk/                    tpk-ctl, tunnel-puck from your own machine: messages, settings files and names (core.py),
+  tpk/                    tpk-ctl, tunnel-puck from your own machine: its names, the store's paths and ids.sh's numbers (core.py, which
+                          re-exports ctl/applctl.py's shared pieces for its modules),
                           the run's state and settings checks (session.py), reaching the puck and gateways (reach.py),
                           the commands (gateway_cmds.py, puck_cmds.py, status.py). Pinned by tests/test_tpk_parity.py.
                           What runs on the puck and the gateway stays shell (appliances/tunnel-puck/scripts/): ids.sh, the one
@@ -28,8 +31,11 @@ wgt/                      the package (Python 3.8+, standard library only)
                           On OpenWrt, appliances/routers/openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share;
                           tunnel-puck-port and luci/ (the Tunnel Puck page) are installed there too.
                           tests/test_tpk_settings.py pins the settings files' reading
-  wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing (one file: the store, tunnel names, the
-                          commands). appliances/routers/openwrt/scripts/: router.sh (its steps, after openwrt-lib.sh), the wrt
+  wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing, laid out as tpk/ is: its names, the store's paths,
+                          the tunnels' names, key fingerprints and config checks (core.py), the run's router: settings, ssh,
+                          router.sh, installing (session.py), the commands (commands.py), status's table (status.py), usage
+                          and dispatch (__init__.py). It imports nothing of tpk/: what they share is ctl/applctl.py and
+                          ctl/applwifi.py. appliances/routers/openwrt/scripts/: router.sh (its steps, after openwrt-lib.sh), the wrt
                           helper it installs (use, kill switch, status; LuCI and the services run it), and
                           luci/. Pinned by tests/test_wrt_parity.py (the same harness as tpk-ctl's)
   const.py, errors.py     paths (Paths, one helper per file) and constants; WgtError

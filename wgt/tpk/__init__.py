@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from ..ctl import home
 from ..errors import WgtError
-from .core import PROG, Stop, die, dry_run, is_command, log, pucks
+from .core import PROG, Stop, die, dry_run, is_command, log, pucks, set_prog
 from .puck_cmds import PuckCmds, cmd_new, cmd_ssh_install
 
 USAGE = os.path.join(os.path.dirname(__file__), "usage.txt")   # what help prints
@@ -115,6 +115,7 @@ def main(argv: Optional[List[str]] = None, prog: str = "") -> int:
     bin_dir = os.path.dirname(os.path.abspath(prog or sys.argv[0]))
     repo = os.path.dirname(bin_dir)
     t = Tpk(repo, os.path.join(repo, "appliances", "tunnel-puck", "scripts"))
+    set_prog(PROG)
     try:
         for line in home.migrate_appliances(dry_run()):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)

@@ -1,0 +1,298 @@
+"""What the appliance tools (tpk-ctl and wrt-ctl) share, and neither owns: messages and
+questions, the settings files (NAME="value" lines, read strictly), the Wi-Fi lists
+(wifi.conf, ap.conf) and their passwords, dry runs, and the formatting of sizes and
+ages. Each tool's own pieces are in its package (wgt/tpk/, wgt/wrt/); this is below both.
+die's messages start with the tool that's running (set_prog, from its main)."""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from typing import Dict, List, NoReturn, Optional
+
+
+class Stop(Exception):
+    """End the run with <code>, <text> printed as it is (already worded)."""
+
+    def __init__(self, code: int, text: str = ""):
+        super().__init__(text)
+        self.code, self.text = code, text
+
+
+def log(msg: str) -> None:
+    sys.stdout.flush()
+    print(f"==> {msg}", file=sys.stderr, flush=True)
+
+
+_PROG = ["wgt"]
+
+
+def set_prog(name: str) -> None:
+    """The tool that's running (tpk-ctl, wrt-ctl): what die's messages start with."""
+    _PROG[0] = name
+
+
+def prog() -> str:
+    return _PROG[0]
+
+
+def die(msg: str) -> NoReturn:
+    raise Stop(1, f"{_PROG[0]}: {msg}")
+
+
+def out(text: str = "") -> None:
+    """A line on stdout, flushed: what the commands it runs print comes after it."""
+    print(text, flush=True)
+
+
+def q(value: str) -> str:
+    """<value> quoted for sh."""
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def have_tty() -> bool:
+    try:
+        with open("/dev/tty"):
+            return True
+    except OSError:
+        return False
+
+
+def tty_line(prompt: str) -> str:
+    """One line from the terminal (empty with none)."""
+    print(prompt, end="", file=sys.stderr, flush=True)
+    try:
+        with open("/dev/tty") as t:
+            return t.readline().strip()      # as read -r: surrounding blanks dropped
+    except OSError:
+        return ""
+
+
+def ask_yes(question: str) -> bool:
+    """True on y/yes, asked on the terminal; no terminal to answer on is a no."""
+    if not have_tty():
+        print(f"{question} [y/N] (no terminal to answer on: no)", file=sys.stderr, flush=True)
+        return False
+    return tty_line(f"{question} [y/N] ") in ("y", "Y", "yes")
+
+
+def words(names: List[str]) -> str:
+    return " ".join(names)
+
+
+def shown(path: str) -> str:
+    h = os.environ.get("HOME", "")
+    return "~" + path[len(h):] if h and path.startswith(h + "/") else path
+
+
+def private_dir(path: str) -> None:
+    old = os.umask(0o077)
+    try:
+        os.makedirs(path, exist_ok=True)
+    finally:
+        os.umask(old)
+    os.chmod(path, 0o700)
+
+
+def write_private(path: str, text: str) -> None:
+    old = os.umask(0o077)
+    try:
+        with open(path, "w") as f:
+            f.write(text)
+    finally:
+        os.umask(old)
+
+
+_LINE = re.compile(r"""\s*([A-Za-z_][A-Za-z0-9_]*)=          # NAME=
+                       ("([^"\\$`]|\$HOME\b|\$\{HOME\})*"     # "value", $HOME the only expansion
+                       |'[^']*'                          # or 'value'
+                       |[^\s"'$`;#~]*)                    # or a bare word (no ~: the shell expanded it)
+                       (\s+\#.*|\s*)$""", re.X)        # a comment after a blank, as the shell reads one
+
+
+def read_settings(path: str) -> Dict[str, str]:
+    """The NAME="value" settings in <path>, $HOME expanded; anything else stops."""
+    found: Dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError) as e:
+        die(f"can't read {shown(path)}: {e}")
+    for n, line in enumerate(text.split("\n"), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        m = _LINE.match(line)
+        if not m and re.match(r"\s*[A-Za-z_][A-Za-z0-9_]*=~", line):
+            die(f"{shown(path)} line {n}: write $HOME, not ~ (got: {line.strip()})")
+        if not m:
+            die(f"{shown(path)} line {n}: want NAME=\"value\" (got: {line.strip()})")
+        if m.group(1) in found:
+            die(f"{shown(path)} line {n}: {m.group(1)} is set twice (keep one)")
+        raw = m.group(2)
+        if raw.startswith("'"):
+            value = raw[1:-1]
+        else:
+            value = raw[1:-1] if raw.startswith('"') else raw
+            h = os.environ.get("HOME", "")
+            value = value.replace("${HOME}", h).replace("$HOME", h)
+        found[m.group(1)] = value
+    return found
+
+
+def save_setting(path: str, key: str, value: str) -> None:
+    """KEY="value" in <path>: its first line replaced, else one added at the end."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    line, done = f'{key}="{value}"', False
+    for i, old in enumerate(lines):
+        if old.lstrip().startswith(key + "="):
+            lines[i], done = line, True
+            break
+    if not done:
+        lines.append(line)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    log(f'saved {key}="{value}" in {shown(path)}')
+
+
+def dry_run() -> bool:
+    """A dry run (TPK_DRY_RUN=1 or WRT_DRY_RUN=1, either tool): shows what would run, changes
+    nothing, here or on a box."""
+    return bool(os.environ.get("TPK_DRY_RUN") or os.environ.get("WRT_DRY_RUN"))
+
+
+def valid_psk(pw: str) -> bool:
+    return len(pw) == 0 or 8 <= len(pw) <= 63
+
+
+BANDS = ("@2g", "@5g", "@6g")
+# The examples' sample lines with a password (appliances/wifi.conf.example, ap.conf.example):
+# one left in a list uncommented would broadcast or join with a password everyone can read.
+# (Their open ones, guest:: say, are real names too: those are commented out, not refused.)
+EXAMPLE_LINES = ("home-wifi::correct horse battery", "MomsHouse::hunter2hunter2", "MomsHouse-5G::hunter2hunter2")
+OPEN_FLAG = "--open"     # wifi add: the network is open (no password asked for)
+
+
+def network_problem(name: str, pw: str) -> str:
+    """Why <name> and <pw> can't be a Wi-Fi network ("" when they can): one rule for a
+    list's lines (read_list) and wifi add alike."""
+    if not name:
+        return "the network name is empty"
+    if len(name.encode()) > 32:
+        return f"a network name is at most 32 bytes ('{name}' is {len(name.encode())})"
+    if any(c in name + pw for c in "\t\r\n"):
+        return "a tab or line break can't be part of a network's name or password"
+    if not valid_psk(pw):
+        return "a Wi-Fi password is 8 to 63 characters (an open network: none)"
+    return ""
+
+
+def wifi_list_or_stop(text: str, file: str, prog: str) -> str:
+    """A Wi-Fi list to sync: one with no networks (an unedited example) would take every
+    uplink off the box, so it stops; that's said on purpose with wifi remove all."""
+    if not text.strip():
+        die(f"{shown(file)} lists no networks: a sync would take every one off the box. Nothing was changed "
+            f"({prog} wifi remove all does that on purpose)")
+    return text
+
+
+def wifi_password(name: str, open_net: bool) -> str:
+    """The password for wifi add <name>: from the terminal without echo, or one line of
+    stdin when it isn't one (wifi add <name> < file); never an argument. Empty is never
+    taken for an open network: that's said with --open, and then nothing is read. End of
+    input with nothing (a closed pipe, < /dev/null, cron) stops."""
+    if open_net:
+        return ""
+    if sys.stdin.isatty():
+        import getpass
+        pw = getpass.getpass(f"Password for '{name}' (an open network: {OPEN_FLAG} instead): ")
+    else:
+        line = sys.stdin.readline()
+        if not line:
+            die(f"no password on stdin for '{name}' (it ended): give one, or {OPEN_FLAG} for an open network")
+        pw = line[:-1] if line.endswith("\n") else line
+    if not pw:
+        die(f"an empty password for '{name}': for an open network, say {OPEN_FLAG}")
+    problem = network_problem(name, pw)
+    if problem:
+        die(problem)
+    return pw
+
+
+def read_list(file: str, missing: str, bands: bool = False) -> str:
+    """A box's Wi-Fi list (wifi.conf) or access points (ap.conf, <bands>: a line may end in
+    @2g/@5g/@6g, and an ap_radios= line says which radios), checked: "name::password"
+    lines (password empty: an open network); # starts a comment. The lines kept, as sent
+    to the box. Kept mode 600: it holds passwords.
+    <missing>: what to say when there's no such file."""
+    if not os.access(file, os.R_OK):
+        die(missing)
+    os.chmod(file, 0o600)
+    kept = []
+    with open(file, encoding="utf-8") as f:
+        for n, line in enumerate(f.read().splitlines(), 1):
+            if not line or line.startswith("#"):
+                continue
+            where = f"{shown(file)} line {n}"
+            if bands and line.startswith("ap_radios="):
+                if not re.fullmatch(r"ap_radios=[a-z0-9]+(,[a-z0-9]+)*", line):
+                    die(f"{where}: want ap_radios=<radio>[,<radio>] (0,1 or radio0,radio1)")
+                kept.append(line)
+                continue
+            if line in EXAMPLE_LINES:
+                die(f"{where}: '{line}' is the example's sample line (its password is published): "
+                    "put your own networks in")
+            if "::" not in line:
+                die(f"{where}: want name::password (password empty for an open network)")
+            name, pw = line.split("::", 1)
+            if bands and pw.endswith(BANDS):
+                pw = pw[:-3]
+            problem = network_problem(name, pw)
+            if problem:
+                die(f"{where}: {problem}")
+            kept.append(line)
+    return "\n".join(kept)
+
+
+def ago(seconds: str) -> str:
+    if seconds == "none":
+        return "never"
+    if not seconds.isdigit():
+        return seconds
+    s = int(seconds)
+    if s < 120:
+        return f"{s}s ago"
+    if s < 7200:
+        return f"{s // 60}m ago"
+    if s < 172800:
+        return f"{s // 3600}h ago"
+    return f"{s // 86400}d ago"
+
+
+def size(n_text: str) -> str:
+    """Bytes, short, as wgt client list shows them: 0, 512B, 330K, 13M, 1.2G."""
+    try:
+        n = float(n_text or 0)
+    except ValueError:
+        n = 0.0
+    if n >= 1073741824:
+        v, u = n / 1073741824, "G"
+    elif n >= 1048576:
+        v, u = n / 1048576, "M"
+    elif n >= 1024:
+        return f"{n / 1024:.0f}K"
+    else:
+        return f"{n:g}B" if n > 0 else "0"
+    return f"{v:.1f}{u}" if v < 10 else f"{v:.0f}{u}"
+
+
+def result(key: str, text: Optional[str]) -> str:
+    """The value of the last KEY=<value> line in a script's output."""
+    found = ""
+    for line in (text or "").splitlines():
+        if line.startswith(key + "="):
+            found = line[len(key) + 1:]
+    return found

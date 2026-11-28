@@ -4,6 +4,6 @@ $ wrt-ctl r1 ap sync
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-wrt-ctl: no access point list for r1: <T>/store/fleet/appliances/r1/ap.conf, one name::password per line (the first is the one on)
+wrt-ctl: no access point list for r1: cp <T>/repo/appliances/ap.conf.example <T>/store/fleet/appliances/r1/ap.conf, one name::password per line (the first is the one on)
 --- calls
 --- files

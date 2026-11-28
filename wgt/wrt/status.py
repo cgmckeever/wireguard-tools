@@ -1,0 +1,46 @@
+"""What wrt-ctl status prints: the helper's status lines as a table."""
+
+from __future__ import annotations
+
+from typing import Dict, List
+
+from ..ctl.applctl import (
+    ago,
+    size,
+)
+
+
+def status_text(text: str) -> str:
+    """The helper's status lines as a table: each tunnel's state, handshake, path and traffic,
+    then the one in use, the kill switch and the uplink."""
+    rows: List[List[str]] = []
+    stats: Dict[str, List[str]] = {}
+    paths: Dict[str, str] = {}
+    keys: Dict[str, str] = {}
+    for line in text.split("\n"):
+        f = line.split(" ")
+        if f[0] == "TUNNEL" and len(f) >= 5:
+            rows.append(f[1:5])
+        elif f[0] == "STATS" and len(f) >= 6:
+            stats[f[1]] = f[2:6]
+        elif f[0] == "PATH" and len(f) >= 3:
+            paths[f[1]] = " ".join(f[2:]).replace(" -> ", " → ")
+        elif "=" in line:
+            k, _, v = line.partition("=")
+            keys[k] = v
+    out_lines = [f"{'TUNNEL':<16} {'STATE':<7} {'HANDSHAKE':<11} {'TRAFFIC (rx/tx)':<17} PATH"]
+    for name, state, age, mark in rows:
+        st = stats.get(name, ["0", "0", "-", "-"])
+        traffic = f"{size(st[0])}/{size(st[1])}" if st[2] != "-" or st[0] != "0" else "-"
+        label = (name + " *") if mark == "active" else name
+        out_lines.append(f"{label:<16} {state:<7} {ago(age):<11} {traffic:<17} {paths.get(name, '')}")
+    if not rows:
+        out_lines.append("  none yet (wrt-ctl <router> add <server> makes a config, and its tunnel)")
+    ks = keys.get("KILLSWITCH", "?")
+    if ks == "off" and keys.get("KILLSWITCH_SET") == "on":
+        ks = "off (set on: held off while there are no tunnels)"
+    out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
+                     f"uplink: {keys.get('UPLINK') or 'none'}")
+    return "\n".join(out_lines)
+
+

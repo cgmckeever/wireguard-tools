@@ -9,12 +9,11 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import List
+from typing import List, Tuple
 
-from ..ctl import appliance, home
+from ..ctl import appliance, applwifi, home
 from ..errors import WgtError
 from .core import (
-    OPEN_FLAG,
     Stop,
     ask_yes,
     die,
@@ -26,14 +25,11 @@ from .core import (
     private_dir,
     puck_file,
     pucks,
-    read_list,
     read_settings,
     result,
     shown,
     tty_line,
     wifi_file,
-    wifi_list_or_stop,
-    wifi_password,
     write_private,
 )
 from .gateway_cmds import pause
@@ -179,7 +175,7 @@ class PuckCmds(Status):
         self.pick_puck()
         if not self.dry and self.puck_target() == "openwrt" and os.path.exists(wifi_file(self.puck_name)):
             try:
-                self.extra["WIFI_LIST"] = self.wifi_list()   # with no uplink yet, init joins its first network
+                self.extra["WIFI_LIST"] = applwifi.wifi_list(self)   # with no uplink yet, init joins its first network
             except (Stop, ValueError) as e:              # ValueError: a list that isn't UTF-8
                 log(f"the Wi-Fi list can't be used for init ({getattr(e, 'text', e)}): init goes on without it")
         self.must(self.run("puck", "puck.sh", "init")[0])
@@ -188,41 +184,32 @@ class PuckCmds(Status):
 
     # --- Wi-Fi ---
 
-    def wifi_list(self) -> str:
-        """The puck's Wi-Fi list, checked (core.read_list), most preferred first."""
-        file = wifi_file(self.puck_name)
-        return read_list(file, f"no Wi-Fi list for {self.puck_name}: cp {shown(home.wifi_example(self.repo))} "
-                               f"{shown(file)} (or tpk-ctl new makes it), and fill it in")
+    # --- the box, as the shared Wi-Fi and access-point commands see it (wgt/ctl/applwifi.py) ---
+
+    def box_name(self) -> str:
+        return self.puck_name
+
+    def box_kind(self) -> str:
+        return "puck"
+
+    def box_step(self, step: str, capture: bool = False) -> Tuple[int, str]:
+        return self.run("puck", "puck.sh", step, capture=capture)
+
+    def box_takes_over(self) -> bool:
+        return self.puck_target() == "openwrt"
+
+    def example(self, name: str) -> str:
+        return os.path.join(self.repo, "appliances", f"{name}.example")
+
+    def cmd_wifi(self, args: List[str]) -> None:
+        """The puck's Wi-Fi (its saved networks, through puck.sh). Nothing else is installed or
+        rewritten here: the exit script, port helper and LuCI page are link's, exit's and
+        init's. Without them (a puck not linked yet), its uplink shows as none."""
+        applwifi.cmd_wifi(self, args)
 
     def cmd_ap(self, args: List[str]) -> None:
-        """The Wi-Fi the puck broadcasts, from fleet/appliances/<puck>/ap.conf (OpenWrt only;
-        the same file wrt-ctl syncs)."""
-        sub = args[0] if args else "list"
-        if sub == "list" and len(args) <= 1:
-            self.must(self.run("puck", "puck.sh", "ap-list")[0])
-        elif sub == "sync" and len(args) == 1:
-            file = home.appliance_ap(self.puck_name)
-            self.extra["AP_LIST"] = read_list(file, f"no access point list for {self.puck_name}: {shown(file)}, one "
-                                              "name::password per line (the first is the one on)", bands=True)
-            self.must(self.run("puck", "puck.sh", "ap-sync")[0])
-            self.extra["AP_LIST"] = ""
-        elif sub == "use" and len(args) == 2:
-            self.extra["AP_SSID"] = args[1]
-            self.must(self.run("puck", "puck.sh", "ap-use")[0])
-        else:
-            die("tpk-ctl ap [list] | sync | use <name>")
-
-    def confirm_takeover(self) -> None:
-        """Before Wi-Fi changes on a puck whose Wi-Fi tool takes over every station (OpenWrt's
-        Travelmate): name the stations it would switch off, and ask (TPK_YES=1: yes)."""
-        if self.dry or self.puck_target() != "openwrt":
-            return
-        others = [n for n in self.run("puck", "puck.sh", "wifi-foreign", capture=True)[1].splitlines() if n]
-        if not others or os.environ.get("TPK_YES") == "1":
-            return
-        if not ask_yes(f"On {self.puck_name}, Travelmate takes charge of the Wi-Fi: it switches {', '.join(others)} "
-                       "on and off as it uses them (wifi remove all puts them as they were). Continue?"):
-            die("stopped; the puck's Wi-Fi is as it was")
+        """The Wi-Fi the puck broadcasts (OpenWrt; a Pi's step says it can't)."""
+        applwifi.cmd_ap(self, args)
 
     def cmd_check(self) -> int:
         """What's on the puck, and what would clash with tunnel-puck: the puck's own step."""
@@ -268,40 +255,10 @@ class PuckCmds(Status):
         if moves and one_port and where == "wan" and self.puck_route == "lan":
             log(f"{self.puck_name} may now answer only through a gateway's link: tpk-ctl finds it there next time")
 
-    def cmd_wifi(self, args: List[str]) -> None:
-        """The puck's Wi-Fi (its saved networks, through puck.sh). Nothing else is installed or
-        rewritten here: the exit script, port helper and LuCI page are link's, exit's and
-        init's. Without them (a puck not linked yet), its uplink shows as none."""
-        sub = args[0] if args else "list"
-        if sub == "list":
-            self.must(self.run("puck", "puck.sh", "wifi-list")[0])
-        elif sub == "add":
-            names = [a for a in args[1:] if a != OPEN_FLAG]
-            if len(names) != 1:
-                die(f"tpk-ctl wifi add <network name> [{OPEN_FLAG}] (the password: asked for, or on stdin)")
-            self.extra["WIFI_SSID"] = names[0]
-            if not self.dry:
-                self.extra["WIFI_PSK"] = wifi_password(names[0], OPEN_FLAG in args)
-            self.confirm_takeover()
-            self.must(self.run("puck", "puck.sh", "wifi-add")[0])
-            self.extra["WIFI_PSK"] = ""
-        elif sub == "remove":
-            self.extra["WIFI_SSID"] = args[1] if len(args) > 1 else ""
-            if not self.extra["WIFI_SSID"]:
-                die("tpk-ctl wifi remove <network name>|all")
-            self.must(self.run("puck", "puck.sh", "wifi-remove")[0])
-        elif sub == "sync":
-            self.extra["WIFI_LIST"] = wifi_list_or_stop(self.wifi_list(), wifi_file(self.puck_name), "tpk-ctl")
-            self.confirm_takeover()
-            self.must(self.run("puck", "puck.sh", "wifi-sync")[0])
-            self.extra["WIFI_LIST"] = ""
-        else:
-            die("tpk-ctl wifi [list] | add <name> | remove <name>|all | sync")
-
     def auto_wifi(self) -> None:
         """In all: the puck's Wi-Fi follows its list when there is one; with none, it stays."""
         w = wifi_file(self.puck_name)
-        if os.path.exists(w) and not self.wifi_list().strip():
+        if os.path.exists(w) and not applwifi.wifi_list(self).strip():
             log(f"{shown(w)} lists no networks: the puck's Wi-Fi is left as it is")
         elif os.path.exists(w):
             log(f"puck: Wi-Fi from {shown(w)}")

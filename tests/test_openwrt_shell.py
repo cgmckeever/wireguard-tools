@@ -475,3 +475,15 @@ def test_removing_a_network_joined_through_the_routers_own_entry_turns_that_off(
     assert b.get("travelmate.@uplink[0].enabled") == "1"
     rc, _, err = wifi(b, "remove", WIFI_SSID="Cafe")
     assert rc == 0 and b.get("travelmate.@uplink[0].enabled") == "0", err
+
+
+def test_wifi_list_counts_a_network_joined_through_the_routers_own_entry_as_listed(tmp_path):
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    b.uci("set network.wwan=interface", "set wireless.trm_uplink4=wifi-iface", "set wireless.trm_uplink4.device=radio0",
+          "set wireless.trm_uplink4.mode=sta", "set wireless.trm_uplink4.ssid=Bespin",
+          "set wireless.trm_uplink4.network=wwan", "add travelmate uplink", "set travelmate.@uplink[0].device=radio0",
+          "set travelmate.@uplink[0].ssid=Bespin", "set travelmate.@uplink[0].enabled=1")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    rc, out, err = wifi(b, "list")
+    assert rc == 0, err
+    assert "Bespin  (connected: the uplink)\n" in out and "not in the list" not in out

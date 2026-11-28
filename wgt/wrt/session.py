@@ -1,0 +1,184 @@
+"""One wrt-ctl run's router: its settings, how it's reached, router.sh run on it, the helper
+and LuCI page installed there, and the box as the shared Wi-Fi commands see it
+(wgt/ctl/applwifi.py)."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import time
+from typing import Dict, List, Optional, Tuple
+
+from ..ctl import appliance, home
+from ..ctl.applctl import (
+    Stop,
+    die,
+    dry_run,
+    log,
+    q,
+    read_settings,
+    shown,
+)
+from .core import (
+    AS_ROOT,
+    HELPER,
+    LUCI_FILES,
+    PROG,
+    SENT,
+    device_configs,
+    routers,
+    store,
+    tunnel_names,
+)
+
+
+class Wrt:
+    def __init__(self, repo: str):
+        self.repo = repo
+        self.scripts = os.path.join(repo, "appliances", "routers", "openwrt", "scripts")
+        self.wgt_ctl = os.path.join(repo, "bin", "wgt-ctl")
+        self.dry = dry_run()
+        self.name = ""
+        self.conf = ""
+        self.ssh = ""
+        self.extra: Dict[str, str] = dict.fromkeys(SENT, "")
+
+    def load(self, name: str) -> None:
+        if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
+            die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
+        self.name, self.conf = name, os.path.join(store(home.router_dir, name), "router.conf")
+        if not os.path.exists(self.conf):
+            die(f"no router '{name}': {shown(self.conf)} doesn't exist (configured: {' '.join(routers())}; "
+                f"{PROG} new {name} <address>)")
+        log(f"router: {name} ({shown(self.conf)})")
+        os.chmod(os.path.dirname(self.conf), 0o700)
+        os.chmod(self.conf, 0o600)
+        self.ssh = read_settings(self.conf).get("SSH", "")
+        if not self.ssh or "<" in self.ssh:
+            die(f"SSH in {shown(self.conf)} is empty or still the example")
+        self.extra["DEVICE"] = name
+        self.extra["WANT_WIFI"] = "1" if os.path.exists(self.wifi_file()) else ""
+
+    def wifi_file(self) -> str:
+        """The box's Wi-Fi list (fleet/appliances/<name>/wifi.conf), the same one tpk-ctl reads."""
+        return store(home.appliance_wifi, self.name)
+
+    def tunnels(self, have: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
+        return tunnel_names(device_configs(self.name), self.name, have)
+
+    def router_tunnels(self) -> Dict[str, str]:
+        """The router's tunnels now (router.sh names): "fp:<key fingerprint>" -> name, and
+        description -> name."""
+        if self.dry:
+            return {}
+        rc, text = self.run("names", capture=True)
+        self.must(rc)
+        have = {}
+        for line in text.splitlines():
+            f = line.split(" ", 2)
+            if len(f) == 3 and f[2].startswith("wrt: "):
+                have[f[2][len("wrt: "):]] = f[0]
+                if f[1] != "-":
+                    have[f"fp:{f[1]}"] = f[0]
+        return have
+
+    # --- reaching it ---
+
+    def ssh_argv(self, *flags: str) -> List[str]:
+        return ["ssh", *flags, self.ssh]
+
+    def to(self, remote: str, input_text: Optional[str] = None, capture: bool = False) -> subprocess.CompletedProcess:
+        sys.stdout.flush()
+        return subprocess.run(self.ssh_argv() + [remote], input=input_text, text=True,
+                              stdout=subprocess.PIPE if capture else None)
+
+    def run(self, step: str, *args: str, capture: bool = False) -> Tuple[int, str]:
+        """router.sh <step> there as root, after its settings and openwrt-lib.sh."""
+        joined = " ".join(q(a) for a in args)
+        if self.dry:
+            log(f"[dry-run] on {self.ssh}: router.sh {step} {joined}")
+            return 0, ""
+        text = "".join(f"{k}={q(v)}\n" for k, v in self.extra.items())
+        for part in ("openwrt-lib.sh", "router.sh"):
+            with open(os.path.join(self.scripts, part), encoding="utf-8") as f:
+                text += f.read()
+        r = self.to(f"{AS_ROOT} sh -s -- {step} {joined}", input_text=text, capture=capture)
+        return r.returncode, r.stdout or ""
+
+    def note_appliance(self) -> None:
+        """What the box is, in its README.md's block (appliance.py): for people, never read."""
+        if self.dry:
+            return
+        r = self.to("sh -s", input_text=appliance.PROBE, capture=True)
+        found = appliance.parse(r.stdout or "")
+        if r.returncode == 0 and found:
+            log(f"noted in {shown(appliance.update_readme(self.name, found, 'wrt-ctl check'))}")
+
+    def clock_check(self) -> None:
+        """The router's clock against this machine's: a router without a battery keeps its
+        image's date until it reaches a time server (init sets it)."""
+        if self.dry:
+            return
+        r = self.to("date +%s", capture=True)
+        said = (r.stdout or "").strip()
+        if r.returncode or not re.fullmatch(r"[0-9]+", said):
+            return
+        off = int(said) - int(time.time())
+        if abs(off) > 86400:
+            print(f"WARN  the router's clock is {abs(off) // 86400} days {'ahead' if off > 0 else 'behind'}: "
+                  "init sets it from the internet (package lists and TLS need it)")
+            sys.stdout.flush()
+
+    def must(self, rc: int) -> None:
+        if rc:
+            raise Stop(rc)
+
+    def place(self, local: str, remote: str, mode: str, luci: bool = False) -> None:
+        """appliances/routers/openwrt/scripts/<local> on the router as <remote>, written whole then moved;
+        luci: only where LuCI is installed."""
+        if self.dry:
+            log(f"[dry-run] on {self.ssh}: install {remote}")
+            return
+        new, only = f"{remote}.new", ("[ -d /www/luci-static ] || exit 0; " if luci else "")
+        place = (f"sh -c '{only}mkdir -p {os.path.dirname(remote)} && cat > {new} && chmod {mode} {new} "
+                 f"&& mv -f {new} {remote}'")
+        with open(os.path.join(self.scripts, local), encoding="utf-8") as f:
+            self.must(self.to(f"{AS_ROOT} {place}", input_text=f.read()).returncode)
+
+    def install(self) -> None:
+        """The wrt helper, and LuCI's WireGuard Routing page where LuCI is."""
+        self.place("wrt", HELPER, "755")
+        for local, remote, mode in LUCI_FILES:
+            self.place(local, remote, mode, luci=True)
+        if not self.dry:
+            refresh = "rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload"
+            self.must(self.to(f"{AS_ROOT} sh -c '[ -d /www/luci-static ] || exit 0; {refresh}'").returncode)
+
+    def wgt(self, server: str, *args: str) -> int:
+        if self.dry:
+            log(f"[dry-run] bin/wgt-ctl {server} {' '.join(args)}")
+            return 0
+        sys.stdout.flush()
+        return subprocess.run([self.wgt_ctl, server, *args]).returncode
+
+    # --- commands ---
+
+    # --- the box, as the shared Wi-Fi and access-point commands see it (wgt/ctl/applwifi.py) ---
+
+    def box_name(self) -> str:
+        return self.name
+
+    def box_kind(self) -> str:
+        return "router"
+
+    def box_step(self, step: str, capture: bool = False) -> Tuple[int, str]:
+        return self.run(step, capture=capture)
+
+    def box_takes_over(self) -> bool:
+        return True                          # a router's Wi-Fi is Travelmate's
+
+    def example(self, name: str) -> str:
+        return os.path.join(self.repo, "appliances", f"{name}.example")
+

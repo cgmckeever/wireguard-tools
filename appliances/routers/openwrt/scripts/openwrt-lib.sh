@@ -217,7 +217,10 @@ owrt_wifi_names() { stations | cut -d: -f2- | awk '!seen[$0]++' | awk '{printf "
 
 owrt_wifi_list() {
     need_trm
-    up=$(uplink) now=$(connected) mine=$(uplinks | cut -d: -f2-)
+    # The list's networks: the box's own entries, and the router's own it uses (on).
+    up=$(uplink) now=$(connected)
+    mine=$(uplinks | cut -d: -f2-; trm_theirs | while read -r u d n; do
+               [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] || printf '%s\n' "$n"; done)
     printf 'uplink now: %s\n' "$up"
     list=$(stations | cut -d: -f2- | awk '!seen[$0]++')
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the ${THING} uses ethernet only)"; return 0; fi

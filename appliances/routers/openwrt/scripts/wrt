@@ -147,6 +147,10 @@ use() {
     want="$1"
     [ "$want" = none ] || tunnels | grep -qx "$want" || { say "no tunnel $want (wrt-ctl sync makes them)"; exit 1; }
     for t in $(tunnels); do [ "$t" = "$want" ] || ! coming "$t" || ifdown "$t"; done
+    # Once more a moment later: an ifdown sent while netifd was still bringing that one up
+    # (use x, then use none at once) can be undone by netifd's own retry.
+    sleep 1
+    for t in $(tunnels); do [ "$t" = "$want" ] || ! coming "$t" || ifdown "$t"; done
     mkdir -p "$DIR"
     echo "$want" > "$ACTIVE"
     rm -f /var/run/wrt.stopped
