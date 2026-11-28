@@ -232,7 +232,7 @@ class Wrt:
         """What the box is, in its README.md's block (appliance.py): for people, never read."""
         if self.dry:
             return
-        r = self.to(appliance.PROBE, capture=True)
+        r = self.to("sh -s", input_text=appliance.PROBE, capture=True)
         found = appliance.parse(r.stdout or "")
         if r.returncode == 0 and found:
             log(f"noted in {shown(appliance.update_readme(self.name, found, 'wrt-ctl check'))}")
@@ -511,7 +511,8 @@ def dispatch(args: List[str], repo: str) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     repo = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[0])))
     try:
-        for line in home.migrate_appliances():      # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
+        dry = bool(os.environ.get("TPK_DRY_RUN") or os.environ.get("WRT_DRY_RUN"))
+        for line in home.migrate_appliances(dry):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)
         return dispatch(sys.argv[1:] if argv is None else argv, repo)
     except Stop as e:

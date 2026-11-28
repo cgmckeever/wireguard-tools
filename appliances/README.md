@@ -36,9 +36,13 @@ fleet/appliances/glmini1/
   it into the box's Wi-Fi, to the same result: on OpenWrt, Travelmate's list of uplinks,
   named the same whichever tool ran; on a Pi, NetworkManager's saved networks.
 - **The README:** yours to write in. `tpk-ctl check` and `wrt-ctl check` keep one
-  block at its end, marked by a comment, with what they found: the model, the OS, the
-  ethernet ports, its roles, and when. The rest of the file is never touched. Nothing
-  reads the block to decide anything: the tools ask the box each time.
+  block at its end, marked by a comment, with what they found: the model, the OS, on
+  OpenWrt the ethernet ports, its roles, and when. The first `check` makes the README
+  if there's none. The rest of the file is never touched. Nothing reads the block to
+  decide anything: the tools ask the box each time.
+- **A second role:** run the other tool's `new` with the box's name (`wrt-ctl new
+  glmini1 10.10.10.10`, `tpk-ctl new glmini1`): it adds its folder beside the first, and
+  keeps the Wi-Fi list that's there.
 - Folders are 700 and files 600 (they hold keys and passwords). Nothing goes in this
   repository.
 
@@ -46,7 +50,9 @@ Before 2026-11-28 the store had `fleet/pucks/<puck>/` and `fleet/openwrt/<router
 either tool moves them here the first time it runs, putting a box that was in both
 in one folder, with one `wifi.conf` holding the networks of both (where a network's
 password differed, the first list's is kept, and the other list is kept beside it as
-`wifi.conf.router-was`). It never overwrites a file.
+`wifi.conf.router-was`). It never overwrites a file, and leaves a symlink where it is.
+The store's `fleet/README-tools.md`, if it's still an earlier version unedited, becomes
+the current one.
 
 ## In This Folder
 

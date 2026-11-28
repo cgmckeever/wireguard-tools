@@ -99,3 +99,59 @@ def test_readme_block_keeps_the_persons_notes(store):
     assert again.startswith(mine) and again.count(appliance.MARK) == 1
     assert "| Model | other |" in again and "GL-AR300M16" not in again
     assert oct(os.stat(path).st_mode & 0o777) == "0o600"
+
+
+def test_move_leaves_symlinks_and_says_so(store, tmp_path):
+    outside = tmp_path / "elsewhere"
+    put(outside / "puck.conf", "MINE")
+    (store / "fleet" / "pucks").mkdir(parents=True)
+    (store / "fleet" / "pucks" / "lnk").symlink_to(outside)
+    said = home.migrate_appliances()
+    assert (outside / "puck.conf").read_text() == "MINE"           # its target untouched
+    assert (store / "fleet" / "pucks" / "lnk").is_symlink()
+    assert any("not a folder" in line for line in said)
+
+
+def test_dry_run_moves_nothing(store):
+    put(store / "fleet" / "pucks" / "x" / "puck.conf", "P")
+    said = home.migrate_appliances(dry=True)
+    assert (store / "fleet" / "pucks" / "x" / "puck.conf").exists()
+    assert not (store / "fleet" / "appliances").exists()
+    assert said == ["[dry-run] would move fleet/pucks/x/ to fleet/appliances/x/ (puck)"]
+
+
+def test_a_kept_list_never_overwrites_another(store):
+    put(store / "fleet" / "appliances" / "x" / "wifi.conf", "Home::first1234\n")
+    put(store / "fleet" / "appliances" / "x" / "wifi.conf.router-was", "EARLIER")
+    put(store / "fleet" / "openwrt" / "x" / "wifi.conf", "Home::second123\n")
+    put(store / "fleet" / "openwrt" / "x" / "router.conf", "")
+    home.migrate_appliances()
+    box = store / "fleet" / "appliances" / "x"
+    assert (box / "wifi.conf.router-was").read_text() == "EARLIER"
+    assert (box / "wifi.conf.router-was.2").read_text() == "Home::second123\n"
+
+
+def test_moved_files_are_private(store):
+    put(store / "fleet" / "pucks" / "x" / "gateways" / "g.conf", "G")
+    os.chmod(store / "fleet" / "pucks" / "x" / "gateways", 0o755)
+    os.chmod(store / "fleet" / "pucks" / "x" / "gateways" / "g.conf", 0o644)
+    home.migrate_appliances()
+    gw = store / "fleet" / "appliances" / "x" / "puck" / "gateways"
+    assert oct(gw.stat().st_mode & 0o777) == "0o700"
+    assert oct((gw / "g.conf").stat().st_mode & 0o777) == "0o600"
+
+
+def test_an_unedited_old_fleet_readme_becomes_the_current_one(store):
+    import subprocess
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    old = subprocess.run(["git", "-C", repo, "show", "3ce57b2:./wgt/ctl/readmes/fleet.md"],
+                         capture_output=True, text=True)
+    if old.returncode:
+        pytest.skip("no git history here")
+    put(store / "fleet" / "README-tools.md", old.stdout)
+    home.make_dir(str(store / "fleet" / "appliances"))
+    now = (store / "fleet" / "README-tools.md").read_text()
+    assert "appliances/<name>/" in now and "pucks/<puck>/" not in now
+    put(store / "fleet" / "README-tools.md", old.stdout + "my note\n")      # edited: kept
+    home.write_readmes()
+    assert (store / "fleet" / "README-tools.md").read_text().endswith("my note\n")

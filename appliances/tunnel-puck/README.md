@@ -189,17 +189,18 @@ with these differences:
   jumps; Enable and Disable them at boot) and `tunnel-puck-port` (Start makes the
   ethernet port the uplink, Stop puts it back in the LAN).
 - **The same OpenWrt code as wrt:** packages, the clock, netifd's WireGuard and
-  Travelmate's Wi-Fi are `openwrt/scripts/openwrt-lib.sh`, which `wrt-ctl` (an
-  OpenWrt router's WireGuard routing, [openwrt/README.md](../routers/openwrt/README.md))
-  uses too.
+  Travelmate's Wi-Fi are `appliances/routers/openwrt/scripts/openwrt-lib.sh`, which
+  `wrt-ctl` (an OpenWrt router's WireGuard routing,
+  [routers/openwrt/README.md](../routers/openwrt/README.md)) uses too.
 - **It can also be a wrt router** (its LAN through a tunnel, with a kill switch): wrt's
   routes are for the router's LAN only, so they never take the puck's link or its
-  clients' traffic, and the kill switch doesn't stop them. Only one of the two should
-  have the router's `wifi.conf`. See [A Router That's Also a Tunnel
+  clients' traffic, and the kill switch doesn't stop them. Both tools sync the box's one
+  `wifi.conf` to the same result. See [A Router That's Also a Tunnel
   Puck](../routers/openwrt/README.md#a-router-thats-also-a-tunnel-puck).
 - **It changes only what's its own,** by name: its interfaces (`wgpk_<gateway>`,
-  `wgpke_<gateway>`, ...) and uci sections named `tpk_*`, and an uplink network it makes
-  goes into the router's wan zone. `check` shows what's on the router, and anything
+  `wgpke_<gateway>`, ...), uci sections named `tpk_*`, the box's Wi-Fi (`owrt_*` and
+  `/etc/owrt/`, shared with wrt), and an uplink network it makes goes into the router's
+  wan zone. `check` shows what's on the router, and anything
   that would clash.
 
 **Flash it** clean, with the current stable release's sysupgrade image and the
@@ -733,12 +734,13 @@ bin/tpk-ctl wifi remove all                   # back to ethernet only
 ethernet first.
 
 **Or keep a list:** several networks, most preferred first,
-in `~/wg-tunnels/fleet/appliances/<puck>/wifi.conf` next to the puck's settings
+in `~/wg-tunnels/fleet/appliances/<puck>/wifi.conf`, the box's list, one folder above
+`puck/` (wrt-ctl uses the same one)
 (`tpk-ctl` keeps it mode 600). One `name::password` per line: an empty
 password for an open network, otherwise 8 to 63 characters:
 
 ```sh
-cp appliances/tunnel-puck/examples/puck.wifi.conf.example ~/wg-tunnels/fleet/appliances/<puck>/wifi.conf   # or tpk-ctl new made it
+cp appliances/wifi.conf.example ~/wg-tunnels/fleet/appliances/<puck>/wifi.conf   # or tpk-ctl new made it
 bin/tpk-ctl wifi sync                                 # the puck's Wi-Fi becomes this list
 ```
 
@@ -751,8 +753,11 @@ too. With no `wifi.conf`, the puck's Wi-Fi is left as it is.
 
 On an OpenWrt puck, Travelmate runs this Wi-Fi ([An OpenWrt Puck](#an-openwrt-puck)).
 
-**An OpenWrt puck's port (optional):** its one ethernet port is the router's LAN
-until you move it. To plug it into the friend's router, as a Pi is:
+**An OpenWrt puck's port (optional):** a one-port router's ethernet port is its LAN
+until you move it (a two-port router has a wan port for the friend's router already:
+there, `port lan` makes the wan port a second LAN port while the uplink is Wi-Fi, and
+`port wan` makes it the uplink again). To plug a one-port router into the friend's
+router, as a Pi is:
 
 ```sh
 bin/tpk-ctl port          # which it is now
@@ -914,9 +919,9 @@ asks):
 | `config` | prints the settings, the puck's and each gateway's, and checks them |
 | `ssh-config` | the `~/.ssh/config` entry for `SSH_CLOUDFLARE`, printed |
 | `ssh-config install` | every puck's entry into your ssh config (its own file, plus one `Include` line); not needed by `tpk-ctl` itself |
-| `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH) |
+| `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH); then notes what it found in the box's `README.md` block |
 | `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: WireGuard, Travelmate and curl, then the network restarts once) |
-| `port [wan\|lan]` | the ethernet port: which it is; OpenWrt moves it out of the router's LAN to be the uplink, or back (asks first) ([4.1](#41-network-connectivity-computer)) |
+| `port [wan\|lan]` | the ethernet ports: which they are; on OpenWrt, one port: the uplink or the LAN (asks first); two ports: the wan port the uplink or a second LAN port ([4.1](#41-network-connectivity-computer)) |
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
@@ -960,7 +965,8 @@ says which:
 `wgt-ctl`: its server list and host-key checks, and every wgt command as
 `wgt-ctl WGT_SERVER ...`, so configs reach `~/wg-tunnels`. Run `bin/tpk-ctl` from
 its checkout (an alias to it, not a symlink): it uses that checkout's `bin/wgt-ctl`
-and `tunnel-puck/scripts/`.
+and `appliances/tunnel-puck/scripts/` (on OpenWrt, also
+`appliances/routers/openwrt/scripts/openwrt-lib.sh`).
 
 **The scripts:**
 
@@ -970,7 +976,7 @@ and `tunnel-puck/scripts/`.
 | `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
 | `scripts/gateway.sh` | on the gateway, as root, sent by `tpk-ctl` after `ids.sh` (likewise) |
 | `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |
-| `scripts/tunnel-puck-port` | installed on an OpenWrt puck: a one-port router's port as the LAN or the uplink, and an uplink network into the wan zone |
+| `scripts/tunnel-puck-port` | installed on an OpenWrt puck: the ethernet (one port: LAN or uplink; two: the wan port the uplink or a LAN port), and an uplink network into the wan zone |
 | `scripts/luci/` | installed on an OpenWrt puck with LuCI: the Tunnel Puck page |
 
 **The puck's host key**, when reached through the link, is kept under its name
@@ -1013,13 +1019,14 @@ the gateway through a pipe.
 | uci `firewall.tpk_zone`, `tpk_fwd_wan` | `link` | the links' and jumps' zone, and its way to wan (where every uplink is) |
 | an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network it makes (the box's Wi-Fi `owrt_wwan`, the port's `tpk_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
 | `/etc/init.d/tunnel-puck`, `/etc/init.d/tunnel-puck-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
-| `/usr/local/sbin/tunnel-puck-port` | `link` | moves the port, and puts an uplink in tunnel-puck's zone (beside `tunnel-puck-exit`) |
+| `/usr/local/sbin/tunnel-puck-port` | `link` | moves the port, and puts an uplink network in the router's wan zone (beside `tunnel-puck-exit`) |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
 | `/etc/owrt/stations-was` | `wifi add`, `wifi sync` | how the router's own stations were, for `wifi remove all` |
-| uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | the port as the uplink, and the port it took from the LAN bridge |
+| uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
+| `wan`/`wan6` off, the wan port in `br-lan`, `/etc/tunnel-puck/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |
 
 **On the gateway:**

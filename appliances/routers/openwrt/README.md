@@ -100,13 +100,13 @@ and back in: a new page shows from the next login.
 |---|---|
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |
 | `config` | the settings, and the tunnels the device's configs make |
-| `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi |
+| `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi ; then notes what it found in the box's `README.md` block |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
 | `sync` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config>` | that config off the server, through wgt-ctl, then `sync` |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none |
-| `killswitch [on\|off]` | the blackhole on or off; no argument: which it is |
+| `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` (`name::password` lines, most preferred first) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
@@ -119,7 +119,8 @@ and `remove`); `WRT_DRY_RUN=1` shows what would run.
 
 Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
-sections named `wr_*`, and `/etc/wrt`.
+sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared
+with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone.
 
 | What | Made by | What it is |
 |---|---|---|
@@ -186,9 +187,8 @@ Each tool's other sections keep its own prefix (tunnel-puck's `tpk_*`, wrt's `wr
   router's own lookups still go out the uplink (so a login page can be reached once the
   kill switch is off). The router's other traffic (its clock, packages) always uses the
   uplink.
-- **Ethernet ports:** wrt doesn't mind how many. On a two-port router (a GL.iNet
-  GL-AR300M16) the wan port is another uplink; a one-port travel router's port is in its
-  LAN bridge, and wrt leaves it there (tunnel-puck's `port` moves it, for a puck).
+- **One ethernet port:** wrt leaves it in the LAN bridge (tunnel-puck's `port` moves it,
+  for a puck).
 - **A router set up by hand first:** retire its own WireGuard tunnels before `sync`
   if they take the default route (`check` says so), or rename one whose name a
   config's tunnel would take (`sync` refuses it); keep a copy

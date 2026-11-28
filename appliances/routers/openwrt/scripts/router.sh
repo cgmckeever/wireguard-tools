@@ -429,7 +429,7 @@ do_undo() {
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active"
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload
     ubus call network reload
-    ! uci -q show travelmate 2>/dev/null | grep -q '^travelmate\.owrt_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
+    ! uci -q show travelmate 2>/dev/null | grep -Eq '^travelmate\.(owrt|tpk|wr)_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
     log "undone"
 }
 

@@ -29,7 +29,7 @@ WG_IF="wg0"                         # the WireGuard interface those clients conn
 WG_SUBNET=""                        # leave empty (it means every subnet WG_IF is on)
 
 # TPK_ROUTING="wgt" only
-# The gateway's name in wgt-ctl's list (`bin/wgt-ctl list`, from the repository's root). Its ssh target and
+# The gateway's name in wgt-ctl's list (`bin/wgt-ctl list`, from the checkout's top folder). Its ssh target and
 # address come from that list. Empty: this file's <gateway>, if wgt-ctl lists it,
 # else tpk-ctl asks, offering the listed servers or a new one (bin/wgt-ctl
 # init), and saves the answer here.

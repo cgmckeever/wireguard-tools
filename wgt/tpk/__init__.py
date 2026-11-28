@@ -113,7 +113,8 @@ def main(argv: Optional[List[str]] = None, prog: str = "") -> int:
     repo = os.path.dirname(bin_dir)
     t = Tpk(repo, os.path.join(repo, "appliances", "tunnel-puck", "scripts"))
     try:
-        for line in home.migrate_appliances():      # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
+        dry = bool(os.environ.get("TPK_DRY_RUN") or os.environ.get("WRT_DRY_RUN"))
+        for line in home.migrate_appliances(dry):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)
         return dispatch(t, sys.argv[1:] if argv is None else argv)
     except Stop as e:

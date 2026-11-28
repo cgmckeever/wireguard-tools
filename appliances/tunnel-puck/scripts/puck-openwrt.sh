@@ -21,6 +21,7 @@ target_init() {
     if [ -n "$CF_TOKEN" ]; then
         die "no cloudflared on an OpenWrt puck (too big for most routers): empty SSH_CLOUDFLARE in its puck.conf"
     fi
+    owrt_wifi_bootstrap             # no uplink yet: the box's wifi.conf's first network, by itself
     pkg_add curl travelmate wireguard-tools kmod-wireguard
     # LuCI, when the router has it: its pages for WireGuard interfaces and for Travelmate.
     [ ! -d /www/luci-static ] || pkg_add luci-proto-wireguard luci-app-travelmate
@@ -257,7 +258,7 @@ target_check() {
     done
     others=$(owrt_wifi_foreign | awk '{printf "%s%s", s, $0; s = ", "}')
     [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (once the box's wifi.conf is synced, Travelmate switches them on and off; wifi remove all puts them as they were)"
-    foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -v '^owrt_up_\|^tpk_up_\|^wr_up_' | tr '\n' ' ')
+    foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -Ev '^(owrt|tpk|wr)_up_' | tr '\n' ' ')
     [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
     wp=$(uci -q get network.wan.device || true)
     if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
@@ -297,5 +298,5 @@ target_undo() {
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
     nft delete table inet tunnel_puck 2>/dev/null || true
-    ! uci -q show travelmate 2>/dev/null | grep -q '^travelmate\.owrt_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
+    ! uci -q show travelmate 2>/dev/null | grep -Eq '^travelmate\.(owrt|tpk|wr)_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
 }

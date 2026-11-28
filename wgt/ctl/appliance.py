@@ -13,14 +13,15 @@ from . import home
 
 MARK = "<!-- wireguard-tools: from here down is written by wrt-ctl and tpk-ctl at each check -->"
 
-# What the box is, asked over ssh (reads only; root not needed): KEY=value lines.
+# What the box is, asked over ssh as `sh -s` on stdin (reads only; root not needed):
+# KEY=value lines.
 PROBE = r"""
-m=$(cat /tmp/sysinfo/model 2>/dev/null || tr -d '\000' < /proc/device-tree/model 2>/dev/null || echo unknown)
+m=$( { cat /tmp/sysinfo/model || tr -d '\000' < /proc/device-tree/model; } 2>/dev/null || echo unknown)
 echo "MODEL=$m"
 if [ -f /etc/openwrt_release ]; then
     . /etc/openwrt_release
     echo "OS=$DISTRIB_DESCRIPTION ($DISTRIB_TARGET)"
-    d=$(uci -q get network.wan.device)
+    d=$(uci -q get network.wan.device || uci -q get network.wan.ifname)    # ifname before 21.02
     if [ -n "$d" ] && [ -e "/sys/class/net/$d" ]; then
         if [ "$(uci -q get network.wan.disabled)" = 1 ] && uci -q show network | grep -q "\.ports=.*'$d'"; then
             echo "PORTS=2: the wan port ($d) is a LAN port now"
@@ -70,7 +71,7 @@ def block(name: str, found: Dict[str, str], by: str, now: Optional[float] = None
             ("Roles", ", ".join(roles(name))),
             ("Checked", time.strftime("%Y-%m-%d %H:%M", time.localtime(now)) + f" by {by}")]
     lines = [MARK, "", "| | |", "|---|---|"]
-    lines += [f"| {k} | {v} |" for k, v in rows if v]
+    lines += [f"| {k} | {v.replace('|', '/')} |" for k, v in rows if v]      # a | would end the cell
     return "\n".join(lines) + "\n"
 
 
@@ -84,7 +85,9 @@ def update_readme(name: str, found: Dict[str, str], by: str, now: Optional[float
     except FileNotFoundError:
         text = f"# {name}\n\nYour notes about this box go here; the tools only change the block below.\n"
     head = text.split(MARK, 1)[0].rstrip("\n") + "\n\n"
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if os.path.lexists(path + ".new"):
+        os.remove(path + ".new")             # left by a run that stopped: its mode may not be 0600
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as out:
         out.write(head + block(name, found, by, now))
     os.replace(path + ".new", path)

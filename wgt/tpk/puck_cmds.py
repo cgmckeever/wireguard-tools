@@ -64,9 +64,9 @@ def cmd_new(session, args: List[str]) -> None:
     log(f"made {shown(f)}: fill it in, then bin/tpk-ctl {name} config")
     if not wifi and have_tty() and not os.path.exists(w):
         wifi = ask_yes(f"A Wi-Fi list for it too ({shown(w)})?")
-    if wifi:
-        if os.path.exists(w):
-            die(f"{shown(w)} already exists")
+    if wifi and os.path.exists(w):
+        log(f"{shown(w)} is there already: the box's Wi-Fi list, kept (wrt-ctl uses the same one)")
+    elif wifi:
         _copy_private(home.wifi_example(session.repo), w)
         log(f"made {shown(w)}: one name::password per line, most preferred first")
     log(f"then: tpk-ctl {name} init (1.2c), and tpk-ctl {name} gateway add <gateway> for each gateway it serves (2.1)")
@@ -178,7 +178,10 @@ class PuckCmds(Status):
                 die(f"CF_TOKEN_FILE ({f}) is empty")
             self.extra["CF_TOKEN"] = token
         self.pick_puck()
+        if not self.dry and self.puck_target() == "openwrt" and os.path.exists(wifi_file(self.puck_name)):
+            self.extra["WIFI_LIST"] = self.wifi_list()      # with no uplink yet, init joins its first network
         self.must(self.run("puck", "puck.sh", "init")[0])
+        self.extra["WIFI_LIST"] = ""
         self.extra["CF_TOKEN"] = ""
 
     # --- Wi-Fi ---
@@ -224,14 +227,15 @@ class PuckCmds(Status):
         rc = self.run("puck", "puck.sh", "check")[0]
         log("nothing on the puck clashes with tunnel-puck" if rc == 0 else
             "fix each CLASH above before init (WARN and INFO are for your information)")
-        self.note_appliance()
+        if rc != 255:
+            self.note_appliance()
         return rc
 
     def note_appliance(self) -> None:
         """What the box is, in its README.md's block (appliance.py): for people, never read."""
         if self.dry:
             return
-        r = self.to("puck", appliance.PROBE, capture=True, quiet_err=True, stdin=subprocess.DEVNULL)
+        r = self.to("puck", "sh -s", input_text=appliance.PROBE, capture=True, quiet_err=True)
         found = appliance.parse(r.stdout or "")
         if r.returncode == 0 and found:
             log(f"noted in {shown(appliance.update_readme(self.puck_name, found, 'tpk-ctl check'))}")

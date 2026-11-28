@@ -48,7 +48,8 @@ everything private this machine keeps, and the checkout holds none of it (no
   `warp`) is refused. Nor anything else in the store.
 - **READMEs:** `devices/README-tools.md` and `fleet/README-tools.md`
   (`home.write_readmes`, from `wgt/ctl/readmes/`), written when missing and
-  never changed; wireguard-tunnels writes its own `devices/README-tunnels.md`.
+  never changed, except an earlier template still unedited (by checksum), which
+  becomes the current one; wireguard-tunnels writes its own `devices/README-tunnels.md`.
   Nothing that lists `devices/` takes a file for a device.
 - **UTF-8.** wireguard-tunnels refuses a config that isn't. A copy is the
   server's file byte for byte, so the server's files are kept UTF-8: a jump
@@ -124,6 +125,7 @@ server, bossk too.
      delete those, and the device's folder once nothing else is in it;
    - what the test added for them: a jump, a tunnel-puck gateway (`tpk-ctl
      <puck> gateway remove <gateway>`), a wrt test router's settings and tunnels
-     (`wrt-ctl <router> undo`, then `fleet/appliances/<router>/router/`), QR images.
+     (`wrt-ctl <router> undo`, then `fleet/appliances/<router>/`, or only its `router/`
+     if the box is a puck too), QR images.
 
    A test that stops part-way still cleans up what it made before it stops.

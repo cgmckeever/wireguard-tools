@@ -23,6 +23,7 @@ README-tunnels.md in devices/).
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 
 from ..errors import WgtError
@@ -114,49 +115,106 @@ def with_role(role: str) -> list:
 # --- the move from fleet/pucks/ and fleet/openwrt/ (before 2026-11-28) ---
 
 _OLD = (("pucks", "puck"), ("openwrt", "router"))
+_IGNORED = (".DS_Store", "README.md")          # left behind in an old folder: not the person's
 
 
-def migrate_appliances() -> list:
+def _rel(path: str) -> str:
+    return os.path.relpath(path, root())
+
+
+def _private(path: str) -> None:
+    """A moved folder 0700 and its files 0600, as everything in the store is."""
+    if os.path.isdir(path) and not os.path.islink(path):
+        os.chmod(path, 0o700)
+        for d, dirs, files in os.walk(path):
+            for n in dirs:
+                os.chmod(os.path.join(d, n), 0o700)
+            for n in files:
+                if not os.path.islink(os.path.join(d, n)):
+                    os.chmod(os.path.join(d, n), 0o600)
+    elif os.path.isfile(path) and not os.path.islink(path):
+        os.chmod(path, 0o600)
+
+
+def _free(path: str) -> str:
+    """<path>, or <path>.<n> for the first n not taken: never over an existing file."""
+    if not os.path.lexists(path):
+        return path
+    n = 2
+    while os.path.lexists(f"{path}.{n}"):
+        n += 1
+    return f"{path}.{n}"
+
+
+def migrate_appliances(dry: bool = False) -> list:
     """fleet/pucks/<p>/ -> fleet/appliances/<p>/puck/, fleet/openwrt/<r>/ ->
     fleet/appliances/<r>/router/, each wifi.conf -> fleet/appliances/<name>/wifi.conf
-    (a box in both: one list, the networks of both, the first's password where they
-    differ, the other's kept as wifi.conf.<role>-was). Never overwrites a file; an old
-    folder goes once it's empty. What it did, as lines to show."""
-    said = []
-    for old, role in _OLD:
-        top = os.path.join(root(), "fleet", old)
-        if not os.path.isdir(top):
+    (a box in both: one list, the networks of both; where a password differs the
+    first's is kept and the other list kept as wifi.conf.<role>-was). Never overwrites,
+    never follows a symlink (one is left where it is, said), and a box that can't be
+    moved is said and left, the others moved. Old folders go once empty. dry: only say.
+    What it did, as lines to show."""
+    said: list = []
+    tops = [(os.path.join(root(), "fleet", old), old, role) for old, role in _OLD]
+    if not any(os.path.isdir(t) and not os.path.islink(t) for t, _, _ in tops):
+        return said
+    for top, old, role in tops:
+        if not os.path.isdir(top) or os.path.islink(top):
             continue
         for name in sorted(os.listdir(top)):
             src = os.path.join(top, name)
-            if name.startswith(".") or not os.path.isdir(src):
+            if name.startswith(".") or name in _IGNORED:
                 continue
-            dest = os.path.join(appliance_dir(name), role)
-            make_dir(dest)
-            for entry in sorted(os.listdir(src)):
-                here = os.path.join(src, entry)
-                if entry == "wifi.conf":
-                    said.extend(_merge_wifi(here, appliance_wifi(name), role))
-                    continue
-                there = os.path.join(dest, entry)
-                if os.path.lexists(there):
-                    said.append(f"left {here}: {there} is there already")
-                    continue
-                os.rename(here, there)
+            if os.path.islink(src) or not os.path.isdir(src):
+                said.append(f"left {_rel(src)}: not a folder (a symlink, or a file): move it by hand")
+                continue
+            if dry:
+                said.append(f"[dry-run] would move fleet/{old}/{name}/ to fleet/appliances/{name}/ ({role})")
+                continue
             try:
-                os.rmdir(src)
-                said.append(f"moved fleet/{old}/{name}/ to fleet/appliances/{name}/ ({role})")
-            except OSError:
-                said.append(f"fleet/{old}/{name}/ isn't empty: see what's left there")
-        for leftover in ("README.md",):
-            if os.path.exists(os.path.join(top, leftover)) and len(os.listdir(top)) == 1:
-                os.remove(os.path.join(top, leftover))
-        with contextlib.suppress(OSError):
-            os.rmdir(top)                # only once it's empty
-    for name in os.listdir(appliances_dir()) if os.path.isdir(appliances_dir()) else []:
-        for d in (puck_dir(name), router_dir(name)):
-            if os.path.isdir(d) and not os.listdir(d):
-                os.rmdir(d)          # a role folder the move made but nothing went in (only a wifi.conf)
+                said.extend(_move_box(src, name, role, old))
+            except OSError as e:
+                said.append(f"couldn't move fleet/{old}/{name}/ ({e}): left as it is")
+        if not dry:
+            for n in _IGNORED:
+                if os.path.isfile(os.path.join(top, n)) and set(os.listdir(top)) <= set(_IGNORED):
+                    os.remove(os.path.join(top, n))
+            with contextlib.suppress(OSError):
+                os.rmdir(top)                # only once it's empty
+    return said
+
+
+def _move_box(src: str, name: str, role: str, old: str) -> list:
+    said = []
+    dest = os.path.join(appliance_dir(name), role)
+    made = not os.path.exists(dest)
+    make_dir(dest)
+    moved = 0
+    for entry in sorted(os.listdir(src)):
+        here = os.path.join(src, entry)
+        if entry == ".DS_Store":
+            os.remove(here)
+            continue
+        if os.path.islink(here):
+            said.append(f"left {_rel(here)}: a symlink")
+            continue
+        if entry == "wifi.conf":
+            said.extend(_merge_wifi(here, appliance_wifi(name), role))
+            continue
+        there = os.path.join(dest, entry)
+        if os.path.lexists(there):
+            said.append(f"left {_rel(here)}: {_rel(there)} is there already")
+            continue
+        os.rename(here, there)
+        _private(there)
+        moved += 1
+    if made and not moved and not os.listdir(dest):
+        os.rmdir(dest)                        # nothing of that role (only a wifi.conf)
+    try:
+        os.rmdir(src)
+        said.append(f"moved fleet/{old}/{name}/ to fleet/appliances/{name}/ ({role})")
+    except OSError:
+        said.append(f"fleet/{old}/{name}/ still has files (see above): move them by hand")
     return said
 
 
@@ -165,9 +223,11 @@ def _networks(text: str) -> list:
 
 
 def _merge_wifi(src: str, dest: str, role: str) -> list:
+    if not os.path.isfile(src):
+        return [f"left {_rel(src)}: not a file"]
     with open(src, encoding="utf-8") as f:
         new = f.read()
-    if not os.path.exists(dest):
+    if not os.path.lexists(dest):
         os.rename(src, dest)
         os.chmod(dest, 0o600)
         return []
@@ -185,12 +245,13 @@ def _merge_wifi(src: str, dest: str, role: str) -> list:
     if add:
         with open(dest, "a", encoding="utf-8") as f:
             f.write(("" if have.endswith("\n") else "\n") + "\n".join(add) + "\n")
-        said.append(f"{dest}: added {', '.join(n.split('::', 1)[0] for n in add)} from the {role}'s list")
+        said.append(f"{_rel(dest)}: added {', '.join(n.split('::', 1)[0] for n in add)} from the {role}'s list")
     if differ:
-        kept = f"{dest}.{role}-was"
+        kept = _free(f"{dest}.{role}-was")
         os.rename(src, kept)
         os.chmod(kept, 0o600)
-        said.append(f"{dest}: {', '.join(differ)} had another password in the {role}'s list, kept as {kept}")
+        said.append(f"{_rel(dest)}: {', '.join(differ)} had another password in the {role}'s list, "
+                    f"kept as {_rel(kept)}")
     else:
         os.remove(src)
     return said
@@ -200,21 +261,45 @@ README = "README-tools.md"
 _READMES = {"devices": "devices.md", "fleet": "fleet.md"}     # in readmes/, beside this file
 
 
+# Earlier versions of the templates (sha256): a README-tools.md that's still one of them,
+# unedited, is replaced by the current one; one the person changed is kept.
+_OLD_READMES = {
+    "fleet": {
+        "f5f6a29d0d480cdf7244c9049630effaefc4b4d38ecbf33a1a895885a90857ff",
+        "a9e400f5bad187f413162ee8545bf363bc748d20fbaa244b0d38364f3e019c1a",
+        "7eead2364a43dd3424b16b351273c6afe55919d9b6c911f0c3b69bc41e09bc6f",
+        "04d652860f77e79673bd249e1cf50aca5bdef62ab1a09449f2a46599ef27117a",
+    },
+}
+
+
 def write_readmes() -> None:
-    """devices/ and fleet/, where they exist, get README-tools.md if they have none
-    (one already there is kept, edited or not)."""
+    """devices/ and fleet/, where they exist, get README-tools.md if they have none. One
+    already there is kept, unless it's an earlier template unedited (_OLD_READMES): then
+    it becomes the current one."""
     for folder, template in _READMES.items():
         d = os.path.join(root(), folder)
         path = os.path.join(d, README)
-        if os.path.isdir(d) and not os.path.lexists(path):
-            with open(os.path.join(os.path.dirname(__file__), "readmes", template), encoding="utf-8") as f:
-                text = f.read()
-            try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            except FileExistsError:
+        if not os.path.isdir(d) or os.path.islink(path):
+            continue
+        with open(os.path.join(os.path.dirname(__file__), "readmes", template), encoding="utf-8") as f:
+            text = f.read()
+        if os.path.lexists(path):
+            with open(path, "rb") as f:
+                have = hashlib.sha256(f.read()).hexdigest()
+            if have not in _OLD_READMES.get(folder, set()):
                 continue
+            fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as out:
                 out.write(text)
+            os.replace(path + ".new", path)
+            continue
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text)
 
 
 def make_dir(path: str) -> str:

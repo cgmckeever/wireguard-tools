@@ -775,7 +775,7 @@ and nothing in your clone:
       README.md    your notes, and what the tools found (model, OS, ports, roles)
       wifi.conf    its Wi-Fi, whatever its roles
       puck/        tunnel-puck's settings: it's a puck (puck.conf, gateways/)
-      router/      wrt-ctl's settings: it routes its LAN through WireGuard (router.conf)
+      router/      wrt-ctl's settings: it routes its LAN through WireGuard (router.conf, backups/)
     device-list.json each device's static number, across servers
 ```
 
@@ -1039,7 +1039,7 @@ Two companions, each with its own README, use the same servers and the same
   that home (a wgt **jump**, or tunnel-puck's own routing). Its settings are
   `fleet/appliances/<puck>/puck/`; on each end its interfaces are `wgpk` and the other end's
   name (`wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway).
-- **[wrt-ctl](appliances/routers/openwrt/README.md)**: an OpenWrt router as a WireGuard client router,
+- **[wrt-ctl](appliances/routers/openwrt/README.md)** (`bin/wrt-ctl`): an OpenWrt router as a WireGuard client router,
   its LAN through one of its configs at a time, with a kill switch and a LuCI page.
   The router is a device here: its tunnels are `devices/<device>/config/`, which
   `wrt-ctl <router> add <server>` fills through `wgt-ctl client add`. Its settings are
