@@ -51,7 +51,7 @@ return view.extend({
 	},
 
 	render: function(s) {
-		var on = s.RUNNING == 'yes', boot = s.ENABLED == 'yes', uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', self = this;
+		var on = s.RUNNING == 'yes', boot = s.ENABLED == 'yes', uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', wanlan = s.PORT == 'wanlan', self = this;
 
 		var links = E('table', { 'class': 'table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
@@ -76,7 +76,14 @@ return view.extend({
 				'class': 'btn cbi-button',
 				'click': function() { return self.run(SERVICE, [ boot ? 'disable' : 'enable' ]); }
 			}, boot ? _('Don\'t start at boot') : _('Start at boot')), ' ',
-			wanport ? '' : E('button', {
+			(wanport || wanlan) ? E('button', {
+				'class': 'btn cbi-button',
+				'click': function() {
+					if (wanport && !confirm(_('The wan port (%s) becomes a second LAN port, and the uplink is Wi-Fi only. Continue?').format(s.WANPORT)))
+						return;
+					return self.run(PORT, [ wanport ? 'lan' : 'wan' ], 6000);
+				}
+			}, wanport ? _('Wan port: make it a LAN port') : _('Wan port: back to the uplink')) : E('button', {
 				'class': 'btn cbi-button',
 				'click': function() {
 					if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through a gateway\'s link afterwards. Continue?')))
@@ -93,7 +100,8 @@ return view.extend({
 				E('table', { 'class': 'table' }, [
 					row(_('Tunnel Puck'), on ? _('on') : _('off')),
 					row(_('At boot'), boot ? _('starts') : _('stays off')),
-					row(_('Ethernet port'), wanport ? _('the LAN; the uplink plugs into the wan port (%s)').format(s.WANPORT)
+					row(_('Ethernet ports'), wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
+					: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
 					: uplink ? _('the uplink') : _('the router\'s LAN')),
 					row(_('Uplink now'), s.UPLINK || _('none'))
 				])

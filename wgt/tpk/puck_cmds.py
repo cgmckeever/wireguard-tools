@@ -232,18 +232,24 @@ class PuckCmds(Status):
         where = args[0] if args else ""
         if where not in ("", "wan", "lan"):
             die("tpk-ctl port [wan|lan]")
-        if not where:
-            role = result("PORT", self.run("puck", "puck.sh", "port", capture=True)[1])
-            out(f"{self.puck_name}: the ethernet port is " +
-                ("the uplink" if role == "wan" else "the router's LAN" if role == "lan" else "unknown"))
-            return
         moves = not self.dry and self.puck_target() == "openwrt"     # a Debian puck's step says why it can't
-        if where == "wan" and moves and os.environ.get("TPK_YES") != "1" and not ask_yes(
+        said = self.run("puck", "puck.sh", "port", capture=True)[1] if (moves or not where) else ""
+        role, wanport = result("PORT", said), result("WANPORT", said)
+        if not where:
+            out(f"{self.puck_name}: " + {
+                "wan": "the ethernet port is the uplink",
+                "lan": "the ethernet port is the router's LAN",
+                "wanport": f"two ports: the wan port ({wanport}) is the uplink, the other the LAN",
+                "wanlan": f"two ports, both LAN: the wan port ({wanport}) is a LAN port (the uplink is Wi-Fi only)",
+            }.get(role, "the ethernet port: unknown"))
+            return
+        one_port = role in ("wan", "lan")         # two ports: the LAN port is never moved
+        if where == "wan" and moves and one_port and os.environ.get("TPK_YES") != "1" and not ask_yes(
                 f"The ethernet port becomes {self.puck_name}'s uplink: what's plugged into it stops being on its "
                 "LAN, so reach it through a gateway's link (or its Wi-Fi) afterwards. Continue?"):
             die("stopped; the port is as it was")
         self.must(self.run("puck", "puck.sh", "port", where)[0])
-        if moves and where == "wan" and self.puck_route == "lan":
+        if moves and one_port and where == "wan" and self.puck_route == "lan":
             log(f"{self.puck_name} may now answer only through a gateway's link: tpk-ctl finds it there next time")
 
     def cmd_wifi(self, args: List[str]) -> None:

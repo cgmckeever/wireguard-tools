@@ -3,15 +3,20 @@
 # uplinks' firewall zone. Installed as /usr/local/sbin/tunnel-puck-port by bin/tpk-ctl;
 # run by puck.sh (tpk-ctl port), and by LuCI's System > Startup: tunnel-puck-port's
 # Start makes the port the uplink, Stop puts it back in the LAN.
-#   (none)    PORT=wan or PORT=lan; on a router with its own wan port, PORT=wanport and
-#             WANPORT=<device>: plug the uplink in there, and the LAN port stays the LAN
-#   wan       (a one-port router) take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
+#   (none)    a one-port router: PORT=wan or PORT=lan. A two-port one (its own wan port):
+#             PORT=wanport (the wan port is the uplink, as shipped) or PORT=wanlan (it's a
+#             second LAN port), and WANPORT=<device>
+#   wan       a two-port router: the wan port back to the uplink, as it was. A one-port
+#             router: take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
 #             tunnel-puck's uplink tpk_wan: DHCP, in the wan zone, metric 100 (ahead of Wi-Fi's 600)
-#   lan       the bridge back as it was
+#   lan       a two-port router: the wan port into the LAN bridge (the uplink is then Wi-Fi
+#             only; wan and wan6 noted in WAN_SAVED, then off). A one-port router: the
+#             bridge back as it was
 #   zone <n>  network <n> in the router's wan zone, where every uplink is
 # Changes apply two seconds later, detached: the cable may be the session running this.
 set -e
 SAVED=/etc/tunnel-puck/port-lan
+WAN_SAVED=/etc/tunnel-puck/wan-port      # a two-port router's wan port in the LAN: "<bridge> <device> <wan's disabled> <wan6's>"
 say() { echo "tunnel-puck-port: $*" >&2; logger -t tunnel-puck-port "$*" 2>/dev/null || true; }
 
 # zone <network>: <network> in the router's wan zone, where every uplink is (as Travelmate
@@ -46,14 +51,42 @@ wan_port() {
     echo "$d"
 }
 
+# wan_in_lan: a two-port router's wan port in the LAN bridge (by port lan, or the same by
+# hand: wan off and its device a bridge port), as "<bridge> <device>"; nothing otherwise.
+wan_in_lan() {
+    if [ -f "$WAN_SAVED" ]; then cut -d' ' -f1,2 "$WAN_SAVED"; return 0; fi
+    d=$(uci -q get network.wan.device || true) b=$(bridge)
+    [ -n "$d" ] && [ -n "$b" ] && [ "$(uci -q get network.wan.disabled)" = 1 ] || return 0
+    uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$d" && echo "$b $d"
+    return 0
+}
+uplink_dev() { ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}' | head -n 1; }
+
 case "${1:-}" in
-    '') if [ -f "$SAVED" ]; then echo "PORT=wan"
+    '') inlan=$(wan_in_lan)
+        if [ -f "$SAVED" ]; then echo "PORT=wan"
+        elif [ -n "$inlan" ]; then echo "PORT=wanlan"; echo "WANPORT=${inlan#* }"
         elif w=$(wan_port) && [ -n "$w" ]; then echo "PORT=wanport"; echo "WANPORT=$w"
         else echo "PORT=lan"; fi ;;
     wan)
         if [ -f "$SAVED" ]; then say "the port is the uplink already"; exit 0; fi
+        inlan=$(wan_in_lan)
+        if [ -n "$inlan" ]; then
+            b=${inlan%% *} d=${inlan#* }
+            uci del_list "network.$b.ports=$d"
+            if [ -f "$WAN_SAVED" ]; then read -r _ _ w4 w6 < "$WAN_SAVED"; else w4=- w6=-; fi
+            for x in wan:$w4 wan6:$w6; do
+                n=${x%%:*} was=${x#*:}
+                uci -q get "network.$n" >/dev/null || continue
+                if [ "$was" = - ]; then uci -q delete "network.$n.disabled" || true; else uci set "network.$n.disabled=$was"; fi
+            done
+            rm -f "$WAN_SAVED"
+            apply
+            say "the wan port ($d) is the uplink again; Stop (or tpk-ctl port lan) makes it a LAN port"
+            exit 0
+        fi
         w=$(wan_port)
-        if [ -n "$w" ]; then say "this router has its own wan port ($w): plug the uplink in there (the LAN port stays the LAN)"; exit 1; fi
+        if [ -n "$w" ]; then say "the wan port ($w) is the uplink already: plug the uplink in there"; exit 0; fi
         b=$(bridge)
         [ -n "$b" ] || { say "no br-lan bridge to take the port from"; exit 1; }
         ports=$(uci -q get "network.$b.ports" || true)
@@ -70,6 +103,20 @@ case "${1:-}" in
         apply
         say "the port ($1) is the uplink now, by DHCP; Stop (or tpk-ctl port lan) puts it back in the LAN" ;;
     lan)
+        w=$(wan_port)
+        if [ ! -f "$SAVED" ] && [ -n "$w" ]; then
+            # A two-port router: its wan port becomes a second LAN port.
+            [ "$(uplink_dev)" != "$w" ] || { say "the wan port ($w) is the uplink right now: get a Wi-Fi uplink first (wifi add), then this again"; exit 1; }
+            b=$(bridge)
+            [ -n "$b" ] || { say "no br-lan bridge to put the wan port in"; exit 1; }
+            mkdir -p "${WAN_SAVED%/*}"
+            echo "$b $w $(uci -q get network.wan.disabled || echo -) $(uci -q get network.wan6.disabled || echo -)" > "$WAN_SAVED"
+            for n in wan wan6; do ! uci -q get "network.$n" >/dev/null || uci set "network.$n.disabled=1"; done
+            uci add_list "network.$b.ports=$w"
+            apply
+            say "the wan port ($w) is a LAN port now (the uplink is Wi-Fi only); Start (or tpk-ctl port wan) makes it the uplink again"
+            exit 0
+        fi
         if [ ! -f "$SAVED" ]; then say "the port is the LAN's already"; exit 0; fi
         read -r b ports < "$SAVED"
         for p in $ports; do               # back as a list entry, as the router had it

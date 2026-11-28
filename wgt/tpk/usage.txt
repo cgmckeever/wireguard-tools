@@ -32,7 +32,7 @@ just that one.
   tpk-ctl [<puck>[.<gateway>]] status [--watch|--alert [s]]   at a glance: the puck, and per gateway its link, rtun,
                                                 jump and each config's (tpk: each client's) last handshake; --watch: redrawn
                                                 every 5s; --alert: and a bell when one connects
-  tpk-ctl [<puck>] port [wan|lan]            the ethernet port: the uplink (wan) or the router's LAN; OpenWrt moves it (4.1)
+  tpk-ctl [<puck>] port [wan|lan]            OpenWrt's ethernet: one port, the uplink (wan) or the LAN; two ports, the wan port the uplink or a second LAN port (4.1)
   tpk-ctl [<puck>] wifi [list]               the puck's saved Wi-Fi networks, and its uplink now
   tpk-ctl [<puck>] wifi add <name>           save a Wi-Fi network on the puck (asks for the password)
   tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)

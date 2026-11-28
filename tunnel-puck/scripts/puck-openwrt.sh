@@ -261,9 +261,11 @@ target_check() {
     [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
     wp=$(uci -q get network.wan.device || true)
     if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
-    elif [ -n "$wp" ] && [ -e "/sys/class/net/$wp" ] \
-        && ! uci -q show network | grep -E "^network\.[^.]*\.ports=" | grep -q "'$wp'"; then
-        info "two ethernet ports: the wan port ($wp) is the uplink when plugged in, the other the LAN (no port step)"
+    elif [ -n "$wp" ] && [ "$(uci -q get network.wan.disabled)" = 1 ] \
+        && uci -q show network | grep -E "^network\.[^.]*\.ports=" | grep -q "'$wp'"; then
+        info "two ethernet ports, both LAN: the wan port ($wp) is a LAN port (port wan makes it the uplink again)"
+    elif [ -n "$wp" ] && [ -e "/sys/class/net/$wp" ]; then
+        info "two ethernet ports: the wan port ($wp) is the uplink when plugged in, the other the LAN (port lan makes it a second LAN port)"
     else info "the ethernet port is in the LAN (port wan makes it the uplink: Phase 4)"; fi
     [ "$CLASHES" = 0 ] && pass "nothing clashes with tunnel-puck"
     return "$CLASHES"

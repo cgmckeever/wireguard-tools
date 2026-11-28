@@ -169,8 +169,10 @@ with these differences:
   you build it at home, reaching it over the cable, and move it to be the uplink
   before drop-off if the friend has a free port ([4.1](#41-network-connectivity-computer)).
   A router with a wan port of its own (a GL.iNet GL-AR300M16) needs none of that: plug
-  the friend's router into its wan port, and `port wan` refuses, saying so; `check` and
-  the Tunnel Puck page say which kind it is.
+  the friend's router into its wan port. With a Wi-Fi uplink instead, `port lan` makes
+  the wan port a second LAN port (`port wan` makes it the uplink again, as it was; it
+  won't while that port is the uplink); `check` and the Tunnel Puck page say which kind
+  it is, and the page has the button.
 - **Wi-Fi through Travelmate,** used its own way: one uplink network (the
   router's, like `wwan`), and Travelmate's list of uplinks to pick from. A
   station the router already has for a network in `wifi.conf` is used as it is;
