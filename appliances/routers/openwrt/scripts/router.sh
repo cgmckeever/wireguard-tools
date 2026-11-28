@@ -209,7 +209,8 @@ apply_tunnel() {
 }
 
 drop_tunnel() {
-    ! ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true' || ifdown "$1"
+    # Up, or on its way (pending): as the helper's coming(), so one mid-ifup goes down too.
+    ! ubus call "network.interface.$1" status 2>/dev/null | grep -qE '"(up|pending)": true' || ifdown "$1"
     uci -q delete "network.$1" || true
     uci -q delete "network.$1_peer" || true
     if uci -q get firewall.wr_tun_zone.network | tr ' ' '\n' | grep -qx "$1"; then
@@ -232,6 +233,8 @@ do_sync() {
         export WRT_LOCKED=1
         mkdir -p /var/run; exec 9> /var/run/wrt.lock
         flock 9
+    elif [ -z "${WRT_LOCKED:-}" ]; then
+        log "WARN: no flock here: sync runs without the helper's lock (a use at the same time could race it)"
     fi
     pkg_add wireguard-tools kmod-wireguard
     has_proto wireguard || die "netifd doesn't have WireGuard yet: run wrt-ctl init (it restarts the network once), then this again"

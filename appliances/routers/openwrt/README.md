@@ -116,13 +116,18 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
   (chicago-US-IL-802); the config's name when you point at it), its state, last handshake and
   traffic (received, sent, how long it's been up, its address, as Network > Interfaces
   shows them),
-  one button for each: **Stop** on the one in use (no tunnel up after), **Start** on the
-  others (it comes up, and the one in use goes down), and the kill switch with its
+  one button for each: **Stop** on the one that's up (no tunnel up after), **Start** on the
+  others (it comes up, and the one up goes down), and the kill switch with its
   button (on: all traffic required through WireGuard; off: traffic is not required
   through WireGuard). Switch tunnels here, not under Network > Interfaces: starting one
   there doesn't take the others down, and the router loses track of the one in use.
+  A command that fails stays on the page in red, with what the router said.
+- **The page's Stop and Startup's Stop differ.** The page's **Stop** (`use none`) forgets
+  the tunnel: none comes up at boot, or with Startup's Start, until a **Start** on the page.
+  Startup's **Stop** (`wrt down`) keeps it: the page then shows **Start** on it, and Startup's
+  Start or a reboot brings it back.
 - **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
-  every tunnel down until Start or a Use, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
+  every tunnel down until Start or the page's Start, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
   Stop off; it shows Enabled while it's on, and keeps its state across reboots).
 
 Both run the helper `wrt-ctl` installs on the router, `/usr/local/sbin/wrt`, which is
@@ -160,12 +165,12 @@ VPN: a peer with the whole internet, `0.0.0.0/0`, `::/0` or the halves `0.0.0.0/
 disabled peer). `check` reports it the same way. Left up, it pulls the
 router's own traffic, and wrt's tunnels with it, into that VPN.
 
-- **Whenever a wrt tunnel comes up**, such an interface goes down first: on **Use**
-  (the page, or `wrt-ctl <router> use <tunnel>`), at **boot** (`wrt-tunnel` brings the
+- **Whenever a wrt tunnel comes up**, such an interface goes down first: on **Start**
+  (the page; `wrt-ctl <router> use <tunnel>`), at **boot** (`wrt-tunnel` brings the
   tunnel in use back), and on `wrt-tunnel`'s **Start**. It's taken down for now, its
   settings unchanged, and the log says which.
 - **It's left alone** with no tunnel in use (`use none`), with `wrt-tunnel` stopped or
-  disabled, and when you bring it up yourself while the tunnel is up (the next Use, or
+  disabled, and when you bring it up yourself while the tunnel is up (the next Start, or
   the tunnel coming back after an uplink change, takes it down again).
 - **One that starts at boot** is up for the few seconds before `wrt-tunnel` starts:
   the router's own traffic goes through it then (and the LAN's, unless the kill switch
@@ -182,7 +187,8 @@ wrt has no address ranges of its own: its tunnels use their servers' client addr
 Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
 sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared
-with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone. Use also takes down,
+with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone. Starting a tunnel (the
+page's Start, or `use`) also takes down,
 for now, another WireGuard interface that takes the default route
 ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)).
 
@@ -252,7 +258,7 @@ prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).
   for a puck).
 - **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
   config's tunnel would take (`sync` refuses it; `check` says CLASH), and set any other
-  that takes the default route to stay off at boot (`check` WARNs; Use takes it down
+  that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down
   anyway); keep a copy
   first: `sysupgrade -b` on the router makes an archive of every setting; keep it
   in `fleet/appliances/<router>/router/backups/` (it holds private keys).

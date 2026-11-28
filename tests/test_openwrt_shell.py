@@ -533,3 +533,13 @@ def test_wifi_list_counts_a_network_joined_through_the_routers_own_entry_as_list
     rc, out, err = wifi(b, "list")
     assert rc == 0, err
     assert "Bespin  (connected: the uplink)\n" in out and "not in the list" not in out
+
+
+def test_use_says_when_it_runs_without_its_lock(tmp_path):
+    """L2 (review 1795897640): with no flock, use still works but says it has no lock; with
+    one (BusyBox's applet), it says nothing about it."""
+    b = router_with(tmp_path)
+    rc, _, err = b.wrt("use", "wg_t1")
+    assert rc == 0, err
+    has_flock = bool(shutil.which("flock")) or SHELL[0] == "busybox"
+    assert ("no flock here" in err) == (not has_flock)

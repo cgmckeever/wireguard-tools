@@ -67,14 +67,19 @@ function ago(age) {
 return view.extend({
 	load: readStatus,
 
+	// What wrt said; a failure stays on the page (danger, no reload) so it can be read.
 	run: function(args, wait) {
 		return fs.exec(WRT, args).then(function(r) {
 			var said = ((r.stderr || '') + (r.stdout || '')).trim();
+			if (r.code !== 0) {
+				ui.addNotification(null, E('p', said || _('wrt %s failed (exit %d)').format(args.join(' '), r.code)), 'danger');
+				return;
+			}
 			if (said) ui.addNotification(null, E('p', said), 'info');
-			return new Promise(function(done) { setTimeout(done, wait || 1500); });
+			return new Promise(function(done) { setTimeout(done, wait || 1500); }).then(function() { location.reload(); });
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', e.message), 'danger');
-		}).then(function() { location.reload(); });
+		});
 	},
 
 	render: function(s) {
@@ -87,9 +92,11 @@ return view.extend({
 				E('td', { 'class': 'td' }, t.up),
 				E('td', { 'class': 'td' }, ago(t.age)),
 				E('td', { 'class': 'td' }, statsCell(s.stats[t.name])),
-				// One action: Stop on the tunnel in use (none up after), Start on the others (it
-				// comes up and the one in use goes down: one at a time).
-				E('td', { 'class': 'td' }, t.active ? E('button', {
+				// One action, by whether it's up: Stop (use none: none up after, and the choice
+				// forgotten), else Start (it comes up, the one in use goes down: one at a time).
+				// Not by the choice: after System > Startup's Stop (wrt down) the chosen one is
+				// down, and Start brings it back.
+				E('td', { 'class': 'td' }, t.up == 'up' ? E('button', {
 					'class': 'btn cbi-button cbi-button-reset',
 					'click': function() { return self.run([ 'use', 'none' ]); }
 				}, _('Stop')) : E('button', {

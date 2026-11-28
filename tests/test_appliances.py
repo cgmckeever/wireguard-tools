@@ -249,3 +249,26 @@ def test_a_value_no_quoting_reads_back_stops(tmp_path):
     f.write_text("")
     with pytest.raises(Stop):
         save_setting(str(f), "X", "it's $x")
+
+
+def test_save_setting_replaces_the_file_whole_keeping_its_mode_and_a_symlink(tmp_path, monkeypatch):
+    """L1 (review 1795897640): written beside it and renamed over it, so a failed write leaves
+    the old file whole; a 0600 file stays 0600, and a symlinked one stays a symlink."""
+    import os
+
+    from wgt.ctl import applctl
+    real = tmp_path / "real.conf"
+    real.write_text('# mine\nWGT_SERVER="bossk"\n')
+    real.chmod(0o600)
+    link = tmp_path / "puck.conf"
+    link.symlink_to(real)
+    applctl.save_setting(str(link), "WGT_SERVER", "boba")
+    assert link.is_symlink() and real.read_text() == '# mine\nWGT_SERVER="boba"\n'
+    assert real.stat().st_mode & 0o777 == 0o600 and not (tmp_path / "real.conf.new").exists()
+
+    def boom(*a, **k):
+        raise OSError("disk full")
+    monkeypatch.setattr(os, "replace", boom)
+    with pytest.raises(OSError):
+        applctl.save_setting(str(link), "WGT_SERVER", "dengar")
+    assert real.read_text() == '# mine\nWGT_SERVER="boba"\n' and not (tmp_path / "real.conf.new").exists()

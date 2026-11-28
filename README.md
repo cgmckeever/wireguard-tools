@@ -1091,11 +1091,19 @@ With `wgt-ctl`:
    "identical" everywhere means a pull is all it takes. It doesn't compare client
    configs: setup only updates their endpoint, address, DNS, MTU and allowed IPs, so
    a change to `client.conf.tmpl` reaches only configs added or rotated afterwards.
-2. Try one server first: `wgt-ctl boba pull && wgt-ctl boba test`.
+2. Try the throwaway server first: `wgt-ctl bossk pull && wgt-ctl bossk test`.
 3. Then the rest: `wgt-ctl all pull`.
 4. If step 1 showed differences, apply them with `wgt-ctl all setup --yes`.
    Setup restarts `wg0` only if its settings changed, not for comment-only
    changes. In a terminal it still asks `Continue?` once per server.
+
+**When step 1 shows `wg0.conf` changed** (its hooks or rules, as when the hooks gained
+`iptables -w` and the IPv6 INPUT rule for the WireGuard port), the first `setup` restarts
+`wg0`: every client's tunnel drops for a few seconds and reconnects by itself. Until that
+setup, the server runs the new code against the old files, so `wgt test` or `status` can
+flag the rule the old hooks lack. So pull and set up each server together, one at a time,
+bossk first: `wgt-ctl <server> pull && wgt-ctl <server> setup --yes && wgt-ctl <server>
+test`, then the next. Don't pull them all and set up later.
 
 A new `wgt` command or flag works on a server only once that server has
 pulled.

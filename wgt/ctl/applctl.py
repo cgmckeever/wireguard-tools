@@ -163,6 +163,29 @@ def setting_line(key: str, value: str) -> str:
     die(f"{key}'s value has a ' and one of \\ \" $ ` too: no quoting in a settings file reads that back")
 
 
+def replace_file(path: str, text: str) -> None:
+    """<path>'s text replaced whole: written beside it, then renamed over it, so a run that
+    stops part-way leaves the old file, never half of the new one. Its mode is kept, and a
+    symlink is kept too (its target is what's replaced)."""
+    real = os.path.realpath(path)
+    mode = os.stat(real).st_mode & 0o777
+    new = real + ".new"
+    if os.path.lexists(new):
+        os.remove(new)                   # left by a run that stopped
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(new, mode)              # whatever the umask
+        os.replace(new, real)
+    except BaseException:
+        if os.path.lexists(new):
+            os.remove(new)
+        raise
+
+
 def save_setting(path: str, key: str, value: str) -> None:
     """KEY="value" in <path>: its first line replaced, else one added at the end. The value is
     logged unless the key looks like a secret's (KEY, TOKEN, PSK, PASS, SECRET)."""
@@ -177,8 +200,7 @@ def save_setting(path: str, key: str, value: str) -> None:
             break
     if not done:
         lines.append(line)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    replace_file(path, "\n".join(lines) + "\n")
     log(f"saved {key} in {shown(path)}" if _SECRET_KEY.search(key) else f"saved {line} in {shown(path)}")
 
 

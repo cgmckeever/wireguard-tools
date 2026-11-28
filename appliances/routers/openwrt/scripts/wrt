@@ -171,6 +171,8 @@ case "${1:-}" in
             export WRT_LOCKED=1
             exec 9> /var/run/wrt.lock
             flock 9
+        elif [ -z "${WRT_LOCKED:-}" ]; then
+            say "WARN: no flock here: this runs without its lock (two at once could leave two tunnels up)"
         fi ;;
 esac
 

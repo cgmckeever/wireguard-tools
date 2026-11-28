@@ -71,14 +71,19 @@ function row(label, value) {
 return view.extend({
 	load: readStatus,
 
+	// What the command said; a failure stays on the page (danger, no reload) so it can be read.
 	run: function(cmd, args, wait) {
 		return fs.exec(cmd, args).then(function(r) {
 			var said = ((r.stderr || '') + (r.stdout || '')).trim();
+			if (r.code !== 0) {
+				ui.addNotification(null, E('p', said || _('%s failed (exit %d)').format([ cmd ].concat(args).join(' '), r.code)), 'danger');
+				return;
+			}
 			if (said) ui.addNotification(null, E('p', said), 'info');
-			return new Promise(function(done) { setTimeout(done, wait || 1500); });
+			return new Promise(function(done) { setTimeout(done, wait || 1500); }).then(function() { location.reload(); });
 		}).catch(function(e) {
 			ui.addNotification(null, E('p', e.message), 'danger');
-		}).then(function() { location.reload(); });
+		});
 	},
 
 	render: function(s) {
