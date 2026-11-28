@@ -20,6 +20,7 @@ from typing import Dict, List, Optional, Tuple
 from ..ctl import appliance, home
 from ..errors import WgtError
 from ..tpk.core import (
+    OPEN_FLAG,
     Stop,
     ago,
     ask_yes,
@@ -33,7 +34,7 @@ from ..tpk.core import (
     read_settings,
     shown,
     size,
-    valid_psk,
+    wifi_password,
     write_private,
 )
 
@@ -60,16 +61,17 @@ def usage() -> str:
 {PROG} [<router>] config                  the settings, and the tunnels the device's configs make
 {PROG} [<router>] check                   on the router, reads only: what's there, and what would clash
 {PROG} [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
-{PROG} [<router>] sync                    the device's configs become its tunnels (wr_*); the wrt helper, services, page
+{PROG} [<router>] sync [{EMPTY_FLAG}]     the device's configs become its tunnels (wr_*); the wrt helper, services, page
+                                          ({EMPTY_FLAG}: none left is meant: every tunnel goes, kill switch held off)
 {PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
-{PROG} [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
+{PROG} [<router>] remove <server> <config> [{EMPTY_FLAG}]   remove that config on <server> (wgt-ctl), then sync
 {PROG} [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down, and
                                           any other WireGuard interface taking the default route)
 {PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
                                           (with no tunnels it's held off; on comes back with the first)
 {PROG} [<router>] status                  the tunnels (path, traffic), the one in use, the kill switch, the uplink
-{PROG} [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
+{PROG} [<router>] wifi [list] | add <name> [--open] | remove <name>|all | sync   its Wi-Fi, through Travelmate
 {PROG} [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 {PROG} [<router>] ssh [<command>]          a shell (or a command) on the router
 {PROG} [<router>] reboot                  restart it
@@ -154,13 +156,20 @@ def tunnel_names(files: List[str], device: str, have: Optional[Dict[str, str]] =
 
 def device_configs(device: str) -> List[str]:
     """The configs a router's tunnels come from: devices/<device>/config/*.conf, without
-    wireguard-tunnels' warped.* (those run inside their carrier, on its Mac)."""
+    wireguard-tunnels' warped.* (those run inside their carrier, on its Mac). None there
+    (no folder yet): []. A folder that's there but can't be read stops: it's never read
+    as empty, which would take every tunnel off the router (cmd_sync)."""
     d = home.config_dir(device)
+    if not os.path.isdir(d) and not os.path.lexists(d):
+        return []
     try:
         names = os.listdir(d)
-    except OSError:
-        return []
+    except OSError as e:
+        die(f"can't read {shown(d)} ({e.strerror}): nothing was changed")
     return sorted(os.path.join(d, n) for n in names if n.endswith(".conf") and not n.lower().startswith("warped."))
+
+
+EMPTY_FLAG = "--allow-empty"
 
 
 # --- one run ---
@@ -305,7 +314,7 @@ class Wrt:
         if not tunnels:
             out(f"  none yet: {PROG} {self.name} add <server> (wgt-ctl makes a config for {self.name})")
 
-    def cmd_sync(self) -> None:
+    def cmd_sync(self, allow_empty: bool = False) -> None:
         have = self.router_tunnels()
         tunnels = self.tunnels(have)
         for _, f in tunnels:
@@ -315,11 +324,22 @@ class Wrt:
         if not tunnels and self.dry:
             die(f"no configs in {shown(home.config_dir(self.name))} (a real sync would take any tunnels the "
                 "router has off it)")
+        folder = home.config_dir(self.name)
         if not tunnels and have:
-            if not (self.dry or os.environ.get("WRT_YES") == "1" or ask_yes(
-                    f"No configs in {shown(home.config_dir(self.name))}: take every tunnel off {self.name} "
-                    f"({', '.join(sorted(have.values()))})?")):
-                die("stopped; the router's tunnels are as they were")
+            # Every tunnel would go, and with none the kill switch is held off: the LAN goes
+            # straight out the uplink. Only on purpose: a folder that's missing (WG_CONFIG_HOME
+            # pointed elsewhere?) never; an empty one with --allow-empty (WRT_YES doesn't).
+            them = ", ".join(sorted(have.values()))
+            if not os.path.isdir(folder):
+                die(f"{shown(folder)} doesn't exist (is WG_CONFIG_HOME right?), but {self.name} has tunnels ({them}): "
+                    "nothing was changed. To take them all off, make that folder empty and sync "
+                    f"{EMPTY_FLAG}")
+            if not allow_empty:
+                die(f"{shown(folder)} has no configs, but {self.name} has tunnels ({them}): a sync would take them "
+                    "all off, and with none its kill switch is held off (the LAN goes straight out the uplink). "
+                    f"Nothing was changed; if that's what you want: {PROG} {self.name} sync {EMPTY_FLAG}")
+            log(f"WARN: taking every tunnel off {self.name} ({them}): its kill switch is held off until one is back, "
+                 "so the LAN goes straight out the uplink")
         elif not tunnels:
             # The rest is put in place all the same (the helper, services, page and firewall,
             # the kill switch as it was: off on a new router), so a box has it from the start.
@@ -375,14 +395,11 @@ class Wrt:
             self.must(self.run("wifi-sync")[0])
             self.extra["WIFI_LIST"] = ""
         elif sub == "add":
-            self.extra["WIFI_SSID"] = args[1] if len(args) > 1 else ""
-            if not self.extra["WIFI_SSID"]:
-                die(f"{PROG} wifi add <network name>")
-            from ..tpk.puck_cmds import read_password
-            pw = read_password(f"Password for '{self.extra['WIFI_SSID']}' (empty for an open network): ")
-            if not valid_psk(pw):
-                die("a Wi-Fi password is 8 to 63 characters")
-            self.extra["WIFI_PSK"] = pw
+            names = [a for a in args[1:] if a != OPEN_FLAG]
+            if len(names) != 1:
+                die(f"{PROG} wifi add <network name> [{OPEN_FLAG}] (the password: asked for, or on stdin)")
+            self.extra["WIFI_SSID"] = names[0]
+            self.extra["WIFI_PSK"] = wifi_password(names[0], OPEN_FLAG in args)
             self.confirm_takeover()
             self.must(self.run("wifi-add")[0])
             self.extra["WIFI_PSK"] = ""
@@ -392,7 +409,7 @@ class Wrt:
                 die(f"{PROG} wifi remove <network name>|all")
             self.must(self.run("wifi-remove")[0])
         else:
-            die(f"{PROG} wifi [list] | add <name> | remove <name>|all | sync")
+            die(f"{PROG} wifi [list] | add <name> [{OPEN_FLAG}] | remove <name>|all | sync")
 
     def cmd_add(self, args: List[str]) -> None:
         """A config for the router on a wgt server, through wgt-ctl (which delivers it to the
@@ -405,12 +422,22 @@ class Wrt:
         self.cmd_sync()
 
     def cmd_remove(self, args: List[str]) -> None:
+        allow_empty = EMPTY_FLAG in args
+        args = [a for a in args if a != EMPTY_FLAG]
         if len(args) != 2:
-            die(f"{PROG} {self.name} remove <server> <config> (the config's name on that server, as "
-                f"wgt-ctl <server> client lists it)")
+            die(f"{PROG} {self.name} remove <server> <config> [{EMPTY_FLAG}] (the config's name on that server, "
+                f"as wgt-ctl <server> client lists it)")
+        server, config = args
+        # Asked before the server changes: removing the last one would empty the router, and
+        # a sync stopped after the server's removal would leave the router on a dead config.
+        left = [f for f in device_configs(self.name) if os.path.basename(f) != f"{server}.{config}.conf"]
+        if not left and not allow_empty and self.router_tunnels():
+            die(f"{server} {config} is {self.name}'s last config: with no tunnels its kill switch is held off "
+                f"(the LAN goes straight out the uplink). Nothing was changed; if that's what you want: "
+                f"{PROG} {self.name} remove {server} {config} {EMPTY_FLAG}")
         yes = ["--yes"] if os.environ.get("WRT_YES") == "1" else []
-        self.must(self.wgt(args[0], "client", "remove", args[1], *yes))
-        self.cmd_sync()
+        self.must(self.wgt(server, "client", "remove", config, *yes))
+        self.cmd_sync(allow_empty)
 
 
 def status_text(text: str) -> str:
@@ -514,7 +541,9 @@ def dispatch(args: List[str], repo: str) -> int:
             w.extra["WIFI_LIST"] = w.wifi_list_text()
         w.must(w.run("init")[0])
     elif cmd == "sync":
-        w.cmd_sync()
+        if [a for a in rest if a != EMPTY_FLAG]:
+            die(f"{PROG} {w.name} sync [{EMPTY_FLAG}]")
+        w.cmd_sync(EMPTY_FLAG in rest)
     elif cmd == "add":
         w.cmd_add(rest)
     elif cmd == "remove":

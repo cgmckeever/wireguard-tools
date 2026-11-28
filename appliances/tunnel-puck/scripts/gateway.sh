@@ -278,6 +278,17 @@ PostDown = ip route flush table $TABLE || true
 PostUp = iptables -I FORWARD -i $WG_IF -o %i -j ACCEPT
 PostUp = iptables -I FORWARD -i %i -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 PostUp = iptables -t nat -A POSTROUTING -o %i -j MASQUERADE
+# The puck itself: its clients reach it only for DNS (redirected there, below) and ping.
+# They're NATed onto $GATEWAY_LINK, so on the puck they'd look like this gateway (whose
+# ssh reaches it): this end is where they can be told apart. Inserted above the ACCEPT.
+PostUp = iptables -I FORWARD -i $WG_IF -o %i -d $PUCK_LINK -j DROP
+PostUp = iptables -I FORWARD -i $WG_IF -o %i -d $PUCK_LINK -p icmp --icmp-type echo-request -j ACCEPT
+PostUp = iptables -I FORWARD -i $WG_IF -o %i -d $PUCK_LINK -p tcp --dport 53 -j ACCEPT
+PostUp = iptables -I FORWARD -i $WG_IF -o %i -d $PUCK_LINK -p udp --dport 53 -j ACCEPT
+PostDown = iptables -D FORWARD -i $WG_IF -o %i -d $PUCK_LINK -p udp --dport 53 -j ACCEPT || true
+PostDown = iptables -D FORWARD -i $WG_IF -o %i -d $PUCK_LINK -p tcp --dport 53 -j ACCEPT || true
+PostDown = iptables -D FORWARD -i $WG_IF -o %i -d $PUCK_LINK -p icmp --icmp-type echo-request -j ACCEPT || true
+PostDown = iptables -D FORWARD -i $WG_IF -o %i -d $PUCK_LINK -j DROP || true
 PostDown = iptables -D FORWARD -i $WG_IF -o %i -j ACCEPT || true
 PostDown = iptables -D FORWARD -i %i -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || true
 PostDown = iptables -t nat -D POSTROUTING -o %i -j MASQUERADE || true

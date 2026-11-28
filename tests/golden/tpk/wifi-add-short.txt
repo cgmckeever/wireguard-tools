@@ -6,7 +6,7 @@ $ tpk-ctl home wifi add Bespin
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
-tpk-ctl: a Wi-Fi password is 8 to 63 characters
+tpk-ctl: a Wi-Fi password is 8 to 63 characters (an open network: none)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 --- files

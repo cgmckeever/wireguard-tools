@@ -27,6 +27,12 @@ def _boba(**extra):
     return setup
 
 
+def _vps_linked(b):
+    b.put("home/gateways/vps.conf", gateway(
+        TPK_ROUTING="tpk", GATEWAY_SSH="root@vps.test", GATEWAY_HOST="vps.test", TPK_LINK="10.99.0.8/30",
+        PUCK_PORT="51824", CLIENT_IPS="10.20.30.50 10.20.30.51", WG_IF="wg0"))
+
+
 def _reply(kind, key, out, rc=0):
     def setup(b):
         b.replies[kind][key] = [out, rc]
@@ -132,6 +138,16 @@ SCENARIOS = {
     "mode-set": (["home.boba", "mode", "--egress", "--lan"], {}, "", None),
     "mode-lan-alone": (["home.boba", "mode", "--lan"], {}, "", None),
     "disable": (["home.boba", "disable"], YES, "", None),
+    # H1/H4: a list the gateway couldn't give stops; it's never read as "no jump" or "nothing on".
+    "exit-wgt-list-fails": (["home.boba", "exit"], YES, "", _reply("wgt", "jump list", "", 255)),
+    "disable-list-fails": (["home.boba", "disable"], YES, "", _reply("wgt", "client list --tsv", "", 255)),
+    # Marked disabled, but a config is still on (a disable that stopped part-way): it goes off.
+    "disable-again-finishes": (["home.boba", "disable"], YES, "", _boba(TPK_DISABLED="yes")),
+    "disable-one-fails": (["home.boba", "disable"], YES, "", _reply("wgt", "client disable home.iphone", "", 1)),
+    # tpk routing: the link is rebuilt without the clients' routing, and only then is it saved.
+    "disable-tpk-linked": (["home.vps", "disable"], YES, "", _vps_linked),
+    "disable-tpk-link-fails": (["home.vps", "disable"], YES, "", _both(
+        _vps_linked, _reply("script", "gateway.sh link", "", 1))),
     "disable-device": (["home.boba", "disable", "iphone"], YES, "", None),
     "disable-tpk": (["home.vps", "disable"], YES, "", _boba()),
     "enable": (["home.boba", "enable"], YES, "", _boba(TPK_DISABLED="yes", TPK_DISABLED_CONFIGS="home.iphone")),
@@ -145,6 +161,10 @@ SCENARIOS = {
     "wifi-list": (["home", "wifi"], {}, "", None),
     "wifi-add": (["home", "wifi", "add", "Bespin"], {}, "correct-horse\n", None),
     "wifi-add-short": (["home", "wifi", "add", "Bespin"], {}, "short\n", None),
+    # H5: an empty password is never an open network by default.
+    "wifi-add-eof": (["home", "wifi", "add", "Bespin"], {}, "", None),
+    "wifi-add-empty-line": (["home", "wifi", "add", "Bespin"], {}, "\n", None),
+    "wifi-add-open": (["home", "wifi", "add", "Cafe", "--open"], {}, "", None),
     "wifi-remove": (["home", "wifi", "remove", "Bespin"], {}, "", None),
     "wifi-sync": (["home", "wifi", "sync"], {}, "", _wifi("# mine\nBespin::correct-horse\nCafe::\n")),
     "wifi-sync-bad": (["home", "wifi", "sync"], {}, "", _wifi("Bespin\n")),

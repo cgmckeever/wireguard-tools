@@ -4,6 +4,6 @@ $ WRT_YES=1 wrt-ctl r1 wifi sync
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-wrt-ctl: <T>/store/fleet/appliances/r1/wifi.conf line 1: a Wi-Fi password is 8 to 63 characters
+wrt-ctl: <T>/store/fleet/appliances/r1/wifi.conf line 1: a Wi-Fi password is 8 to 63 characters (an open network: none)
 --- calls
 --- files

@@ -34,7 +34,7 @@ just that one.
                                                 every 5s; --alert: and a bell when one connects
   tpk-ctl [<puck>] port [wan|lan]            OpenWrt's ethernet: one port, the uplink (wan) or the LAN; two ports, the wan port the uplink or a second LAN port (4.1)
   tpk-ctl [<puck>] wifi [list]               the puck's saved Wi-Fi networks, and its uplink now
-  tpk-ctl [<puck>] wifi add <name>           save a Wi-Fi network on the puck (asks for the password)
+  tpk-ctl [<puck>] wifi add <name> [--open]  save a Wi-Fi network on the puck (asks for the password; --open: none)
   tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)
   tpk-ctl [<puck>] wifi sync                 the puck's Wi-Fi becomes fleet/appliances/<puck>/wifi.conf, in its order
   tpk-ctl [<puck>] ap [list] | sync | use <name>   OpenWrt: the Wi-Fi it broadcasts, from fleet/appliances/<puck>/ap.conf

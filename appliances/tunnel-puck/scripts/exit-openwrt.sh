@@ -5,28 +5,43 @@
 
 NFT_TABLE="inet tunnel_puck"
 
-# The table, its forward chain and the map from an interface to its own chain; and the
-# LAN maps' prerouting chain, with its map from an interface to its own (m_<interface>).
+# The table: a forward chain that sends each interface to its own chain (the exits map),
+# and drops anything from a wgpk* interface that has none yet; an input chain sending each
+# exit's interface to its own chain, for what reaches the puck itself (the inputs map; a
+# wgt-routing link has no exit, and its peer is the gateway alone); and the LAN maps'
+# prerouting chain.
+# Made in one transaction (nft -f), the drop in it from the start, so it never stands
+# without it; each piece is checked again after (a table from an older tunnel-puck-exit).
 nft_base() {
-    nft add table $NFT_TABLE
+    if ! nft list table $NFT_TABLE >/dev/null 2>&1; then
+        nft -f - <<EOF
+add table $NFT_TABLE
+add map $NFT_TABLE exits { type ifname : verdict; }
+add map $NFT_TABLE inputs { type ifname : verdict; }
+add map $NFT_TABLE lanmaps { type ifname : verdict; }
+add chain $NFT_TABLE forward { type filter hook forward priority -5; policy accept; }
+add rule $NFT_TABLE forward iifname vmap @exits
+add rule $NFT_TABLE forward iifname "wgpk*" drop
+add chain $NFT_TABLE input { type filter hook input priority -5; policy accept; }
+add rule $NFT_TABLE input iifname vmap @inputs
+add chain $NFT_TABLE prerouting { type nat hook prerouting priority dstnat; policy accept; }
+add rule $NFT_TABLE prerouting iifname vmap @lanmaps
+EOF
+        return 0
+    fi
     nft add map $NFT_TABLE exits '{ type ifname : verdict; }'
+    nft add map $NFT_TABLE inputs '{ type ifname : verdict; }'
     nft add map $NFT_TABLE lanmaps '{ type ifname : verdict; }'
-    nft add chain $NFT_TABLE prerouting '{ type nat hook prerouting priority dstnat; policy accept; }'
-    nft list chain $NFT_TABLE prerouting | grep -q 'vmap @lanmaps' || nft add rule $NFT_TABLE prerouting iifname vmap @lanmaps
     nft add chain $NFT_TABLE forward '{ type filter hook forward priority -5; policy accept; }'
     nft list chain $NFT_TABLE forward | grep -q 'vmap @exits' || nft add rule $NFT_TABLE forward iifname vmap @exits
-    # Fail closed: tunnel-puck's interface with no chain of its own yet (between its ifup
-    # and its exit's rules, or a failed up) forwards nothing. Each chain ends in accept,
-    # so only those reach this.
-    if ! nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop'; then
-        # Chains an older tunnel-puck-exit made don't end in accept: give them theirs first,
-        # or their interfaces would fall through to the drop until they restart.
-        for c in $(nft list table $NFT_TABLE | sed -n 's/^[[:space:]]*chain \(x_[^ ]*\) {.*/\1/p'); do
-            nft list chain $NFT_TABLE "$c" | grep -qE '^[[:space:]]*accept$' || nft add rule $NFT_TABLE "$c" accept
-        done
-        nft add rule $NFT_TABLE forward iifname "wgpk*" drop
-    fi
+    nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop' || nft add rule $NFT_TABLE forward iifname "wgpk*" drop
+    nft add chain $NFT_TABLE input '{ type filter hook input priority -5; policy accept; }'
+    nft list chain $NFT_TABLE input | grep -q 'vmap @inputs' || nft add rule $NFT_TABLE input iifname vmap @inputs
+    nft add chain $NFT_TABLE prerouting '{ type nat hook prerouting priority dstnat; policy accept; }'
+    nft list chain $NFT_TABLE prerouting | grep -q 'vmap @lanmaps' || nft add rule $NFT_TABLE prerouting iifname vmap @lanmaps
 }
+
+rules_base() { nft_base; }
 
 # rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh in
 # one transaction (nft -f), so a chain already in use never stands empty; then the map's
@@ -47,6 +62,16 @@ rules_up() {
         fi
     } | nft -f -
     nft add element $NFT_TABLE exits "{ $1 : jump $c }"
+    # What reaches the puck itself on it: replies; on the link, what's addressed to its own IP.
+    i="i_$1"
+    nft add chain $NFT_TABLE "$i"
+    {
+        echo "flush chain $NFT_TABLE $i"
+        echo "add rule $NFT_TABLE $i ct state established,related accept"
+        [ "$7" = - ] || echo "add rule $NFT_TABLE $i ip daddr $7 accept"
+        echo "add rule $NFT_TABLE $i drop"
+    } | nft -f -
+    nft add element $NFT_TABLE inputs "{ $1 : jump $i }"
     # The LAN as the gateway reaches it: <map> one to one onto the LAN's /24, before
     # routing (the forward chain then sees the LAN); conntrack turns the replies back.
     m="m_$1"
@@ -62,6 +87,8 @@ rules_up() {
 }
 
 rules_down() {
+    nft delete element $NFT_TABLE inputs "{ $1 }" 2>/dev/null || true
+    nft delete chain $NFT_TABLE "i_$1" 2>/dev/null || true
     nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true
     nft delete chain $NFT_TABLE "m_$1" 2>/dev/null || true
     nft delete element $NFT_TABLE exits "{ $1 }" 2>/dev/null || true

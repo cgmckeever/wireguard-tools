@@ -1,5 +1,5 @@
 #!/bin/sh
-# tunnel-puck-exit up <interface> [egress|egress+lan|lan [<map>]] | down <interface> | refresh | uplink | lan
+# tunnel-puck-exit up <interface> [egress|egress+lan|lan [<map>]] | down <interface> | refresh | base | uplink | lan
 #
 # Installed on the puck as /usr/local/sbin/tunnel-puck-exit, with the puck's own
 # rules (exit-<target>.sh: rules_up and rules_down) put in at the @rules@ line by
@@ -13,22 +13,30 @@
 #             <map> (egress+lan, lan): a fixed /24, the link's LAN_MAP (10.100.n.0/24),
 #             mapped one to one onto the /24 of the LAN the puck is in (192.168.1.x is
 #             reached as 10.100.n.x), so the gateway's routes to the LAN never change.
+#             Traffic to the puck itself on <interface> is limited too: on a jump
+#             (wgpke_, wgpka_, wgpkl_) only replies; on the link (wgpk_, tpk routing)
+#             what's addressed to the link's own IP (the gateway's ssh, the jumps'
+#             WireGuard, tpk's DNS) and replies. Its ssh and LuCI on other addresses
+#             (its LAN's) stay out of the jumps' and link clients' reach.
 #   down      remove what up added (the shared NAT rule stays)
 #   refresh   for every exit that's up: if the uplink, or its subnet with egress+lan
 #             or lan, changed, move the rules to the new one. The network-change
 #             hook runs this when a network comes or goes.
+#   base      what fails closed before any exit is up (OpenWrt: tunnel-puck's table, which
+#             forwards nothing from a wgpk* interface that has no chain of its own yet);
+#             up does it first, and tunnel-puck's service before it starts any interface
 #   uplink    print the uplink's name
 #   lan       print the uplink's subnet, the LAN, as a network (192.168.1.0/24)
 set -e
-usage() { echo "usage: $0 up <interface> [egress|egress+lan|lan [<map>]] | down <interface> | refresh | uplink | lan" >&2; exit 2; }
+usage() { echo "usage: $0 up <interface> [egress|egress+lan|lan [<map>]] | down <interface> | refresh | base | uplink | lan" >&2; exit 2; }
 PRIVATE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10
-STATE=/run/tunnel-puck-exit    # STATE.<interface>: "<uplink> <lan or -> <mode> <map or ->" from up, for down and refresh
+STATE=/run/tunnel-puck-exit    # STATE.<interface>: "<uplink> <lan or -> <mode> <map or -> <own or ->" from up, for down and refresh
 
 # One change at a time: the interface's own hook and the network-change hook can start
 # this at the same moment, and two runs would each add every rule. refresh holds the
 # lock for the up and down it runs.
 case "$1" in
-    up|down|refresh)
+    up|down|refresh|base)
         if [ -z "${TPK_EXIT_LOCKED:-}" ] && command -v flock >/dev/null; then
             export TPK_EXIT_LOCKED=1
             exec 9> "$STATE.lock"
@@ -52,8 +60,13 @@ lan_mode() { [ "$1" = egress+lan ] || [ "$1" = lan ]; }
 # (192.168.1.50/24 -> 192.168.1.0/24, 10.0.5.9/16 -> 10.0.5.0/24); - with no LAN.
 map_to() { if [ "$1" = - ]; then echo -; else network "${1%/*}/24"; fi; }
 
-# The target's rules: rules_up <interface> <uplink> <mode> <LAN or -> <map or -> <map's
-# /24 or ->, and rules_down with the same, as up last wrote them.
+# own_addr <interface>: the link's own address (10.99.0.2), what its INPUT lets through;
+# - for a jump, which lets through only replies.
+own_addr() { case "$1" in wgpk_*) a=$(subnet "$1"); echo "${a%/*}" | grep . || echo - ;; *) echo - ;; esac; }
+
+# The target's rules: rules_base (what fails closed before any exit is up); rules_up
+# <interface> <uplink> <mode> <LAN or -> <map or -> <map's /24 or -> <own address or ->,
+# and rules_down with the same, as up last wrote them.
 # @rules@
 
 IF="${2:-}"
@@ -66,8 +79,14 @@ case "$1" in
         MODE="${3:-egress}" MAP="${4:--}"
         case "$MODE" in egress|egress+lan|lan) ;; *) usage ;; esac
         { [ "$MAP" = - ] || lan_mode "$MODE"; } || usage
+        rules_base                   # before anything can fail: no uplink yet still forwards nothing
         UP=$(uplink)
-        [ -n "$UP" ] || { say "no default route yet"; exit 1; }
+        if [ -z "$UP" ]; then
+            # Its old rules (an uplink that went) go too, and their state with them: nothing
+            # leaves through it until the next refresh, once a network is back, puts it up anew.
+            [ ! -r "$STATE.$IF" ] || "$0" down "$IF"
+            say "no default route yet"; exit 1
+        fi
         LAN=-
         if lan_mode "$MODE"; then
             LAN=$(subnet "$UP")
@@ -78,8 +97,9 @@ case "$1" in
             fi
         fi
         TO=-; [ "$MAP" = - ] || TO=$(map_to "$LAN")
-        rules_up "$IF" "$UP" "$MODE" "$LAN" "$MAP" "$TO"
-        echo "$UP $LAN $MODE $MAP" > "$STATE.$IF"
+        OWN=$(own_addr "$IF")
+        rules_up "$IF" "$UP" "$MODE" "$LAN" "$MAP" "$TO" "$OWN"
+        echo "$UP $LAN $MODE $MAP $OWN" > "$STATE.$IF"
         as=""; [ "$MAP" = - ] || [ "$TO" = - ] || as=" (as $MAP: ${TO%.0/24}.x is ${MAP%.0/24}.x)"
         if [ "$MODE" = lan ]; then [ "$LAN" = - ] || say "$IF -> $UP, LAN $LAN reachable$as, no internet"
         elif [ "$LAN" = - ]; then say "$IF -> $UP, egress only"; else say "$IF -> $UP, LAN $LAN reachable$as"; fi
@@ -87,9 +107,9 @@ case "$1" in
     down)
         [ -r "$STATE.$IF" ] || exit 0
         # A state file without the mode is from before lan: its rules were egress's.
-        read -r UP LAN MODE MAP < "$STATE.$IF"
-        MAP="${MAP:--}" TO=-; [ "$MAP" = - ] || TO=$(map_to "$LAN")
-        rules_down "$IF" "$UP" "${MODE:-egress}" "$LAN" "$MAP" "$TO"
+        read -r UP LAN MODE MAP OWN < "$STATE.$IF"
+        MAP="${MAP:--}" OWN="${OWN:--}" TO=-; [ "$MAP" = - ] || TO=$(map_to "$LAN")
+        rules_down "$IF" "$UP" "${MODE:-egress}" "$LAN" "$MAP" "$TO" "$OWN"
         rm -f "$STATE.$IF"
         ;;
     refresh)
@@ -101,11 +121,14 @@ case "$1" in
             [ -n "$args" ] || continue
             MODE=${args%% *} MAP=-; [ "$MODE" = "$args" ] || MAP=${args#* }
             LAN=-; ! lan_mode "$MODE" || LAN=$(subnet "$UP")
-            [ "$(cat "$STATE.$IF" 2>/dev/null)" != "$UP ${LAN:--} $MODE $MAP" ] || continue
+            [ "$(cat "$STATE.$IF" 2>/dev/null)" != "$UP ${LAN:--} $MODE $MAP $(own_addr "$IF")" ] || continue
             "$0" down "$IF"
             # shellcheck disable=SC2086
             "$0" up "$IF" $args || say "$IF couldn't move to $UP"
         done
+        ;;
+    base)
+        rules_base
         ;;
     uplink)
         UP=$(uplink); [ -n "$UP" ] || exit 1; echo "$UP"

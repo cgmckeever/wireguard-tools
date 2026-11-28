@@ -6,16 +6,17 @@ wrt-ctl new <router> [<address>] [--wifi]   its settings, fleet/appliances/<rout
 wrt-ctl [<router>] config                  the settings, and the tunnels the device's configs make
 wrt-ctl [<router>] check                   on the router, reads only: what's there, and what would clash
 wrt-ctl [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
-wrt-ctl [<router>] sync                    the device's configs become its tunnels (wr_*); the wrt helper, services, page
+wrt-ctl [<router>] sync [--allow-empty]     the device's configs become its tunnels (wr_*); the wrt helper, services, page
+                                          (--allow-empty: none left is meant: every tunnel goes, kill switch held off)
 wrt-ctl [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
-wrt-ctl [<router>] remove <server> <config>   remove that config on <server> (wgt-ctl), then sync
+wrt-ctl [<router>] remove <server> <config> [--allow-empty]   remove that config on <server> (wgt-ctl), then sync
 wrt-ctl [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down, and
                                           any other WireGuard interface taking the default route)
 wrt-ctl [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
                                           (with no tunnels it's held off; on comes back with the first)
 wrt-ctl [<router>] status                  the tunnels (path, traffic), the one in use, the kill switch, the uplink
-wrt-ctl [<router>] wifi [list] | add <name> | remove <name>|all | sync   its Wi-Fi, through Travelmate
+wrt-ctl [<router>] wifi [list] | add <name> [--open] | remove <name>|all | sync   its Wi-Fi, through Travelmate
 wrt-ctl [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router
 wrt-ctl [<router>] reboot                  restart it

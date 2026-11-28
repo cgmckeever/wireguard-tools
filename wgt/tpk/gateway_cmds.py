@@ -83,11 +83,23 @@ class GatewayCmds(Reach):
 
     # --- the jumps (wgt routing) ---
 
+    def gateway_list(self, *args: str) -> str:
+        """A wgt list on the gateway that a decision rests on (whose jump a code is, which
+        configs are on): its output, or a stop when wgt-ctl couldn't give it. A failed list is
+        never read as an empty one: that would replace someone's jump, or call the puck's
+        clients off while they still route through it."""
+        rc, got = self.wgt_gateway(*args, capture=True, quiet_err=True)
+        if rc:
+            die(f"couldn't read {self.gw_name}'s {' '.join(a for a in args if not a.startswith('-'))} "
+                f"(wgt-ctl exit {rc}): nothing was changed; try again once it answers")
+        return got
+
     def jump_owner(self, code: str, port: str) -> str:
         """Is the gateway's jump <code> this puck's? "none", "ours" (it points at this puck's
-        link, port <port>), or the endpoint it points at instead."""
+        link, port <port>), or the endpoint it points at instead. Stops when the gateway
+        can't say (gateway_list)."""
         ep = ""
-        for line in self.wgt_gateway("jump", "list", capture=True, quiet_err=True)[1].splitlines():
+        for line in self.gateway_list("jump", "list").splitlines():
             f = line.split()
             if f and f[0] == code:
                 ep = f[-1]
@@ -150,7 +162,7 @@ class GatewayCmds(Reach):
                     "again with TPK_RENEW=1")
             self.must(self.run("puck", "puck.sh", "jump-done", kind)[0])
         elif not self.dry:
-            listing = self.wgt_gateway("jump", "list", capture=True)[1]
+            listing = self.gateway_list("jump", "list")
             if not re.search(rf"(?<![A-Za-z0-9_]){re.escape(code)}(?![A-Za-z0-9_])", listing):
                 die(f"the puck's rtun exists but {self.gw_name} has no jump '{code}': run TPK_RENEW=1 "
                     f"tpk-ctl {self.puck_name}.{self.gw_name} exit")
@@ -351,9 +363,9 @@ class GatewayCmds(Reach):
 
     def jump_configs(self, which: str, codes: List[str]) -> List[str]:
         """The gateway's client configs whose exit is one of these jumps; on: without the
-        ones disabled already."""
+        ones disabled already. Stops when the gateway can't say (gateway_list)."""
         found = []
-        for line in self.wgt_gateway("client", "list", "--tsv", capture=True, quiet_err=True)[1].splitlines():
+        for line in self.gateway_list("client", "list", "--tsv").splitlines():
             f = line.split("\t")
             exit_ = f[1] if len(f) > 1 else ""
             last = f[3] if len(f) > 3 else ""
@@ -387,23 +399,25 @@ class GatewayCmds(Reach):
             if device:
                 die("one device at a time needs TPK_ROUTING=wgt; with tpk, take its address out of CLIENT_IPS "
                     f"(in {self.conf}) and run link")
-            if g["TPK_DISABLED"] == "yes":
-                log(f"{v} is disabled already")
-                return
-            self.confirm_gateway(f"disable: no routing to the puck for {g['CLIENT_IPS']} (the kill switch blocks them)")
+            # Run again, it rebuilds the link the same way: a disable that stopped part-way finishes.
+            again = " (again: making sure)" if g["TPK_DISABLED"] == "yes" else ""
+            self.confirm_gateway(f"disable{again}: no routing to the puck for {g['CLIENT_IPS']} "
+                                 "(the kill switch blocks them)")
             if self.dry:
-                log('[dry-run] would save TPK_DISABLED="yes" and rebuild the link')
+                log('[dry-run] would rebuild the link without their routing, then save TPK_DISABLED="yes"')
                 return
-            self.save("TPK_DISABLED", "yes")
-            g["TPK_DISABLED"] = "yes"
+            g["TPK_DISABLED"] = "yes"         # the link is built from it ...
             self.cmd_link()
+            self.save("TPK_DISABLED", "yes")  # ... and it's saved once that's done
             log(f"{v} disabled: its puck-exit clients get no internet (tpk-ctl {p}.{v} enable)")
             return
-        if not device and g["TPK_DISABLED"] == "yes":
-            off = f" ({g['TPK_DISABLED_CONFIGS']})" if g["TPK_DISABLED_CONFIGS"] else ""
-            log(f"{v} is disabled already{off}")
-            return
+        # Whatever is still on goes off, every time: a disable that stopped part-way (or a
+        # config added since) is finished by running it again.
         names = self.jump_configs("on", self.jump_codes())
+        if not device and not names and g["TPK_DISABLED"] == "yes":
+            off = f" ({g['TPK_DISABLED_CONFIGS']})" if g["TPK_DISABLED_CONFIGS"] else ""
+            log(f"{v} is disabled already{off}: nothing on its jumps is on")
+            return
         if device:
             names = self.of_device(device, names)
         if device and not names and not self.dry:
@@ -413,12 +427,13 @@ class GatewayCmds(Reach):
         if self.dry:
             log(f"[dry-run] would disable {device or 'the puck'}'s configs on jump(s) {words(self.jump_codes())}")
             return
-        if not device:
-            self.save("TPK_DISABLED", "yes")
         for c in names:
             if self.wgt_gateway("client", "disable", c, "--yes")[0]:
-                die(f"wgt client disable {c} failed; the ones before it are off and listed in TPK_DISABLED_CONFIGS")
+                die(f"wgt client disable {c} failed; the ones before it are off and listed in TPK_DISABLED_CONFIGS "
+                    f"(the gateway isn't marked disabled: tpk-ctl {p}.{v} disable again finishes it)")
             self.off_add(c)
+        if not device:
+            self.save("TPK_DISABLED", "yes")   # only now: every one of them is off
         log(f"{v}: {words(names) or 'nothing'} off; the link and rtun stay up "
             f"(tpk-ctl {p}.{v} enable{' ' + device if device else ''})")
 

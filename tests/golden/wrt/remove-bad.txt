@@ -4,6 +4,6 @@ $ WRT_YES=1 wrt-ctl r1 remove dengar
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-wrt-ctl: wrt-ctl r1 remove <server> <config> (the config's name on that server, as wgt-ctl <server> client lists it)
+wrt-ctl: wrt-ctl r1 remove <server> <config> [--allow-empty] (the config's name on that server, as wgt-ctl <server> client lists it)
 --- calls
 --- files

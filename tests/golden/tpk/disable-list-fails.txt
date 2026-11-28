@@ -1,0 +1,13 @@
+# disable-list-fails
+$ TPK_YES=1 tpk-ctl home.boba disable
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
+tpk-ctl: couldn't read boba's client list (wgt-ctl exit 255): nothing was changed; try again once it answers
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+wgt-ctl boba client list --tsv
+--- files

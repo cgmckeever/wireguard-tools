@@ -1,0 +1,12 @@
+# wifi-add-empty-line
+$ tpk-ctl home wifi add Bespin
+< '\n'
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: an empty password for 'Bespin': for an open network, say --open
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

@@ -38,6 +38,36 @@ def _no_configs(b):
     shutil.rmtree(b.store / "devices" / "r1" / "config")
 
 
+def _both(*fns):
+    def setup(b):
+        for f in fns:
+            f(b)
+    return setup
+
+
+def _has_tunnels(b):
+    """The router has wrt's tunnels (router.sh names lists them)."""
+    b.replies["script"]["router.sh names"] = ["wg_dengar_wpchi wrt: dengar.warp.chi-us.r1 on dengar\n", 0]
+
+
+def _emptied(b):
+    """The device's folder is there, with no configs in it."""
+    for f in (b.store / "devices" / "r1" / "config").iterdir():
+        f.unlink()
+
+
+def _unreadable(b):
+    """The device's config folder is there but can't be listed."""
+    (b.store / "devices" / "r1" / "config").chmod(0)
+
+
+def _only_one(b):
+    """One config left: dengar.r1."""
+    for f in (b.store / "devices" / "r1" / "config").iterdir():
+        if f.name != "dengar.r1.conf":
+            f.unlink()
+
+
 STATUS = ("TUNNEL wg_dengar 'up' 30 active wrt: dengar.r1 on dengar\nACTIVE=wg_dengar\nKILLSWITCH=on\n"
           "UPLINK=wwan\n")
 
@@ -59,6 +89,13 @@ SCENARIOS = {
     "init-wifi": (["r1", "init"], {}, "", _wifi("Bespin::correct-horse\n")),
     "sync": (["r1", "sync"], {}, "", None),
     "sync-no-configs": (["r1", "sync"], {}, "", _no_configs),
+    # H8: no configs while the router has tunnels: never by accident (WRT_YES isn't enough).
+    "sync-empty-has-tunnels": (["r1", "sync"], YES, "", _both(_emptied, _has_tunnels)),
+    "sync-empty-allowed": (["r1", "sync", "--allow-empty"], YES, "", _both(_emptied, _has_tunnels)),
+    "sync-missing-has-tunnels": (["r1", "sync", "--allow-empty"], YES, "", _both(_no_configs, _has_tunnels)),
+    "sync-unreadable": (["r1", "sync"], YES, "", _unreadable),
+    "remove-last": (["r1", "remove", "dengar", "r1"], YES, "", _both(_only_one, _has_tunnels)),
+    "remove-last-allowed": (["r1", "remove", "dengar", "r1", "--allow-empty"], YES, "", _both(_only_one, _has_tunnels)),
     "use": (["r1", "use", "wg_dengar"], {}, "", None),
     "use-none-given": (["r1", "use"], {}, "", None),
     "killswitch": (["r1", "killswitch"], {}, "", _reply("script", "router.sh killswitch", "KILLSWITCH=on\n")),
@@ -72,6 +109,9 @@ SCENARIOS = {
     "wifi-sync-bad": (["r1", "wifi", "sync"], YES, "", _wifi("Bespin::short\n")),
     "wifi-sync-missing": (["r1", "wifi", "sync"], YES, "", None),
     "wifi-list": (["r1", "wifi"], {}, "", None),
+    "wifi-add": (["r1", "wifi", "add", "Bespin"], YES, "correct-horse\n", None),
+    "wifi-add-eof": (["r1", "wifi", "add", "Bespin"], YES, "", None),
+    "wifi-add-open": (["r1", "wifi", "add", "Cafe", "--open"], YES, "", None),
     "ap-sync": (["r1", "ap", "sync"], {}, "", _ap("home-ap::correct-horse\nap_radios=radio1\n")),
     "ap-sync-bad-radios": (["r1", "ap", "sync"], {}, "", _ap("ap_radios=one two\n")),
     "ap-sync-missing": (["r1", "ap", "sync"], {}, "", None),

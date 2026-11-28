@@ -324,6 +324,44 @@ def valid_psk(pw: str) -> bool:
 
 
 BANDS = ("@2g", "@5g", "@6g")
+OPEN_FLAG = "--open"     # wifi add: the network is open (no password asked for)
+
+
+def network_problem(name: str, pw: str) -> str:
+    """Why <name> and <pw> can't be a Wi-Fi network ("" when they can): one rule for a
+    list's lines (read_list) and wifi add alike."""
+    if not name:
+        return "the network name is empty"
+    if len(name.encode()) > 32:
+        return f"a network name is at most 32 bytes ('{name}' is {len(name.encode())})"
+    if any(c in name + pw for c in "\t\r\n"):
+        return "a tab or line break can't be part of a network's name or password"
+    if not valid_psk(pw):
+        return "a Wi-Fi password is 8 to 63 characters (an open network: none)"
+    return ""
+
+
+def wifi_password(name: str, open_net: bool) -> str:
+    """The password for wifi add <name>: from the terminal without echo, or one line of
+    stdin when it isn't one (wifi add <name> < file); never an argument. Empty is never
+    taken for an open network: that's said with --open, and then nothing is read. End of
+    input with nothing (a closed pipe, < /dev/null, cron) stops."""
+    if open_net:
+        return ""
+    if sys.stdin.isatty():
+        import getpass
+        pw = getpass.getpass(f"Password for '{name}' (an open network: {OPEN_FLAG} instead): ")
+    else:
+        line = sys.stdin.readline()
+        if not line:
+            die(f"no password on stdin for '{name}' (it ended): give one, or {OPEN_FLAG} for an open network")
+        pw = line[:-1] if line.endswith("\n") else line
+    if not pw:
+        die(f"an empty password for '{name}': for an open network, say {OPEN_FLAG}")
+    problem = network_problem(name, pw)
+    if problem:
+        die(problem)
+    return pw
 
 
 def read_list(file: str, missing: str, bands: bool = False) -> str:
@@ -351,12 +389,9 @@ def read_list(file: str, missing: str, bands: bool = False) -> str:
             name, pw = line.split("::", 1)
             if bands and pw.endswith(BANDS):
                 pw = pw[:-3]
-            if not name:
-                die(f"{where}: the network name is empty")
-            if "\t" in line:
-                die(f"{where}: a tab can't be part of a network's name or password")
-            if not valid_psk(pw):
-                die(f"{where}: a Wi-Fi password is 8 to 63 characters")
+            problem = network_problem(name, pw)
+            if problem:
+                die(f"{where}: {problem}")
             kept.append(line)
     return "\n".join(kept)
 

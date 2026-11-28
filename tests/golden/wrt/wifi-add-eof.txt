@@ -1,0 +1,9 @@
+# wifi-add-eof
+$ WRT_YES=1 wrt-ctl r1 wifi add Bespin
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: no password on stdin for 'Bespin' (it ended): give one, or --open for an open network
+--- calls
+--- files

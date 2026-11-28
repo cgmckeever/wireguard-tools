@@ -1,0 +1,11 @@
+# remove-last
+$ WRT_YES=1 wrt-ctl r1 remove dengar r1
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: dengar r1 is r1's last config: with no tunnels its kill switch is held off (the LAN goes straight out the uplink). Nothing was changed; if that's what you want: wrt-ctl r1 remove dengar r1 --allow-empty
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh names  [DEVICE='r1']
+--- files

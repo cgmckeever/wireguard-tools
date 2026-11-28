@@ -64,6 +64,8 @@ STOP=10
 links() { for f in /etc/wireguard/wgpk*.conf; do [ -e "$f" ] && basename "$f" .conf; done; }
 start() {
 	rm -f /var/run/tunnel-puck.stopped
+	# Fail closed first: nothing is forwarded from an interface until its exit is up.
+	[ ! -x /usr/local/sbin/tunnel-puck-exit ] || /usr/local/sbin/tunnel-puck-exit base
 	for i in $(links); do ifup "$i"; done
 	logger -t tunnel-puck "started: $(links | tr '\n' ' ')"
 }

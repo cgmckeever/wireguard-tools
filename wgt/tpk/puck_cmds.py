@@ -14,6 +14,7 @@ from typing import List
 from ..ctl import appliance, home
 from ..errors import WgtError
 from .core import (
+    OPEN_FLAG,
     Stop,
     ask_yes,
     die,
@@ -30,8 +31,8 @@ from .core import (
     result,
     shown,
     tty_line,
-    valid_psk,
     wifi_file,
+    wifi_password,
     write_private,
 )
 from .gateway_cmds import pause
@@ -130,16 +131,6 @@ def _install_600(path: str, text: str) -> None:
         f.write(text)
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
-
-
-def read_password(prompt: str) -> str:
-    """From the terminal without echo, or one line of stdin when it isn't a terminal
-    (tpk-ctl wifi add name < file). Never an argument."""
-    if sys.stdin.isatty():
-        import getpass
-        return getpass.getpass(prompt)
-    line = sys.stdin.readline()
-    return line[:-1] if line.endswith("\n") else line
 
 
 class PuckCmds(Status):
@@ -279,14 +270,12 @@ class PuckCmds(Status):
             self.install_exit_script()
             self.must(self.run("puck", "puck.sh", "wifi-list")[0])
         elif sub == "add":
-            self.extra["WIFI_SSID"] = args[1] if len(args) > 1 else ""
-            if not self.extra["WIFI_SSID"]:
-                die("tpk-ctl wifi add <network name>")
+            names = [a for a in args[1:] if a != OPEN_FLAG]
+            if len(names) != 1:
+                die(f"tpk-ctl wifi add <network name> [{OPEN_FLAG}] (the password: asked for, or on stdin)")
+            self.extra["WIFI_SSID"] = names[0]
             if not self.dry:
-                pw = read_password(f"Password for '{self.extra['WIFI_SSID']}' (empty for an open network): ")
-                if not valid_psk(pw):
-                    die("a Wi-Fi password is 8 to 63 characters")
-                self.extra["WIFI_PSK"] = pw
+                self.extra["WIFI_PSK"] = wifi_password(names[0], OPEN_FLAG in args)
             self.install_exit_script()
             self.confirm_takeover()
             self.must(self.run("puck", "puck.sh", "wifi-add")[0])
