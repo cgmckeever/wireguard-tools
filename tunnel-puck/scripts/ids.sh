@@ -53,9 +53,11 @@ link_ids() {
 need_link() { [ -n "$LINK_NET" ] || ids_die "TPK_LINK isn't set yet: tpk-ctl link picks it"; }
 
 # gateway_name_ok <name>: a gateway's name, as in fleet/pucks/<puck>/gateways/<gateway>.conf:
-# 9 characters at most, so wgpke_<name> fits an interface name.
+# 9 characters at most, so wgpke_<name> fits an interface name, and no -: on OpenWrt the
+# interface's name is a uci section's too, which is letters, digits and _ only.
 gateway_name_ok() {
     name_ok gateway "$1"
+    case "$1" in *-*) ids_die "a gateway's name is a-z and 0-9, no - (it names interfaces, and on OpenWrt uci sections: got $1)" ;; esac
     [ "${#1}" -le 9 ] || ids_die "a gateway's name is at most 9 characters, so wgpke_<name> fits an interface name (got: $1)"
 }
 

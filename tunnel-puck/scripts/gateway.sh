@@ -33,7 +33,11 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
-    : "${PUCK_NAME:=$(basename "${TPK_CONF:-puck}" .conf | cut -d. -f1)}" "${TPK_LINK:=}" "${PUCK_PORT:=}" "${TPK_LINK_AVOID:=}"
+    # By hand, the names come from TPK_CONF's path, fleet/pucks/<puck>/gateways/<gateway>.conf.
+    if [ -n "${TPK_CONF:-}" ]; then
+        : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$TPK_CONF")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
+    fi
+    : "${TPK_LINK:=}" "${PUCK_PORT:=}" "${TPK_LINK_AVOID:=}"
     link_ids
     KILL="/usr/local/sbin/$KILL_NAME" KILL_UNIT="/etc/systemd/system/$KILL_NAME.service"
     : "${TPK_ROUTING:=tpk}" "${PUCK_PUBKEY:=}" "${CLIENT_IPS:=}" "${CLIENT_IP6S:=}" "${WG_SUBNET:=}"

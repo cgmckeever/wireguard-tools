@@ -52,10 +52,10 @@ case "${1:-}" in
         [ -n "$b" ] || { say "no br-lan bridge to take the port from"; exit 1; }
         ports=$(uci -q get "network.$b.ports" || true)
         [ -n "$ports" ] || { say "br-lan has no ports to move"; exit 1; }
+        set -- $ports                          # the first port moves; any others stay in the LAN
         mkdir -p "${SAVED%/*}"
-        echo "$b $ports" > "$SAVED"
-        set -- $ports
-        uci -q delete "network.$b.ports" || true
+        echo "$b $1" > "$SAVED"
+        uci del_list "network.$b.ports=$1"
         uci set network.tpk_wan=interface
         uci set network.tpk_wan.proto=dhcp
         uci set "network.tpk_wan.device=$1"
@@ -66,7 +66,9 @@ case "${1:-}" in
     lan)
         if [ ! -f "$SAVED" ]; then say "the port is the LAN's already"; exit 0; fi
         read -r b ports < "$SAVED"
-        uci set "network.$b.ports=$ports"
+        for p in $ports; do               # back as a list entry, as the router had it
+            uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$p" || uci add_list "network.$b.ports=$p"
+        done
         uci -q delete network.tpk_wan || true
         if uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wan; then
             uci del_list firewall.tpk_up_zone.network=tpk_wan; uci commit firewall

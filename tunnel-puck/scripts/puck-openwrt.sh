@@ -18,12 +18,12 @@ HOTPLUG=/etc/hotplug.d/iface/90-tunnel-puck
 SYSCTL=/etc/sysctl.d/99-tunnel-puck.conf
 
 target_init() {
-    pkg_add curl travelmate wireguard-tools kmod-wireguard
-    # LuCI, when the router has it: its pages for WireGuard interfaces and for Travelmate.
-    [ ! -d /www/luci-static ] || pkg_add luci-proto-wireguard luci-app-travelmate
     if [ -n "$CF_TOKEN" ]; then
         die "no cloudflared on an OpenWrt puck (too big for most routers): empty SSH_CLOUDFLARE in its puck.conf"
     fi
+    pkg_add curl travelmate wireguard-tools kmod-wireguard
+    # LuCI, when the router has it: its pages for WireGuard interfaces and for Travelmate.
+    [ ! -d /www/luci-static ] || pkg_add luci-proto-wireguard luci-app-travelmate
     log "no CF_TOKEN (SSH_CLOUDFLARE is empty): no cloudflared, so no emergency door"
     log "OpenWrt has no automatic updates: a new release is a reflash (sysupgrade); procd already runs the hardware watchdog"
     if ! has_proto wireguard; then
@@ -46,12 +46,14 @@ target_link_setup() {
     fi
     # The links and jumps: from the gateway in (the link, the jumps' ports), and on to
     # the uplink (wan; tpk_up with tunnel-puck's own Wi-Fi uplink).
-    fw_zone tpk_zone tpk ACCEPT
+    fw_zone tpk_zone tpk ACCEPT      # input ACCEPT: the gateway reaches the puck's ssh and LuCI over the link
     fw_forward tpk_fwd_wan tpk wan
     fw_commit
     # LuCI's System > Startup: tunnel-puck (Start/Stop its links and jumps; Enable/Disable
     # them at boot) and tunnel-puck-port (Start: the port is the uplink; Stop: the LAN).
-    # Its interfaces don't start on their own (auto 0): the service brings them up.
+    # Its interfaces don't start on their own (auto 0): the service brings them up. It
+    # starts at boot from when it's first installed; after that, Enable/Disable is yours.
+    [ -e /etc/init.d/tunnel-puck ] && first="" || first=1
     put 755 /etc/init.d/tunnel-puck <<'EOF'
 #!/bin/sh /etc/rc.common
 # tunnel-puck: its links and jumps. LuCI's System > Startup: Start/Stop them, Enable/Disable at boot.
@@ -72,13 +74,14 @@ EOF
     put 755 /etc/init.d/tunnel-puck-port <<'EOF'
 #!/bin/sh /etc/rc.common
 # tunnel-puck: the ethernet port. LuCI's System > Startup: Start makes it the uplink, Stop puts
-# it back in the LAN (it stays as it was set across reboots: Enable isn't needed).
+# it back in the LAN. It stays as it was set across reboots, so boot does nothing.
 START=19
+boot() { :; }
 start() { /usr/local/sbin/tunnel-puck-port wan; }
 stop() { /usr/local/sbin/tunnel-puck-port lan; }
 shutdown() { :; }    # not at power-off: the port keeps its role
 EOF
-    [ -f /var/run/tunnel-puck.stopped ] || /etc/init.d/tunnel-puck enable
+    [ -z "$first" ] || /etc/init.d/tunnel-puck enable
     # Each exit follows its interface up and down, and the uplink when it changes; a
     # link that couldn't start (no network yet at boot) tries again when one comes up,
     # unless tunnel-puck is stopped or disabled.
@@ -88,11 +91,10 @@ EOF
 EXIT=/usr/local/sbin/tunnel-puck-exit
 case "$INTERFACE" in
     wgpk*)
-        mode=$(sed -n 's|^PostUp = .*tunnel-puck-exit up %i \([a-z+]*\)$|\1|p' "/etc/wireguard/$INTERFACE.conf" 2>/dev/null | head -n 1)
-        [ -n "$mode" ] || exit 0
         case "$ACTION" in
-            ifup) "$EXIT" up "$INTERFACE" "$mode" 2>&1 | logger -t tunnel-puck-exit ;;
-            ifdown) "$EXIT" down "$INTERFACE" 2>&1 | logger -t tunnel-puck-exit ;;
+            ifup) mode=$(sed -n 's|^PostUp = .*tunnel-puck-exit up %i \([a-z+]*\)$|\1|p' "/etc/wireguard/$INTERFACE.conf" 2>/dev/null | head -n 1)
+                  [ -z "$mode" ] || "$EXIT" up "$INTERFACE" "$mode" 2>&1 | logger -t tunnel-puck-exit ;;
+            ifdown) "$EXIT" down "$INTERFACE" 2>&1 | logger -t tunnel-puck-exit ;;    # its config may be gone already
         esac ;;
     *)
         case "$ACTION" in ifup|ifdown|ifupdate) "$EXIT" refresh 2>&1 | logger -t tunnel-puck-exit ;; esac
@@ -120,7 +122,8 @@ target_wg_apply() {
     uci set "network.$i=interface"
     uci set "network.$i.proto=wireguard"
     uci set "network.$i.auto=0"                 # the tunnel-puck service brings it up
-    uci set "network.$i.private_key=$(cat "$WG/$i.key")"
+    # The key through uci batch's stdin (printf is the shell's own), never a command line.
+    printf "set network.%s.private_key='%s'\n" "$i" "$(cat "$WG/$i.key")" | uci batch >/dev/null
     uci add_list "network.$i.addresses=$(conf_value "$i" Address)"
     uci set "network.$i.mtu=$(conf_value "$i" MTU)"
     v=$(conf_value "$i" ListenPort); [ -z "$v" ] || uci set "network.$i.listen_port=$v"
@@ -139,12 +142,14 @@ target_wg_apply() {
     fi
     fw_commit
     ubus call network reload
+    if [ -e /var/run/tunnel-puck.stopped ]; then log "$i: tunnel-puck is off (Start in LuCI, or tpk-ctl, brings it up)"; return 0; fi
     if [ "$before" != "$after" ] || [ "$CHANGED" = 1 ] || ! is_up "$i"; then ifup "$i"; fi
 }
 
 # target_wg_ensure <if>: up as it is; its netifd settings made first if it has none yet.
 target_wg_ensure() {
     if ! uci -q get "network.$1" >/dev/null; then CHANGED=0; target_wg_apply "$1"; return 0; fi
+    [ ! -e /var/run/tunnel-puck.stopped ] || return 0
     is_up "$1" || ifup "$1"
 }
 
@@ -160,6 +165,7 @@ target_wg_restart() {
 }
 
 target_wg_down() {
+    "$EXIT_SCRIPT" down "$1" 2>/dev/null || true     # now, not when the hotplug hook gets to it
     ! uci -q get "network.$1" >/dev/null || ifdown "$1" >/dev/null 2>&1 || true
     uci -q delete "network.$1" || true
     uci -q delete "network.$1_peer" || true

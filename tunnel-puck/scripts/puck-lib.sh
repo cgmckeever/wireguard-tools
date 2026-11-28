@@ -38,9 +38,9 @@ need() { for v in "$@"; do eval "x=\${$v:-}"; [ -n "$x" ] || die "$v is not set"
 # the interface restarts.
 CHANGED=0
 put() {
-    tmp=$(mktemp); cat > "$tmp"
-    if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
     mkdir -p "$(dirname "$2")"
+    tmp=$(mktemp "$2.XXXXXX"); cat > "$tmp"         # beside it, so the move is a rename
+    if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
     chmod "$1" "$tmp"; mv -f "$tmp" "$2"; CHANGED=1; log "wrote $2"
 }
 

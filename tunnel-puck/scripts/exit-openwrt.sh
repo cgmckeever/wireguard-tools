@@ -13,21 +13,25 @@ nft_base() {
     nft list chain $NFT_TABLE forward | grep -q 'vmap @exits' || nft add rule $NFT_TABLE forward iifname vmap @exits
 }
 
-# rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh.
+# rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh in
+# one transaction (nft -f), so its traffic is never let through between the old rules
+# and the new; then the map's element for it, which points at the same chain.
 rules_up() {
     nft_base
     c="x_$1"
     nft add chain $NFT_TABLE "$c"
-    nft flush chain $NFT_TABLE "$c"
-    [ "$4" = - ] || nft add rule $NFT_TABLE "$c" oifname "$2" ip daddr "$4" accept
-    if [ "$3" = lan ]; then
-        nft add rule $NFT_TABLE "$c" drop
-    else
-        nft add rule $NFT_TABLE "$c" ip daddr "{ $PRIVATE }" drop
-        nft add rule $NFT_TABLE "$c" oifname != "$2" drop
-    fi
-    nft delete element $NFT_TABLE exits "{ $1 }" 2>/dev/null || true
-    nft add element $NFT_TABLE exits "{ $1 : jump $c }"
+    {
+        echo "flush chain $NFT_TABLE $c"
+        [ "$4" = - ] || echo "add rule $NFT_TABLE $c oifname \"$2\" ip daddr $4 accept"
+        if [ "$3" = lan ]; then
+            echo "add rule $NFT_TABLE $c drop"
+        else
+            echo "add rule $NFT_TABLE $c ip daddr { $PRIVATE } drop"
+            echo "add rule $NFT_TABLE $c oifname != \"$2\" drop"
+        fi
+    } | nft -f -
+    nft add element $NFT_TABLE exits "{ $1 : jump $c }" 2>/dev/null || true
+    nft list map $NFT_TABLE exits | grep -q "\"$1\" : jump $c" || nft add element $NFT_TABLE exits "{ $1 : jump $c }"
 }
 
 rules_down() {

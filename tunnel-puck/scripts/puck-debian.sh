@@ -88,9 +88,9 @@ EOF
         put 755 "$DISPATCHER" <<'EOF'
 #!/bin/sh
 # tunnel-puck: when a network comes or goes, move the exit rules to the current uplink.
-# tunnel-puck's own WireGuard interfaces coming up aren't a network change: wg-quick
-# runs their exit itself.
-case "$1" in wg*) exit 0 ;; esac
+# tunnel-puck's own WireGuard interfaces (wgpk*) coming up aren't a network change: wg-quick
+# runs their exit itself. Another WireGuard interface (one taking the default route) is.
+case "$1" in wgpk*) exit 0 ;; esac
 case "$2" in up|down|dhcp4-change) /usr/local/sbin/tunnel-puck-exit refresh 2>&1 | logger -t tunnel-puck-exit ;; esac
 EOF
     else

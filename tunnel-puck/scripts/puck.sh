@@ -4,7 +4,8 @@
 # bin/tpk-ctl on your computer streams this file to the puck over ssh, after the
 # settings it needs, ids.sh, puck-lib.sh (what every puck shares) and the puck's
 # target (puck-debian.sh or puck-openwrt.sh: what differs). The steps here call
-# only the target's functions (puck-lib.sh lists them). To run it on the puck yourself:
+# only the target's functions (puck-lib.sh lists them). To run it on the puck yourself
+# (on OpenWrt: ids.sh puck-lib.sh ../../openwrt/scripts/openwrt-lib.sh puck-openwrt.sh puck.sh):
 #   cat ids.sh puck-lib.sh puck-debian.sh puck.sh | sudo TPK_CONF=/path/to/fleet/pucks/<puck>/gateways/<gateway>.conf sh -s -- <step>
 #
 # Steps (each is safe to run again):
@@ -48,7 +49,10 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
-    : "${PUCK_NAME:=$(basename "${TPK_CONF:-puck}" .conf | cut -d. -f1)}"
+    # By hand, the names come from TPK_CONF's path, fleet/pucks/<puck>/gateways/<gateway>.conf.
+    if [ -n "${TPK_CONF:-}" ]; then
+        : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$TPK_CONF")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
+    fi
     link_ids
     : "${TPK_ROUTING:=tpk}" "${CF_TOKEN:=}" "${SSH_CLOUDFLARE:=}" "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}"
     step="${1:-}"; [ $# -gt 0 ] && shift
