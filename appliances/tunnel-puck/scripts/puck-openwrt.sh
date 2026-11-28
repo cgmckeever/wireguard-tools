@@ -10,7 +10,7 @@
 # /etc/wireguard/<interface>.conf stays the description of it (as on Debian);
 # target_wg_apply turns it into netifd's settings.
 
-# The shared OpenWrt code (openwrt/scripts/openwrt-lib.sh) is streamed ahead of this, with
+# The shared OpenWrt code (appliances/routers/openwrt/scripts/openwrt-lib.sh) is streamed ahead of this, with
 # these as tunnel-puck's names in it.
 OWN=tpk OWNER=tunnel-puck CTL=tpk-ctl THING=puck OWN_DIR=/etc/tunnel-puck
 

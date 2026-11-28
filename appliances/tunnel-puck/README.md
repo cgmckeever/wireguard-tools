@@ -190,13 +190,13 @@ with these differences:
   ethernet port the uplink, Stop puts it back in the LAN).
 - **The same OpenWrt code as wrt:** packages, the clock, netifd's WireGuard and
   Travelmate's Wi-Fi are `openwrt/scripts/openwrt-lib.sh`, which `wrt-ctl` (an
-  OpenWrt router's WireGuard routing, [openwrt/README.md](../openwrt/README.md))
+  OpenWrt router's WireGuard routing, [openwrt/README.md](../routers/openwrt/README.md))
   uses too.
 - **It can also be a wrt router** (its LAN through a tunnel, with a kill switch): wrt's
   routes are for the router's LAN only, so they never take the puck's link or its
   clients' traffic, and the kill switch doesn't stop them. Only one of the two should
   have the router's `wifi.conf`. See [A Router That's Also a Tunnel
-  Puck](../openwrt/README.md#a-router-thats-also-a-tunnel-puck).
+  Puck](../routers/openwrt/README.md#a-router-thats-also-a-tunnel-puck).
 - **It changes only what's its own,** by name: its interfaces (`wgpk_<gateway>`,
   `wgpke_<gateway>`, ...) and uci sections named `tpk_*`, and an uplink network it makes
   goes into the router's wan zone. `check` shows what's on the router, and anything
@@ -217,14 +217,15 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
 
 ## How to Read This
 
-- **One command does the work:** `../bin/tpk-ctl`, run on your computer in
-  this folder. It ssh-es to the puck and the gateway and runs `puck.sh` and `gateway.sh`
-  there. `../bin/tpk-ctl` with no arguments lists its commands.
+- **One command does the work:** `bin/tpk-ctl`, run on your computer from the
+  checkout's top folder (as every command here is written). It ssh-es to the puck and the
+  gateway and runs `puck.sh` and `gateway.sh` there. `bin/tpk-ctl` with no arguments lists
+  its commands.
 - **Each puck has a name, `<puck>`:** its settings live outside this repo, in
   `~/wg-tunnels/fleet/pucks/<puck>/` (`$WG_CONFIG_HOME`, the folder wireguard-tools and
   wireguard-tunnels share): `puck.conf`, and one `gateways/<gateway>.conf` for
   each gateway it serves (`<gateway>`). Commands take the name first,
-  `../bin/tpk-ctl mom test`, or `mom.dengar` for one gateway. Leave it out, as
+  `bin/tpk-ctl mom test`, or `mom.dengar` for one gateway. Leave it out, as
   the steps below do, and `tpk-ctl` uses the only puck (and gateway) there is,
   or with several asks which (`TPK_PUCK=<puck>` and `TPK_GATEWAY=<gateway>` set the
   defaults). It always says which it chose. More than one: see
@@ -236,13 +237,13 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
   `ig88`, and a second puck `home`.
 - **Every step ends with a Check.** Don't go on until it passes.
 - **Safe to repeat:** every command can run again. Files change only when they
-  must, and keys are kept. `TPK_DRY_RUN=1 ../bin/tpk-ctl <command>` shows
+  must, and keys are kept. `TPK_DRY_RUN=1 bin/tpk-ctl <command>` shows
   what would run without changing anything.
 - **Markers** say where a step happens:
 
 | Marker | Where |
 |---|---|
-| **[Computer]** | your machine, in this folder |
+| **[Computer]** | your machine, in the checkout's top folder |
 | **[Puck]** | a shell on the puck |
 | **[Gateway]** | a root shell on the gateway |
 | **[client]** | a device connected to the gateway |
@@ -283,7 +284,7 @@ file holds the puck's own settings; each gateway it serves gets its own file in
 [2.1](#21-add-a-gateway-computer).
 
 ```sh
-../bin/tpk-ctl new           # or: ../bin/tpk-ctl new mom [--wifi]
+bin/tpk-ctl new           # or: bin/tpk-ctl new mom [--wifi]
 ```
 
 Fill it in (each line has a comment):
@@ -303,7 +304,7 @@ SSH to the puck that doesn't need the link. It costs a domain on Cloudflare
 (about $10–15 a year; the rest is free), and this step. Without it, a dead link
 means the friend power-cycles the puck, or you take it home. If you skip it, put
 the link on UDP 443, which networks rarely block: after `gateway add` in 2.1, set
-`PUCK_PORT="443"` in that gateway's file and run `../bin/tpk-ctl link` again.
+`PUCK_PORT="443"` in that gateway's file and run `bin/tpk-ctl link` again.
 
 In Cloudflare Zero Trust (`one.dash.cloudflare.com`). Cloudflare renames these
 menus now and then; follow the nearest match.
@@ -326,11 +327,11 @@ menus now and then; follow the nearest match.
 ### 1.2c Check and Init
 
 ```sh
-../bin/tpk-ctl config        # the settings: ends with "settings look complete"
-../bin/tpk-ctl check         # reads only: what's on the puck, and anything that would clash
-../bin/tpk-ctl init          # updates, automatic security updates, watchdog, cloudflared
-../bin/tpk-ctl reboot        # once, so the hardware watchdog starts
-../bin/tpk-ctl ssh-config install   # emergency door only: so your own ssh reaches it
+bin/tpk-ctl config        # the settings: ends with "settings look complete"
+bin/tpk-ctl check         # reads only: what's on the puck, and anything that would clash
+bin/tpk-ctl init          # updates, automatic security updates, watchdog, cloudflared
+bin/tpk-ctl reboot        # once, so the hardware watchdog starts
+bin/tpk-ctl ssh-config install   # emergency door only: so your own ssh reaches it
 ```
 
 `ssh-config install` is optional, and only for the emergency door.
@@ -343,7 +344,7 @@ any other host. It:
 - adds one `Include` line for that file at the top of `~/.ssh/config`, after
   backing it up, and changes nothing else there.
 
-To see the entry without changing anything: `../bin/tpk-ctl ssh-config`.
+To see the entry without changing anything: `bin/tpk-ctl ssh-config`.
 
 On an OpenWrt puck `init` installs WireGuard, Travelmate and curl instead, then
 restarts the router's network once (its network daemon loads WireGuard only
@@ -368,18 +369,18 @@ row that matches it:
 | Your gateway | Set | What you get |
 |---|---|---|
 | any WireGuard server | `TPK_ROUTING="tpk"`, with `GATEWAY_SSH` and `GATEWAY_HOST` | tunnel-puck's own rules on the gateway. You make the clients' configs yourself on the gateway and list their addresses in `CLIENT_IPS` ([2.2](#22-device-configs)) |
-| runs **wgt** (the wireguard-tools in this repository) | `TPK_ROUTING="wgt"`, with `WGT_SERVER` (its name in `../bin/wgt-ctl list`) | the puck becomes a wgt **jump**: an extra way out on a wgt server, which a client config named `<code>.<device>` uses instead of the gateway's own. Everything on the gateway goes through `wgt-ctl`, and `tpk-ctl client` makes each device its config, delivered to `~/wg-tunnels` |
+| runs **wgt** (the wireguard-tools in this repository) | `TPK_ROUTING="wgt"`, with `WGT_SERVER` (its name in `bin/wgt-ctl list`) | the puck becomes a wgt **jump**: an extra way out on a wgt server, which a client config named `<code>.<device>` uses instead of the gateway's own. Everything on the gateway goes through `wgt-ctl`, and `tpk-ctl client` makes each device its config, delivered to `~/wg-tunnels` |
 
-For a gateway named as in `../bin/wgt-ctl list`, `gateway add` below fills these in for you.
+For a gateway named as in `bin/wgt-ctl list`, `gateway add` below fills these in for you.
 
 ```sh
-../bin/tpk-ctl gateway add dengar      # asks before it changes the gateway
+bin/tpk-ctl gateway add dengar      # asks before it changes the gateway
 ```
 
 `gateway add` makes the gateway's settings file, `~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf`, from
-`examples/puck.gateway.conf.example`:
+`appliances/tunnel-puck/examples/puck.gateway.conf.example`:
 
-- **A server in `../bin/wgt-ctl list`** (here `dengar`) gets `TPK_ROUTING="wgt"`
+- **A server in `bin/wgt-ctl list`** (here `dengar`) gets `TPK_ROUTING="wgt"`
   and `WGT_SERVER` filled in, and `gateway add` carries on at once.
 - **Any other name** gets a `tpk` file and stops: fill in the `tpk` settings
   below, then run `gateway add` again. (For a wgt server under another name, set
@@ -407,7 +408,7 @@ on the same gateway, and gives the jumps their ports and addresses
 ([Fixed values](#fixed-values)). The interfaces are named `wgpk`, tunnel-puck's, and
 then the machine at the other end: on the puck the link to `dengar` is `wgpk_dengar`
 and its jumps `wgpke_dengar` (egress), `wgpka_dengar` (egress + LAN) and `wgpkl_dengar`
-(LAN only); on the gateway the link to `mom` is `wgpk_mom`. `../bin/tpk-ctl gateway`
+(LAN only); on the gateway the link to `mom` is `wgpk_mom`. `bin/tpk-ctl gateway`
 lists them. A gateway's name is 9 characters at most, so they fit an interface name.
 
 The gateway's settings (each line of the file has a comment):
@@ -423,7 +424,7 @@ The gateway's settings (each line of the file has a comment):
 | `CLIENT_IP6S` | `tpk`, if any | those clients' IPv6 addresses: they get blocked, since the link is IPv4 only |
 | `WG_IF` | `tpk` | the gateway's WireGuard interface for your clients (`wg show interfaces`; usually `wg0`) |
 | `WG_SUBNET` | `tpk` | leave empty (it means every subnet `WG_IF` is on) |
-| `WGT_SERVER` | `wgt` | the gateway's name in `../bin/wgt-ctl list`; its ssh target and address come from there. Empty: the file's `<gateway>` if wgt-ctl lists it, else `tpk-ctl` asks (or adds a new server) and saves it |
+| `WGT_SERVER` | `wgt` | the gateway's name in `bin/wgt-ctl list`; its ssh target and address come from there. Empty: the file's `<gateway>` if wgt-ctl lists it, else `tpk-ctl` asks (or adds a new server) and saves it |
 | `JUMP_CODE`, `JUMP_LABEL` | `wgt`, optional | the puck's jump on the gateway (wgt's codes are 2–6 of `a-z`, `0-9`, `-`) and a label for it. Empty: the puck's name, the code shortened to 6 (`grandma`: `grandm`); `config` shows it. A code the gateway already uses for something else is refused |
 | `JUMP_LAN` | `wgt`, optional | `yes`: a jump with the internet and the friend's LAN, for `client <device> --egress --lan` ([2.3](#23-optional-access-mode)), coded as the jump's with `-a` (`mom`: `mom-a`; `grandma`: `gran-a`) |
 | `JUMP_LAN_CODE`, `JUMP_LAN_LABEL` | `wgt`, optional | name that jump yourself (this also turns it on); the label defaults to the jump's with " (egress + LAN)" |
@@ -437,7 +438,7 @@ gateway) and tests through it, for `warp.` configs. tunnel-puck's configs are ma
 without WARP, so they go out with your home IP; `tpk-ctl test`'s end-to-end
 row is where you see that.
 
-**Check:** `gateway add` ends with `all tests passed` (later, `../bin/tpk-ctl
+**Check:** `gateway add` ends with `all tests passed` (later, `bin/tpk-ctl
 test` runs the same for every gateway), with handshakes on `wgpk_<gateway>` and
 `wgpk_<puck>` and, with `wgt`, on `wgpke_<gateway>`. With `wgt` its
 last row tests a client's way out end to end, with no device needed: wgt brings
@@ -458,7 +459,7 @@ make them. Then send them through the puck:
 1. Make a client config for each device on the gateway (or pick existing ones).
 2. Put each config's IPv4 `Address` in `CLIENT_IPS` (and any IPv6 address in
    `CLIENT_IP6S`) in that gateway's settings file, `~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf`.
-3. Run `../bin/tpk-ctl link` again (`<puck>.<gateway> link` with several
+3. Run `bin/tpk-ctl link` again (`<puck>.<gateway> link` with several
    gateways): it adds the routing and the kill switch for them.
 
 To add or remove a device later, edit `CLIENT_IPS` and run `link` again.
@@ -473,7 +474,7 @@ the puck's name unless you set it. Each device gets a config named
 **The mode is the config's.** Each mode is a jump of its own, so a device picks
 by config, and can have one of each. For a puck called `mom`:
 
-| Mode | The device gets | Needs | `../bin/tpk-ctl mom ...` | Config |
+| Mode | The device gets | Needs | `bin/tpk-ctl mom ...` | Config |
 |---|---|---|---|---|
 | egress (the default) | the friend's internet: sites see their IP | nothing | `client laptop` (or `--egress`) | `mom.laptop` |
 | egress + LAN | the friend's internet and their LAN | `JUMP_LAN="yes"`, then `exit` | `client laptop --egress --lan` | `mom-a.laptop` |
@@ -483,15 +484,15 @@ The settings go in `~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf`; [2
 the details, and what "the LAN" is. On the server `dengar`:
 
 ```sh
-../bin/tpk-ctl mom client iphone          # mom.iphone on dengar
-../bin/tpk-ctl mom client laptop --lan    # with JUMP_LANONLY=yes: mom-l.laptop, the LAN only (2.3)
-../bin/tpk-ctl mom.ig88 client iphone     # when mom serves several gateways: on that one
+bin/tpk-ctl mom client iphone          # mom.iphone on dengar
+bin/tpk-ctl mom client laptop --lan    # with JUMP_LANONLY=yes: mom-l.laptop, the LAN only (2.3)
+bin/tpk-ctl mom.ig88 client iphone     # when mom serves several gateways: on that one
 ```
 
 The config lands locally in
 `~/wg-tunnels/devices/iphone/config/dengar.mom.iphone.conf`, and the device
 keeps its wgt device number (its static address). To show it as a QR code:
-`../bin/wgt-ctl dengar client show mom.iphone --qr`. On Android, the WireGuard
+`bin/wgt-ctl dengar client show mom.iphone --qr`. On Android, the WireGuard
 app takes tunnel names of up to 15 characters, so shorten a longer one
 (`dengar.mom.iphone` is 17) when you import it; wgt warns when that applies.
 
@@ -500,12 +501,12 @@ Cloudflare WARP inside the jump, and sites would see a Cloudflare IP instead of
 the friend's.
 
 **Groups still apply.** A device keeps its static address and its wgt
-[groups](../README.md#groups-who-can-reach-what) whichever config it uses, so
+[groups](../../README.md#groups-who-can-reach-what) whichever config it uses, so
 `mom.iphone` reaches the same devices as `iphone`'s other configs. Only its
 internet traffic goes through the puck (LAN only: its traffic to the friend's
 LAN): traffic to other devices and the server
 stays on the gateway, under wgt's group rules. Groups are per server, so set them on
-the gateway the puck's jump is on (`../bin/wgt-ctl dengar device group iphone home`).
+the gateway the puck's jump is on (`bin/wgt-ctl dengar device group iphone home`).
 
 **Check [client], either routing:** with the device's config on, and the
 device off your home network (a phone on cellular), `curl https://ifconfig.me`
@@ -528,7 +529,7 @@ as from the puck), by IP only (no AirPlay or network discovery, and names like
 `nas.lan` don't resolve), and clients don't get an address on that LAN.
 
 **Per device, with `wgt`** ([2.2](#22-device-configs)'s table): set these in
-`~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf` and run `../bin/tpk-ctl exit`
+`~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf` and run `bin/tpk-ctl exit`
 (`<puck>.<gateway> exit` with several gateways). Each adds a jump, a reverse
 tunnel of its own on the puck:
 
@@ -553,15 +554,15 @@ sets them to the new LAN (`wgt jump routes`). Until then `test` FAILs with
 **For every client of a gateway:**
 
 ```sh
-../bin/tpk-ctl mode --egress --lan          # the internet and the LAN
-../bin/tpk-ctl mode --egress                # the internet only (the default)
-../bin/tpk-ctl mode                         # show it
-../bin/tpk-ctl mom.ig88 mode --egress --lan # with several gateways: for that one's clients
+bin/tpk-ctl mode --egress --lan          # the internet and the LAN
+bin/tpk-ctl mode --egress                # the internet only (the default)
+bin/tpk-ctl mode                         # show it
+bin/tpk-ctl mom.ig88 mode --egress --lan # with several gateways: for that one's clients
 ```
 
 `mode` switches the puck's interface for that gateway, `wgpk_<gateway>` (with `tpk`)
 or `wgpke_<gateway>` (with `wgt`); an interface name after the flags picks another
-(`../bin/tpk-ctl mode --egress wgpka_ig88`). Every client of that
+(`bin/tpk-ctl mode --egress wgpka_ig88`). Every client of that
 interface gets the same mode, and the other gateways' clients keep theirs.
 `--lan` alone is per device only: `mode` refuses it and points to
 `JUMP_LANONLY`. The LAN-only jump's `wgpkl_<gateway>` stays LAN only.
@@ -571,9 +572,9 @@ when it moves (the LAN-only jump's routes once `exit` runs, above). It must not 
 [Troubleshooting](TROUBLESHOOTING.md)).
 
 **Check [Puck]:** `journalctl -u wg-quick@wgpk_<gateway> -n 20` (or `@wgpke_<gateway>`,
-`@wgpka_<gateway>`, `@wgpkl_<gateway>`; the ON THE PUCK column of `../bin/tpk-ctl gateway` names them) shows
+`@wgpka_<gateway>`, `@wgpkl_<gateway>`; the ON THE PUCK column of `bin/tpk-ctl gateway` names them) shows
 `tunnel-puck-exit: ... LAN 192.168.1.50/24 reachable` (the puck's address on that
-LAN), with `, no internet` for `wgpkl_<gateway>`. With `JUMP_LANONLY`, `../bin/tpk-ctl test`
+LAN), with `, no internet` for `wgpkl_<gateway>`. With `JUMP_LANONLY`, `bin/tpk-ctl test`
 shows `PASS  the LAN-only jump <code> sends the puck's LAN into it: 192.168.1.0/24`.
 
 ## 2.4 [Optional] More Pucks, More Gateways
@@ -589,10 +590,10 @@ Each puck gets its own settings files, and `gateway add` leaves `TPK_LINK` and
 gateway uses, and saves them in that file.
 
 ```sh
-../bin/tpk-ctl new home                    # then fill in ~/wg-tunnels/fleet/pucks/home/puck.conf: SSH_LAN ...
-../bin/tpk-ctl home config
-../bin/tpk-ctl home init                   # and so on through the steps, naming the puck each time
-../bin/tpk-ctl home gateway add dengar
+bin/tpk-ctl new home                    # then fill in ~/wg-tunnels/fleet/pucks/home/puck.conf: SSH_LAN ...
+bin/tpk-ctl home config
+bin/tpk-ctl home init                   # and so on through the steps, naming the puck each time
+bin/tpk-ctl home gateway add dengar
 ```
 
 Each puck has its own link on the gateway (`wgpk_home`, `wgpk_mom`), with its own
@@ -609,12 +610,12 @@ routing:
   set `JUMP_CODE`. One phone can have both configs and switch between them:
 
   ```sh
-  ../bin/tpk-ctl home client phone      # home.phone: out through the friend's
-  ../bin/tpk-ctl mom client phone       # mom.phone: out through your mom's
+  bin/tpk-ctl home client phone      # home.phone: out through the friend's
+  bin/tpk-ctl mom client phone       # mom.phone: out through your mom's
   ```
 
   This is plain wgt: it handles any number of jumps, and
-  `../bin/wgt-ctl WGT_SERVER client list` shows every config and its exit.
+  `bin/wgt-ctl WGT_SERVER client list` shows every config and its exit.
 - **`TPK_ROUTING=tpk`: each client address belongs to one puck.** List it in
   that puck's `CLIENT_IPS` only. A device that should switch between pucks needs a
   client config per puck on the gateway, each with its own address.
@@ -627,12 +628,12 @@ own link, and with `wgt` its own reverse tunnel and jump, so adding or removing
 one leaves the others alone.
 
 ```sh
-../bin/tpk-ctl mom gateway add dengar   # the first
-../bin/tpk-ctl mom gateway add ig88     # another: dengar is untouched
-../bin/tpk-ctl mom gateway              # what it serves
-../bin/tpk-ctl mom.ig88 client iphone   # a config on ig88 (mom.iphone there)
-../bin/tpk-ctl mom test                 # the puck, then every gateway
-../bin/tpk-ctl mom gateway remove ig88  # ig88's configs, jump and link, and fleet/pucks/mom/gateways/ig88.conf
+bin/tpk-ctl mom gateway add dengar   # the first
+bin/tpk-ctl mom gateway add ig88     # another: dengar is untouched
+bin/tpk-ctl mom gateway              # what it serves
+bin/tpk-ctl mom.ig88 client iphone   # a config on ig88 (mom.iphone there)
+bin/tpk-ctl mom test                 # the puck, then every gateway
+bin/tpk-ctl mom gateway remove ig88  # ig88's configs, jump and link, and fleet/pucks/mom/gateways/ig88.conf
 ```
 
 ```
@@ -674,10 +675,10 @@ ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk_ig8
 Put the puck on a **phone hotspot**: like the friend's network, a NAT you don't
 control. Use a travel router on the hotspot with the puck's ethernet in it, a
 USB-to-ethernet adapter tethered to the phone, or the hotspot's Wi-Fi
-(on a puck with Wi-Fi: `../bin/tpk-ctl wifi add "<hotspot>"`
+(on a puck with Wi-Fi: `bin/tpk-ctl wifi add "<hotspot>"`
 ([4.1](#41-network-connectivity-computer)) while still on ethernet, then
 unplug; remove it again after the tests with
-`../bin/tpk-ctl wifi remove "<hotspot>"`, once ethernet is back in). No
+`bin/tpk-ctl wifi remove "<hotspot>"`, once ethernet is back in). No
 reboot is needed: the puck follows the network change on its own.
 
 Keep your computer and the client on another network. "The puck's IP" below
@@ -685,13 +686,13 @@ is the hotspot's, which `tpk-ctl test` prints.
 
 | # | Test | Pass |
 |---|---|---|
-| 1 | **[Computer]** `../bin/tpk-ctl test` | `all tests passed`; its `puck: ... via` line says `via the link to <gateway>`. With `wgt`, each gateway's end-to-end row shows the puck's IP |
+| 1 | **[Computer]** `bin/tpk-ctl test` | `all tests passed`; its `puck: ... via` line says `via the link to <gateway>`. With `wgt`, each gateway's end-to-end row shows the puck's IP |
 | 2 | **[client]** (a puck-exit config) `curl https://ifconfig.me` | the puck's IP |
 | 3 | **[client]** a DNS leak test (such as dnsleaktest.com) | `tpk`: only the puck's ISP. `wgt`: Cloudflare's resolvers, reached from the puck's IP |
 | 4 | **[client]** `curl -6 -m 10 https://ifconfig.me` | fails: IPv6 is blocked |
-| 5 | **[Computer]** stop the puck's end of one gateway's link. Find its interface in the ON THE PUCK column of `../bin/tpk-ctl gateway` (say `wgpk_dengar`), then `../bin/tpk-ctl ssh sudo systemctl stop wg-quick@wgpk_dengar` (if `tpk-ctl` came in through that link, the session then hangs: Ctrl-C). Then **[client]**, on a config of that gateway, `curl -m 10 https://ifconfig.me` | times out. It must **not** print the gateway's IP. Other gateways' clients still work |
-| 6 | the link still down: **[Computer]** `../bin/tpk-ctl test` | its `puck: ... via` line says `via the link to <another gateway>` or `via SSH_CLOUDFLARE`; with neither, it can't reach the puck. That gateway's rows FAIL |
-| 7 | **[Computer]** `../bin/tpk-ctl ssh sudo systemctl start wg-quick@wgpk_dengar` (the interface from test 5; with no other way in: power-cycle the puck) | `tpk-ctl test` passes again |
+| 5 | **[Computer]** stop the puck's end of one gateway's link. Find its interface in the ON THE PUCK column of `bin/tpk-ctl gateway` (say `wgpk_dengar`), then `bin/tpk-ctl ssh sudo systemctl stop wg-quick@wgpk_dengar` (if `tpk-ctl` came in through that link, the session then hangs: Ctrl-C). Then **[client]**, on a config of that gateway, `curl -m 10 https://ifconfig.me` | times out. It must **not** print the gateway's IP. Other gateways' clients still work |
+| 6 | the link still down: **[Computer]** `bin/tpk-ctl test` | its `puck: ... via` line says `via the link to <another gateway>` or `via SSH_CLOUDFLARE`; with neither, it can't reach the puck. That gateway's rows FAIL |
+| 7 | **[Computer]** `bin/tpk-ctl ssh sudo systemctl start wg-quick@wgpk_dengar` (the interface from test 5; with no other way in: power-cycle the puck) | `tpk-ctl test` passes again |
 | 8 | `tpk` only: **[Gateway]** `systemctl stop wg-quick@wgpk_mom` (`wgpk_<puck>`), **[client]** `curl -m 10 https://ifconfig.me`, **[Gateway]** `systemctl start wg-quick@wgpk_mom` | times out (the kill switch). Never the gateway's IP |
 | 9 | **[Puck]** `ip route` names the router after `default via`; **[client]** `ping -c2` it | egress only: no reply. On an egress + LAN or LAN-only config: replies |
 | 10 | **[client]** a config that is **not** a puck exit: `curl https://ifconfig.me` | the same IP as before tunnel-puck |
@@ -702,7 +703,7 @@ With several gateways, test 2 is worth running on a config of each.
 
 Unplug the puck and plug it back in.
 
-**Check [Computer]:** a minute later, untouched, `../bin/tpk-ctl test`
+**Check [Computer]:** a minute later, untouched, `bin/tpk-ctl test`
 passes and test 2 passes again. Drop-off is the same power-up on another
 network.
 
@@ -722,9 +723,9 @@ ethernet winning when plugged in. It needs the friend's Wi-Fi password, and
 helps where a cable can't reach:
 
 ```sh
-../bin/tpk-ctl wifi                              # what's saved, and what the puck is using
-../bin/tpk-ctl wifi add "<friend's network>"     # add their Wi-Fi (asks for the password)
-../bin/tpk-ctl wifi remove all                   # back to ethernet only
+bin/tpk-ctl wifi                              # what's saved, and what the puck is using
+bin/tpk-ctl wifi add "<friend's network>"     # add their Wi-Fi (asks for the password)
+bin/tpk-ctl wifi remove all                   # back to ethernet only
 ```
 
 `remove` won't remove the network the puck is using right now: plug in
@@ -736,8 +737,8 @@ in `~/wg-tunnels/fleet/pucks/<puck>/wifi.conf` next to the puck's settings
 password for an open network, otherwise 8 to 63 characters:
 
 ```sh
-cp examples/puck.wifi.conf.example ~/wg-tunnels/fleet/pucks/<puck>/wifi.conf   # or tpk-ctl new made it
-../bin/tpk-ctl wifi sync                                 # the puck's Wi-Fi becomes this list
+cp appliances/tunnel-puck/examples/puck.wifi.conf.example ~/wg-tunnels/fleet/pucks/<puck>/wifi.conf   # or tpk-ctl new made it
+bin/tpk-ctl wifi sync                                 # the puck's Wi-Fi becomes this list
 ```
 
 Among networks in range, the puck joins the highest on the list, and moves on
@@ -753,9 +754,9 @@ On an OpenWrt puck, Travelmate runs this Wi-Fi ([An OpenWrt Puck](#an-openwrt-pu
 until you move it. To plug it into the friend's router, as a Pi is:
 
 ```sh
-../bin/tpk-ctl port          # which it is now
-../bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
-../bin/tpk-ctl port lan      # back in the router's LAN
+bin/tpk-ctl port          # which it is now
+bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
+bin/tpk-ctl port lan      # back in the router's LAN
 ```
 
 Or in LuCI, System > Startup: `tunnel-puck-port`'s **Start** (the uplink) and
@@ -763,10 +764,10 @@ Or in LuCI, System > Startup: `tunnel-puck-port`'s **Start** (the uplink) and
 
 After `port wan`, what's plugged into the port is no longer on the router's LAN,
 so `tpk-ctl` reaches it through the gateway's link: at home, check that
-`../bin/tpk-ctl test` passes `via the link to ...` before you unplug. With no
+`bin/tpk-ctl test` passes `via the link to ...` before you unplug. With no
 free port at the friend's, keep it the LAN and use Wi-Fi alone.
 
-**Check:** `../bin/tpk-ctl test` shows `INFO  uplink: eth0. Saved Wi-Fi: ...`
+**Check:** `bin/tpk-ctl test` shows `INFO  uplink: eth0. Saved Wi-Fi: ...`
 as you expect.
 
 ## 4.2 Drop-off **[Hands]**
@@ -776,7 +777,7 @@ If you use raspi-config's overlay file system ([3.1](#31-harden)), turn it on no
 The friend plugs in ethernet (unless you saved their Wi-Fi) and power. That's
 all.
 
-**Check [Computer], within a few minutes:** `../bin/tpk-ctl test` passes
+**Check [Computer], within a few minutes:** `bin/tpk-ctl test` passes
 and shows the friend's IP, and so does a puck-exit client's
 `curl https://ifconfig.me`. Tests 2–4 and 9–10 of [3.2 The Away-from-Home Test](#32-the-away-from-home-test-hands-then-computer-and-client) are worth repeating. Run 5–8 there only with the emergency door working, or another gateway's link up: they cut a link, and without another way in only a power cycle brings it back.
 
@@ -785,7 +786,7 @@ unplug the power and plug it back in. Still nothing usually means their
 network blocks outbound UDP to `PUCK_PORT`. With the emergency door you'll see it
 (`ssh SSH_CLOUDFLARE` works, `test` shows no `wgpk_<gateway>` handshake): set
 `PUCK_PORT="443"` in that gateway's settings (if free on the gateway) and run
-`../bin/tpk-ctl link` (`<puck>.<gateway> link` with several). A puck with
+`bin/tpk-ctl link` (`<puck>.<gateway> link` with several). A puck with
 another gateway's link still up is reached through that one instead. With no way
 in at all, bring the puck home to change it.
 
@@ -794,23 +795,23 @@ in at all, bring the puck home to change it.
 # Day to Day
 
 - **Add or remove a `tpk` client:** edit `CLIENT_IPS` (and `CLIENT_IP6S`) in
-  that gateway's settings file, then `../bin/tpk-ctl link`. A removed client's
+  that gateway's settings file, then `bin/tpk-ctl link`. A removed client's
   rules are removed too.
-- **Add a `wgt` device:** `../bin/tpk-ctl client <device>` (`<puck>.<gateway> client` with several gateways; [2.2](#22-device-configs)).
+- **Add a `wgt` device:** `bin/tpk-ctl client <device>` (`<puck>.<gateway> client` with several gateways; [2.2](#22-device-configs)).
 - **Serve another gateway, or stop serving one:** `gateway add <gateway>`, `gateway remove <gateway>`
   ([One puck, several gateways](#one-puck-several-gateways)).
 - **After `wgt restore` or `wgt-ctl move` on the gateway:** wgt's backups include
   `wgpk_<puck>`, but restoring doesn't bring the link back up: run
-  `../bin/tpk-ctl <puck>.<gateway> link`.
+  `bin/tpk-ctl <puck>.<gateway> link`.
 - **Your gateway's IP changes:** the puck looks up `GATEWAY_HOST` (with `wgt`, the
-  server's address in `../bin/wgt-ctl list`) only when the link starts. If it's
+  server's address in `bin/wgt-ctl list`) only when the link starts. If it's
   an IP rather than a name, update it there and run
-  `../bin/tpk-ctl <puck>.<gateway> link`. With a name, once DNS has the new IP: `../bin/tpk-ctl ssh sudo systemctl restart wg-quick@wgpk_<gateway>` (it
+  `bin/tpk-ctl <puck>.<gateway> link`. With a name, once DNS has the new IP: `bin/tpk-ctl ssh sudo systemctl restart wg-quick@wgpk_<gateway>` (it
   goes through another gateway's link or Cloudflare, since this link is down), or
   have the friend power-cycle the puck.
-- **Look around on the puck:** `../bin/tpk-ctl ssh`, the first way that
+- **Look around on the puck:** `bin/tpk-ctl ssh`, the first way that
   answers.
-- **At a glance:** `../bin/tpk-ctl status`, read-only and quick: how the
+- **At a glance:** `bin/tpk-ctl status`, read-only and quick: how the
   puck was reached, its uplink and LAN, public IP and Wi-Fi, then per gateway whether it's
   serving, the link's and rtun's last handshakes and the jump's state, and
   under it each config on the jump with its last handshake and traffic (RX and TX,
@@ -821,7 +822,7 @@ in at all, bring the puck home to change it.
   is the same with an alert when a config connects (its last handshake under
   3 minutes, after it wasn't): a desktop notification with a sound (macOS, or
   `notify-send` on Linux), the terminal's bell, and a line saying which; it's
-  silent otherwise. On a wgt gateway, `../bin/wgt-ctl <gateway> client list
+  silent otherwise. On a wgt gateway, `bin/wgt-ctl <gateway> client list
   --watch` (or `--alert`) is the gateway's whole table, live.
 
   ```
@@ -846,10 +847,10 @@ connection; one let back in works with the config it has, no new QR code.
 
 | Turn off | Back on | What |
 |---|---|---|
-| `../bin/tpk-ctl mom disable iphone` | `../bin/tpk-ctl mom enable iphone` | one device's configs through the puck, on every gateway (or `mom.ig88 ...`: one); `wgt` gateways only |
-| `../bin/tpk-ctl mom disable` | `../bin/tpk-ctl mom enable` | every client of the puck, on every gateway (or one) |
-| `../bin/wgt-ctl ig88 client disable mom.iphone` | `... client enable mom.iphone` | one config on a gateway, puck or not (wgt itself) |
-| `../bin/wgt-ctl ig88 client disable --all` | `... client enable --all` | every config on a gateway, puck or not (wgt itself) |
+| `bin/tpk-ctl mom disable iphone` | `bin/tpk-ctl mom enable iphone` | one device's configs through the puck, on every gateway (or `mom.ig88 ...`: one); `wgt` gateways only |
+| `bin/tpk-ctl mom disable` | `bin/tpk-ctl mom enable` | every client of the puck, on every gateway (or one) |
+| `bin/wgt-ctl ig88 client disable mom.iphone` | `... client enable mom.iphone` | one config on a gateway, puck or not (wgt itself) |
+| `bin/wgt-ctl ig88 client disable --all` | `... client enable --all` | every config on a gateway, puck or not (wgt itself) |
 
 With `wgt` they all run `wgt client disable` / `enable`. `enable` lets back in
 only what its own `disable` turned off: `tpk-ctl` keeps those configs' names in
@@ -867,9 +868,9 @@ gateway's IP). For one device, take its address out of `CLIENT_IPS` and run
 # Undo **[Computer]**
 
 ```sh
-../bin/tpk-ctl gateway remove dengar  # one gateway: its configs, jumps and link, and its settings file
-../bin/tpk-ctl undo                   # every gateway's tunnel-puck parts, then the puck's WireGuard parts
-../bin/tpk-ctl undo all               # the same, plus cloudflared on the puck
+bin/tpk-ctl gateway remove dengar  # one gateway: its configs, jumps and link, and its settings file
+bin/tpk-ctl undo                   # every gateway's tunnel-puck parts, then the puck's WireGuard parts
+bin/tpk-ctl undo all               # the same, plus cloudflared on the puck
 ```
 
 With `wgt`, taking a gateway away also removes **the device configs that use the
@@ -879,7 +880,7 @@ changes anything. They're gone for good: making one again issues new keys, so
 the device needs its new config (or QR code). wgt-ctl keeps your old copy in
 `~/wg-tunnels` as a `.bak`, but the gateway no longer accepts its key. If you
 only need new rtun keys, or are replacing the puck, don't remove the gateway:
-`TPK_RENEW=1 ../bin/tpk-ctl <puck>.<gateway> exit` makes new rtun keys, and for
+`TPK_RENEW=1 bin/tpk-ctl <puck>.<gateway> exit` makes new rtun keys, and for
 a reflashed puck you run `link`, then `exit`. Neither touches device configs.
 
 None of these goes through a link it removes: they reach the puck through
@@ -889,7 +890,7 @@ in the dashboard **[Browser]**.
 
 **Check [Gateway], on each gateway taken away:** `ip rule` shows none of this puck's
 rules ([Fixed values](#fixed-values)), `wgt jump list` no longer shows the code(s), and clients
-are back on their usual routes. `../bin/tpk-ctl gateway` no longer lists a
+are back on their usual routes. `bin/tpk-ctl gateway` no longer lists a
 removed gateway.
 
 # Troubleshooting
@@ -902,7 +903,7 @@ In [TROUBLESHOOTING.md](TROUBLESHOOTING.md): each symptom, and where to look.
 
 ## Commands
 
-All from **[Computer]**, as `../bin/tpk-ctl [<puck>[.<gateway>]] <command>`
+All from **[Computer]**, as `bin/tpk-ctl [<puck>[.<gateway>]] <command>`
 (`<puck>` can be left out with one puck, `.<gateway>` with one gateway; with several it
 asks):
 
@@ -915,7 +916,7 @@ asks):
 | `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH) |
 | `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: WireGuard, Travelmate and curl, then the network restarts once) |
 | `port [wan\|lan]` | the ethernet port: which it is; OpenWrt moves it out of the router's LAN to be the uplink, or back (asks first) ([4.1](#41-network-connectivity-computer)) |
-| `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `../bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
+| `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
 | `link` | one gateway. The gateway picks a free subnet (apart from the puck's other links) and port the first time. The puck: WireGuard, IP forwarding, a retry at boot, its key, and a hook that moves the exit rules when the network changes. The gateway: its key, its end of the link (`wgpk_<puck>`), `PUCK_PORT/udp` in ufw if active, and with `tpk` the routing and kill switch for `CLIENT_IPS`. Then the puck's end (`wgpk_<gateway>`) |
@@ -946,7 +947,7 @@ Environment variables:
 
 ## How tpk-ctl Reaches the Machines
 
-**The puck:** every command, and `../bin/tpk-ctl <puck> ssh` for a shell
+**The puck:** every command, and `bin/tpk-ctl <puck> ssh` for a shell
 (or `ssh <command>` for one command), takes the first way that answers, and
 says which:
 
@@ -964,7 +965,7 @@ and `tunnel-puck/scripts/`.
 
 | Script | Runs |
 |---|---|
-| `../bin/tpk-ctl` | on your computer: the management script, the one you run |
+| `bin/tpk-ctl` | on your computer: the management script, the one you run |
 | `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
 | `scripts/gateway.sh` | on the gateway, as root, sent by `tpk-ctl` after `ids.sh` (likewise) |
 | `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |

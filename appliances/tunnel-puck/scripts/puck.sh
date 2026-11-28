@@ -5,7 +5,7 @@
 # settings it needs, ids.sh, puck-lib.sh (what every puck shares) and the puck's
 # target (puck-debian.sh or puck-openwrt.sh: what differs). The steps here call
 # only the target's functions (puck-lib.sh lists them). To run it on the puck yourself
-# (on OpenWrt: ids.sh puck-lib.sh ../../openwrt/scripts/openwrt-lib.sh puck-openwrt.sh puck.sh):
+# (on OpenWrt: ids.sh puck-lib.sh ../../routers/openwrt/scripts/openwrt-lib.sh puck-openwrt.sh puck.sh):
 #   cat ids.sh puck-lib.sh puck-debian.sh puck.sh | sudo TPK_CONF=/path/to/fleet/pucks/<puck>/gateways/<gateway>.conf sh -s -- <step>
 #
 # Steps (each is safe to run again):

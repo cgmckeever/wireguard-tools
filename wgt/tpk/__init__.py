@@ -110,7 +110,7 @@ def main(argv: Optional[List[str]] = None, prog: str = "") -> int:
     whose wgt-ctl and tunnel-puck scripts it uses."""
     bin_dir = os.path.dirname(os.path.abspath(prog or sys.argv[0]))
     repo = os.path.dirname(bin_dir)
-    t = Tpk(repo, os.path.join(repo, "tunnel-puck", "scripts"))
+    t = Tpk(repo, os.path.join(repo, "appliances", "tunnel-puck", "scripts"))
     try:
         return dispatch(t, sys.argv[1:] if argv is None else argv)
     except Stop as e:

@@ -26,6 +26,7 @@ LUCI_FILES = (
     ("luci/acl.json", "/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json", "644"),
 )
 TARGETS = ("debian", "openwrt")      # puck-<target>.sh
+OPENWRT_SCRIPTS = ("appliances", "routers", "openwrt", "scripts")   # what anything on OpenWrt shares
 
 
 def _devnull(flag: bool):
@@ -167,7 +168,7 @@ class Reach(Session):
             target = self.puck_target()
             parts.append(os.path.join(self.here, "puck-lib.sh"))
             if target == "openwrt":          # what OpenWrt targets share, ahead of the puck's own
-                parts.append(os.path.join(self.repo, "openwrt", "scripts", "openwrt-lib.sh"))
+                parts.append(os.path.join(self.repo, *OPENWRT_SCRIPTS, "openwrt-lib.sh"))
             parts.append(os.path.join(self.here, f"puck-{target}.sh"))
         parts.append(os.path.join(self.here, script))
         text = self.sent_vars()

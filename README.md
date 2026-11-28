@@ -1031,19 +1031,19 @@ from its `/root`, and run `wgt rollback --purge` on the old machine.
 Two companions, each with its own README, use the same servers and the same
 `~/wg-tunnels`:
 
-- **[tunnel-puck](tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
+- **[tunnel-puck](appliances/tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
   OpenWrt router left on a friend's home network, so your clients can exit from
   that home (a wgt **jump**, or tunnel-puck's own routing). Its settings are
   `fleet/pucks/<puck>/`; on each end its interfaces are `wgpk` and the other end's
   name (`wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway).
-- **[wrt-ctl](openwrt/README.md)**: an OpenWrt router as a WireGuard client router,
+- **[wrt-ctl](appliances/routers/openwrt/README.md)**: an OpenWrt router as a WireGuard client router,
   its LAN through one of its configs at a time, with a kill switch and a LuCI page.
   The router is a device here: its tunnels are `devices/<device>/config/`, which
   `wrt-ctl <router> add <server>` fills through `wgt-ctl client add`. Its settings are
   `fleet/openwrt/<device>/`.
 
 Both stream their scripts to the router or puck over ssh, as `wgt-ctl` does; on
-OpenWrt they share `openwrt/scripts/openwrt-lib.sh` (packages, netifd, Travelmate's
+OpenWrt they share `appliances/routers/openwrt/scripts/openwrt-lib.sh` (packages, netifd, Travelmate's
 Wi-Fi).
 
 ## Updating servers

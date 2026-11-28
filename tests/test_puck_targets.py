@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPTS = Path(__file__).resolve().parent.parent / "tunnel-puck" / "scripts"
+SCRIPTS = Path(__file__).resolve().parent.parent / "appliances" / "tunnel-puck" / "scripts"
 TARGETS = sorted(p.name for p in SCRIPTS.glob("puck-*.sh") if p.name != "puck-lib.sh")
 
 
@@ -54,6 +54,6 @@ def test_parses(script):
 
 
 def test_the_openwrt_library_parses():
-    lib = SCRIPTS.parent.parent / "openwrt" / "scripts" / "openwrt-lib.sh"
+    lib = SCRIPTS.parent.parent / "routers" / "openwrt" / "scripts" / "openwrt-lib.sh"
     r = subprocess.run(["sh", "-n", str(lib)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr

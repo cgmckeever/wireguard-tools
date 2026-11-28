@@ -7,7 +7,7 @@ tunnels are the configs your wgt servers issue for the router, so wgt-ctl keeps
 them current. A travel router (like fruitsalad-tm) that sends a hotel's network
 through your own server or Cloudflare WARP is the case it's for.
 
-This folder also holds the OpenWrt code that [tunnel-puck](../tunnel-puck/README.md)
+This folder also holds the OpenWrt code that [tunnel-puck](../../tunnel-puck/README.md)
 shares with it: `scripts/openwrt-lib.sh`.
 
 ## How It Works
@@ -33,7 +33,7 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   (with its IPv6 twin) sends what arrives from the LAN there first. The main table (the uplink's default
   route, the router's own traffic and DNS, each tunnel's way to its server) is never
   touched, so switching tunnels never loses the uplink, and a
-  [tunnel-puck](../tunnel-puck/README.md) on the same router keeps its exit.
+  [tunnel-puck](../../tunnel-puck/README.md) on the same router keeps its exit.
 - **The kill switch.** On, the LAN forwards only into a tunnel: wrt's rule
   `wr_tun_ok` lets it into one, and `wr_block`, after it, rejects whatever else it
   sends on, to any zone. They're the firewall's first rules, so no rule or forwarding of
@@ -137,7 +137,7 @@ sections named `wr_*`, and `/etc/wrt`.
 ## A Router That's Also a Tunnel Puck
 
 One OpenWrt router can be both: a wrt router (its LAN through a tunnel, with the kill
-switch) and a [tunnel-puck](../tunnel-puck/README.md) (a gateway's clients exit from
+switch) and a [tunnel-puck](../../tunnel-puck/README.md) (a gateway's clients exit from
 its network). Tested on a GL.iNet GL-AR300M16 with both, and a Raspberry Pi puck on its
 LAN. They keep out of each other's way:
 

@@ -3,7 +3,7 @@
 A router is a device in the store: its tunnels are the configs in
 devices/<device>/config/ (wgt-ctl delivers them and keeps them current), and its own
 settings are fleet/openwrt/<device>/ (router.conf: how to reach it; wifi.conf:
-name::password lines). wrt-ctl streams openwrt/scripts/router.sh (after the shared
+name::password lines). wrt-ctl streams appliances/routers/openwrt/scripts/router.sh (after the shared
 openwrt-lib.sh) to it over ssh, and installs the wrt helper and LuCI's WireGuard
 Routing page there."""
 
@@ -34,7 +34,8 @@ from ..tpk.core import (
 )
 
 PROG = "wrt-ctl"
-EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "openwrt")
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXAMPLES = os.path.join(REPO, "appliances", "routers", "openwrt")
 COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ssh",
             "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
@@ -161,7 +162,7 @@ def device_configs(device: str) -> List[str]:
 class Wrt:
     def __init__(self, repo: str):
         self.repo = repo
-        self.scripts = os.path.join(repo, "openwrt", "scripts")
+        self.scripts = os.path.join(repo, "appliances", "routers", "openwrt", "scripts")
         self.wgt_ctl = os.path.join(repo, "bin", "wgt-ctl")
         self.dry = bool(os.environ.get("TPK_DRY_RUN", "") or os.environ.get("WRT_DRY_RUN", ""))
         self.name = ""
@@ -247,7 +248,7 @@ class Wrt:
             raise Stop(rc)
 
     def place(self, local: str, remote: str, mode: str, luci: bool = False) -> None:
-        """openwrt/scripts/<local> on the router as <remote>, written whole then moved;
+        """appliances/routers/openwrt/scripts/<local> on the router as <remote>, written whole then moved;
         luci: only where LuCI is installed."""
         if self.dry:
             log(f"[dry-run] on {self.ssh}: install {remote}")
