@@ -70,7 +70,9 @@ def start_unit(ctx: Ctx, ifc: str, changed: bool, ask: bool = True, agreed: bool
             r.run(["systemctl", "restart", unit])
         else:
             r.run(["wg-quick", "down", ifc])
-            r.run(["systemctl", "enable", "--now", unit])
+            r.run(["systemctl", "restart", unit])          # up first, as above
+            if not r.attempt(["systemctl", "enable", unit]):
+                ctx.out.warn(f"{unit} is up, but couldn't be enabled at boot: systemctl enable {unit}")
             enabled = True
     else:
         ctx.out.info(f"{ifc} is up and unchanged")

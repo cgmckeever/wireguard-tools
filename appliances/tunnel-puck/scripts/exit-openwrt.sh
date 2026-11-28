@@ -14,7 +14,14 @@ nft_base() {
     # Fail closed: tunnel-puck's interface with no chain of its own yet (between its ifup
     # and its exit's rules, or a failed up) forwards nothing. Each chain ends in accept,
     # so only those reach this.
-    nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop' || nft add rule $NFT_TABLE forward iifname "wgpk*" drop
+    if ! nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop'; then
+        # Chains an older tunnel-puck-exit made don't end in accept: give them theirs first,
+        # or their interfaces would fall through to the drop until they restart.
+        for c in $(nft list table $NFT_TABLE | sed -n 's/^[[:space:]]*chain \(x_[^ ]*\) {.*/\1/p'); do
+            nft list chain $NFT_TABLE "$c" | grep -qE '^[[:space:]]*accept$' || nft add rule $NFT_TABLE "$c" accept
+        done
+        nft add rule $NFT_TABLE forward iifname "wgpk*" drop
+    fi
 }
 
 # rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh in

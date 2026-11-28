@@ -997,7 +997,7 @@ wgt-ctl dengar move                                                # a fresh cop
 5. Run `wgt test` and `wgt tunnel test`.
 6. Point the server's `login` at the new machine. It then asks
    whether to tear wireguard-tools off the old machine, including its backup
-   archives (`--yes` tears it down without asking).
+   archives (asked at a terminal, `--yes` or not: only a person decides that).
 
 If the endpoint changed, every config was rewritten; `move`'s last step copies
 them to `~/wg-tunnels` (`wgt-ctl <server> sync` if that was interrupted).

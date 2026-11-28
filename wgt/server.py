@@ -76,8 +76,10 @@ def guard_default_route(ctx: Ctx) -> None:
     now = host.default_route(ctx.runner)
     if host.route_key(now) == host.route_key(rec):
         return
+    # Recorded only when it's the same public interface with a new gateway: another
+    # interface (a third party's tun0, a renamed NIC) would leave NAT on the old one.
     dev = host.route_dev(now) if now else ""
-    if not now or dev in (ctx.cfg.WARP_IF, ctx.cfg.WG_IF) or dev.startswith(("px-", "wx-")):
+    if not now or dev != host.route_dev(rec or ""):
         ctx.out.warn(f"default route changed (was: {rec}, now: {now or 'none'})")
         ctx.runner.run(["systemctl", "stop", f"wg-quick@{ctx.cfg.WARP_IF}"], check=False)
         raise WgtError("default route changed; investigate before re-running")
@@ -452,7 +454,9 @@ def write_sysctl(ctx: Ctx) -> None:
     if any("accept_ra" in line for line in lines) and not store.state_get(ctx.snap.state, "ORIG_ACCEPT_RA"):
         ops.state_set(ctx, "ORIG_ACCEPT_RA", accept_ra or "")
     current = store.read_text(ctx.paths.sysctl_file)
-    if current is None or [line for line in current.splitlines() if not line.startswith("#")] != lines:
+    # Compared as sets: an existing file in the older order (forwarding before accept_ra)
+    # is rewritten quietly, without a step or a question.
+    if current is None or sorted(line for line in current.splitlines() if not line.startswith("#")) != sorted(lines):
         orig = store.state_get(ctx.snap.state, "ORIG_IP_FORWARD") or live.sysctl(ctx.runner, "net.ipv4.ip_forward")
         ctx.runner.step(f"Enable forwarding ({ctx.paths.sysctl_file}: {'; '.join(lines)})",
                         f"wgt rollback (restores ip_forward={orig})")
@@ -788,9 +792,10 @@ def _restore_host_files(ctx: Ctx) -> None:
     orig, set_to = (store.state_get(ctx.snap.state, k) for k in (ORIG_HOSTNAME, SET_HOSTNAME))
     if orig and set_to:
         now = ctx.facts.hostname
-        if now == set_to:
-            ctx.runner.run(["hostnamectl", "set-hostname", orig])
-            ctx.out.info(f"hostname {now} -> {orig}")
+        if now in (set_to, orig):          # orig: a rollback stopped after the name, rerun
+            if now == set_to:
+                ctx.runner.run(["hostnamectl", "set-hostname", orig])
+                ctx.out.info(f"hostname {now} -> {orig}")
             # setup's own edit undone in the file as it is now, not an old copy put back:
             # what was added to /etc/hosts since (cloud-init, other tools) stays.
             hosts = store.read_text(ctx.paths.hosts_file)
@@ -800,7 +805,7 @@ def _restore_host_files(ctx: Ctx) -> None:
                     back = re.sub(rf"(?<![\w.-]){re.escape(new)}(?![\w-])", old, back)
                 if back != hosts:
                     ctx.files.write(ctx.paths.hosts_file, 0o644, back)
-        elif now != orig:
+        else:
             ctx.out.warn(f"hostname is {now}, not the {set_to} setup set: left as is (it was {orig})")
     else:
         # Set up before the names were recorded: only the copy setup took can put it back.

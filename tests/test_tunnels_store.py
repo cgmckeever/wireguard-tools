@@ -411,12 +411,20 @@ def test_a_renamed_servers_last_config_still_retires(store, monkeypatch):
     assert not gone.exists()
 
 
-def test_a_server_without_a_client_folder_retires_nothing(store, monkeypatch):
+def test_a_machine_without_wgts_state_or_a_client_folder_retires_nothing(store, monkeypatch):
     kept = put(store, "iphone", "dengar.phone.conf", conf("phone", "K1", server="dengar"))
-    monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, f"SERVER_NAME=dengar\n{tunnels.NO_DIR}\n"))
+    monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, f"{tunnels.NO_DIR}\n"))
     with pytest.raises(WgtError, match="no client folder"):
         tunnels.deliver(remote.Server("dengar", "root@h"))
     assert kept.exists()
+
+
+def test_a_set_up_server_with_no_clients_yet_has_no_configs(store, monkeypatch):
+    # its first client add makes the folder: until then, "no configs" (a fresh init's sync)
+    gone = put(store, "iphone", "dengar.phone.conf", conf("phone", "K1", server="dengar"))
+    monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, f"SERVER_NAME=dengar\n{tunnels.NO_DIR}\n"))
+    assert tunnels.deliver(remote.Server("dengar", "root@h")) == 0
+    assert not gone.exists()
 
 
 @pytest.mark.parametrize("header", ["x./private/tmp/evil on boba", "phone on ../../x", "phone on /tmp"])

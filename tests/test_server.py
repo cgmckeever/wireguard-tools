@@ -526,6 +526,16 @@ def test_rollback_reverses_setups_hosts_edit_and_keeps_later_lines(make_ctx):
     assert hosts.read_text() == "127.0.0.1 localhost\n127.0.1.1 racknerd-1a2b\n10.0.0.5 added-since\n"
 
 
+def test_a_rollback_rerun_still_reverses_the_hosts_edit(make_ctx):
+    ctx = make_ctx()
+    ops.state_set(ctx, "ORIG_HOSTNAME", "boba")      # the name is back already (a stop after it)
+    ops.state_set(ctx, "SET_HOSTNAME", "dengar")
+    hosts = Path(ctx.paths.hosts_file)
+    hosts.write_text("127.0.1.1 dengar\n")
+    srv._restore_host_files(ctx)
+    assert hosts.read_text() == "127.0.1.1 boba\n"
+
+
 def test_rollback_puts_back_the_hostname_setup_set(make_ctx):
     ctx = make_ctx()
     ops.state_set(ctx, "ORIG_HOSTNAME", "racknerd-1a2b")

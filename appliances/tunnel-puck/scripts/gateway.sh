@@ -197,8 +197,11 @@ EOF
 
 # tie_to_wg: with tpk routing the link's PostUp puts routes "dev $WG_IF" in its table, so
 # it starts after $WG_IF and restarts with it (a $WG_IF restart drops those routes).
-DROPIN_DIR=/etc/systemd/system/wg-quick@$LINK_IF.service.d
+# (Worked out when used: LINK_IF is set by link_ids, after this file is read. Empty, the
+# path would be wg-quick@.service.d, which every wg-quick unit reads.)
+dropin_dir() { echo "/etc/systemd/system/wg-quick@${LINK_IF:?}.service.d"; }
 tie_to_wg() {
+    DROPIN_DIR=$(dropin_dir)
     if [ "$TPK_ROUTING" = tpk ]; then
         printf '[Unit]\nAfter=wg-quick@%s.service\nPartOf=wg-quick@%s.service\n' "$WG_IF" "$WG_IF" \
             | put 644 "$DROPIN_DIR/tunnel-puck.conf"
@@ -285,7 +288,7 @@ EOF
     [ "$TPK_DISABLED" = yes ] || for ip in $CLIENT_IPS; do
         v4 "$ip"
         echo "# $ip: through the puck, its DNS answered by the puck"
-        echo "PostUp = ip rule del iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE 2>/dev/null; ip rule add iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE"
+        echo "PostUp = ip rule del iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE 2>/dev/null || true; ip rule add iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE"
         echo "PostDown = ip rule del iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE || true"
         for proto in udp tcp; do
             dnat="PREROUTING -i $WG_IF -s $ip -p $proto --dport 53 -j DNAT --to-destination $PUCK_LINK"
@@ -353,7 +356,7 @@ EOF
     systemctl daemon-reload
     systemctl enable -q "$KILL_NAME.service"
     systemctl start "$KILL_NAME.service"
-    "$KILL" up            # the new rules now, without the gap a restart's down-then-up leaves
+    "$KILL" up            # the new rules now: each is put back at once (a restart left them all out meanwhile)
 }
 
 ufw_active() { command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; }
@@ -415,6 +418,7 @@ do_undo() {
         # shellcheck disable=SC2086
         while iptables $t -C "$@" 2>/dev/null; do iptables $t -D "$@" || break; done
     done
+    DROPIN_DIR=$(dropin_dir)
     rm -f "$DROPIN_DIR/tunnel-puck.conf"; rmdir "$DROPIN_DIR" 2>/dev/null || true
     if [ -f "$KILL_UNIT" ]; then
         systemctl disable -q --now "$KILL_NAME.service" 2>/dev/null || true

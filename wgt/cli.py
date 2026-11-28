@@ -155,7 +155,7 @@ def cmd_history(ctx: Ctx, words: List[str]) -> None:
     lines = system.read_history(ctx.paths.history_file)
     if not (ctx.args.all or (stepping and not words)):
         lines = lines[len(lines) - int(count):] if int(count) else []     # 0: none, as wgt log 0
-    if not lines and not ctx.args.follow:
+    if not lines and not ctx.args.follow and count != "0":
         ctx.out.info(f"no history yet ({ctx.paths.history_file}): it starts with the next change")
         return
     if not os.path.isfile(ctx.paths.logrotate_file):

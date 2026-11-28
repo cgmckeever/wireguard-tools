@@ -32,8 +32,9 @@ def test_a_new_real_gateway_is_recorded(monkeypatch):
 
 
 @pytest.mark.parametrize("now", ["default dev warp scope link", "default dev wx-par-fr scope link",
-                                 "default dev wg0 scope link", ""])
-def test_a_route_into_wgts_own_interfaces_stops_setup(monkeypatch, now):
+                                 "default dev wg0 scope link", "", "default via 10.0.0.1 dev ens4",
+                                 "default dev tun0 scope link"])
+def test_a_route_on_another_interface_stops_setup(monkeypatch, now):
     ctx, saved, calls = ctx_with(now, monkeypatch)
     with pytest.raises(WgtError, match="default route changed"):
         server.guard_default_route(ctx)

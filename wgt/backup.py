@@ -59,12 +59,19 @@ def restore_history(ctx: Ctx, archive: str, members: List[str]) -> None:
 def join_history(archived: bytes, here: bytes) -> bytes:
     """The archive's history ahead of this server's, without the part they share: an
     in-place restore (or a rerun of a stopped one) finds the archive's lines already at
-    the start of this server's file, or this server's start already at the archive's end."""
+    the start of this server's file, or this server's start already at the archive's end.
+    Searched for by here's first line, at line starts only: a few checks, not one per byte."""
     if here.startswith(archived):
         return here
-    for n in range(min(len(archived), len(here)), 0, -1):
-        if archived.endswith(here[:n]) and (n == len(here) or here[n - 1:n] == b"\n"):
-            return archived + here[n:]
+    if not here:
+        return archived
+    nl = here.find(b"\n")
+    first = here[:nl + 1] if nl >= 0 else here
+    p = archived.find(first)
+    while p != -1:
+        if (p == 0 or archived[p - 1:p] == b"\n") and here.startswith(archived[p:]):
+            return archived[:p] + here
+        p = archived.find(first, p + 1)
     return archived + here
 
 

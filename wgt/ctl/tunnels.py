@@ -290,8 +290,11 @@ def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
                        batch=True, capture=True, errors="surrogateescape")
     if rc != 0:
         raise WgtError(f"can't read {s.name}'s client configs" + (" (unreachable)" if rc == 255 else ""))
-    if NO_DIR in o.split(MARK)[0]:
-        raise WgtError(f"{s.name} has no client folder ({d}: not set up yet?): nothing delivered or retired")
+    # The first client add makes the folder: a server set up (its state names it) with no
+    # clients has none, and that's "no configs". With no state, it isn't wgt's (yet).
+    if NO_DIR in o.split(MARK)[0] and not store.state_get(o.split(MARK)[0], "SERVER_NAME").strip():
+        raise WgtError(f"{s.name} has no client folder and no wgt state ({d}: not set up yet?): "
+                           "nothing delivered or retired")
     head, *chunks = o.split(MARK)
     issued = {}
     kept = set()
