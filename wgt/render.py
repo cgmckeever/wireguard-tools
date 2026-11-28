@@ -329,9 +329,11 @@ def sysctl_lines(cfg: Config, pub_if: str, has_ipv6: bool, accept_ra: Optional[s
     out = ["net.ipv4.ip_forward = 1"]
     if not cfg.ipv6:
         return out
-    out.append("net.ipv6.conf.all.forwarding = 1")
+    # accept_ra first: turning forwarding on drops the routes learned from router
+    # advertisements on any interface whose accept_ra isn't 2 yet.
     if has_ipv6 and accept_ra != "0":   # unreadable counts as "accepts"
         out.append(f"{accept_ra_key(pub_if)} = 2")
+    out.append("net.ipv6.conf.all.forwarding = 1")
     return out
 
 

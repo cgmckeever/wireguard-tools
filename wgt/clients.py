@@ -38,6 +38,21 @@ def valid_name(name: str) -> None:
         raise WgtError(why)
 
 
+def new_name(ctx: Ctx, name: str) -> None:
+    """A name a command is about to create: valid, its device not starting with - (the
+    command line would read it as an option), and not one that differs from an existing
+    device only in case (on a Mac's disk, where wgt-ctl keeps the copies, they'd be one)."""
+    valid_name(name)
+    device = store.device_of(name)
+    if device.startswith("-"):
+        raise WgtError(f"a device name can't start with -: '{name}'")
+    for c in ctx.snap.clients:
+        other = store.device_of(c.name)
+        if other != device and other.lower() == device.lower():
+            raise WgtError(f"'{device}' differs from the device '{other}' only in case: use '{other}', or "
+                           "another name (on a Mac they'd be one folder)")
+
+
 def allowed_list(value: str) -> str:
     """--allowed-ips as a comma list without spaces."""
     return re.sub(r"\s", "", value)
@@ -173,6 +188,10 @@ def issue_client(ctx: Ctx, name: str, ip: str, allowed: str, endpoint: str, old_
     ops.write_wg_conf(ctx)
     apply_peer(ctx, entry, old_pub)
     hand_over(ctx, conf)
+    if old_pub:
+        # A rotate: the old keys are discarded, change copies included (they hold them).
+        ctx.files.drop_copies(conf)
+        ctx.files.drop_copies(ctx.paths.psk(name))
 
 
 def ensure_jump_live(ctx: Ctx, c: store.Client) -> None:
@@ -307,7 +326,7 @@ def cmd_add(ctx: Ctx, words: List[str]) -> None:
         raise WgtError(f"usage: {usage}")
     ops.no_more_words(words[1:], usage)
     name = words[0]
-    valid_name(name)
+    new_name(ctx, name)
     code0, warp0, base = store.split_name(name)
     exit_codes = ctx.args.exit_codes
     warps = warp_choices(ctx.args.warp)
@@ -521,7 +540,7 @@ def cmd_rename(ctx: Ctx, words: List[str]) -> None:
     ops.no_more_words(words[2:], usage)
     old, new = words[0], words[1]
     valid_name(old)
-    valid_name(new)
+    new_name(ctx, new)
     ops.take_lock(ctx)
     ops.require_server(ctx)
     rename_config(ctx, old, new)
@@ -566,6 +585,10 @@ def rename_config(ctx: Ctx, old: str, new: str) -> None:
     # In this order, a stop at any point keeps a disabled config disabled.
     if ctx.snap.is_disabled(old):
         ops.set_disabled(ctx, new, True)
+    held = store.parse_disabled(ctx.files.read(ctx.paths.disabled_all_db))
+    if old in held:     # disable --all's list follows it, so enable --all brings the new name back
+        ctx.files.write(ctx.paths.disabled_all_db, 0o600,
+                        "".join(n + "\n" for n in dict.fromkeys(new if n == old else n for n in held)))
     ops.rename_client(ctx, old, new_c)
     _after_rename(ctx, old, new_c, old_rules)
 
@@ -830,7 +853,8 @@ def cmd_device_rename(ctx: Ctx, words: List[str]) -> None:
     if len(words) != 2:
         raise WgtError(f"usage: {usage}")
     old, new = words
-    valid_name(new)
+    valid_name(old)
+    new_name(ctx, new)
     if store.device_of(old) != old or store.device_of(new) != new:
         raise WgtError(f"a device name has no prefix (usage: {usage})")
     ops.take_lock(ctx)

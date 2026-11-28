@@ -1364,3 +1364,24 @@ def test_setup_keeps_networkd_off_wg0s_rules_and_rollback_takes_it_back(world):
     assert os.stat(world.paths.networkd_file).st_mode & 0o777 == 0o644
     world.run(["rollback"])
     assert not os.path.exists(world.paths.networkd_file)
+
+
+def test_a_rotate_leaves_no_copy_of_the_old_keys(world):
+    import glob
+    world.run(["client", "add", "rot1", "--warp", "off"])
+    conf = next(p for p in glob.glob(os.path.join(world.paths.client_dir, "*.conf")) if p.endswith("rot1.conf"))
+    with open(conf) as f:
+        key = next(line for line in f.read().splitlines() if line.startswith("PrivateKey"))
+    world.run(["client", "rotate", "rot1"])
+    for d, _, names in os.walk(world.paths.backup_dir):
+        for n in names:
+            with open(os.path.join(d, n), errors="replace") as f:
+                assert key not in f.read(), os.path.join(d, n)
+
+
+def test_a_name_that_differs_only_in_case_is_refused(world):
+    world.run(["client", "add", "casey", "--warp", "off"])
+    with pytest.raises(WgtError, match="only in case"):
+        world.run(["client", "add", "Casey", "--warp", "off"])
+    with pytest.raises(WgtError, match="only in case"):
+        world.run(["client", "add", "warp.CASEY"])

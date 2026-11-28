@@ -57,9 +57,11 @@ def start_unit(ctx: Ctx, ifc: str, changed: bool, ask: bool = True, agreed: bool
         if ask:
             ops.confirm(ctx, f"Bring up {ifc} now?", default_yes=True)   # the setup is useless without it
         # Restart, not enable --now: a wg-quick unit stays "active" with its link gone
-        # (wg-quick down by hand), and a start would then do nothing.
-        r.run(["systemctl", "enable", unit])
+        # (wg-quick down by hand), and a start would then do nothing. Up first: a failed
+        # enable (a broken symlink, /etc full) must not leave every client offline.
         r.run(["systemctl", "restart", unit])
+        if not r.attempt(["systemctl", "enable", unit]):
+            ctx.out.warn(f"{unit} is up, but couldn't be enabled at boot: systemctl enable {unit}")
         enabled = True
     elif changed:
         if not agreed:

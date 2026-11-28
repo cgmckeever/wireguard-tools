@@ -48,12 +48,24 @@ def restore_history(ctx: Ctx, archive: str, members: List[str]) -> None:
                         here = f.read()
                 except OSError:
                     here = b""
-                body = body + here
+                body = join_history(body, here)
             elif os.path.exists(path):
                 continue
             write_private(path, body.decode("utf-8", errors="surrogateescape"))   # the same bytes back
     if p in members:
         ctx.out.info(f"history: the archive's kept, ahead of this server's ({p})")
+
+
+def join_history(archived: bytes, here: bytes) -> bytes:
+    """The archive's history ahead of this server's, without the part they share: an
+    in-place restore (or a rerun of a stopped one) finds the archive's lines already at
+    the start of this server's file, or this server's start already at the archive's end."""
+    if here.startswith(archived):
+        return here
+    for n in range(min(len(archived), len(here)), 0, -1):
+        if archived.endswith(here[:n]) and (n == len(here) or here[n - 1:n] == b"\n"):
+            return archived + here[n:]
+    return archived + here
 
 
 def check_archive(archive: str, paths: Paths) -> List[str]:
@@ -156,7 +168,13 @@ def cmd_backup(ctx: Ctx, words: List[str]) -> None:
         os.makedirs(dest_dir, mode=0o700, exist_ok=True)
         old_umask = os.umask(0o077)
         try:
-            ctx.runner.run(["tar", "-czf", archive, "-P", *sources, *history])
+            # GNU tar exits 1 for "file changed as we read it": the history, appended to by a
+            # watchdog meanwhile. The archive is whole; only a higher code is a failure.
+            rc, _ = ctx.runner.run(["tar", "-czf", archive, "-P", *sources, *history], check=False)
+            if rc > 1:
+                raise WgtError(f"tar failed (exit {rc}) writing {archive}")
+            if rc == 1:
+                ctx.out.info("a file changed while it was archived (the history, as a watchdog wrote): kept as read")
         finally:
             os.umask(old_umask)
         os.chmod(archive, 0o600)

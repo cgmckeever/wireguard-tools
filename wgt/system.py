@@ -165,7 +165,8 @@ def history_context(argv: Sequence[str], env: Mapping[str, str]) -> str:
 def history_line(tag: str, msg: str, context: str, when: Optional[float] = None) -> str:
     """One line of the history: UTC time, tag, what happened, [who]."""
     stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(when))
-    return f"{stamp} {tag}: {' '.join(msg.split())}  [{context}]\n"
+    # One line each, the command's own words too (a label with a newline can't forge a line).
+    return f"{stamp} {tag}: {' '.join(msg.split())}  [{' '.join(context.split())}]\n"
 
 
 def history_files(path: str) -> List[str]:
@@ -500,6 +501,14 @@ class Files:
             return
         shutil.rmtree(path)
 
+    def drop_copies(self, path: str) -> None:
+        """Delete <path>'s change copies only (a rotate's old keys), keeping the file
+        and its backup record."""
+        d = self.change_dir(path)
+        if os.path.isdir(d):
+            base = os.path.basename(path)
+            self.remove(*[os.path.join(d, n) for n in os.listdir(d) if is_copy_of(n, base)])
+
     def forget(self, path: str) -> None:
         """Delete a file these tools created, its change copies and its backup
         record (the copies may hold keys; rollback has nothing to restore)."""
@@ -528,7 +537,10 @@ class Files:
             if self.runner.dry_run:
                 self.out.info(f"[dry-run] would restore {path} from {orig}")
             else:
-                shutil.copy2(orig, path)
+                # Beside it, then renamed: a stop mid-copy never leaves a truncated wg0.conf.
+                tmp = f"{path}.wgt-restore"
+                shutil.copy2(orig, tmp)
+                os.replace(tmp, path)
                 self.out.info(f"restored {path} from {orig}")
         else:
             self.out.warn(f"original backup {orig} is missing; left {path} as is")

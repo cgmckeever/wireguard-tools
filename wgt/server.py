@@ -58,21 +58,31 @@ def install_packages(ctx: Ctx) -> None:
         ctx.out.info("packages present")
         return
     ctx.runner.step(f"Install packages: {' '.join(missing)}", f"apt-get remove {' '.join(missing)}")
-    ctx.runner.run(["apt-get", "update"])
-    ctx.runner.run(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y",
+    # A fresh VPS's unattended-upgrades often holds dpkg's lock for a while: wait for it.
+    wait = ["-o", "DPkg::Lock::Timeout=300"]
+    ctx.runner.run(["apt-get"] + wait + ["update"])
+    ctx.runner.run(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get"] + wait + ["install", "-y",
                     "--no-install-recommends"] + missing)
 
 
 def guard_default_route(ctx: Ctx) -> None:
-    """Abort (and stop warp) if the default route moved: SSH depends on it."""
+    """Abort (and stop warp) if the default route went into one of wgt's own interfaces
+    (WARP, wg0, a jump): SSH depends on the real one. A default route that moved to
+    another real gateway (the provider's DHCP, a network change) is recorded instead:
+    nothing in wgt could ever record it again, and every setup would stop here."""
     if ctx.runner.dry_run:
         return
     rec = store.state_get(ctx.snap.state, "DEFAULT_ROUTE")
     now = host.default_route(ctx.runner)
-    if host.route_key(now) != host.route_key(rec):
-        ctx.out.warn(f"default route changed (was: {rec}, now: {now})")
+    if host.route_key(now) == host.route_key(rec):
+        return
+    dev = host.route_dev(now) if now else ""
+    if not now or dev in (ctx.cfg.WARP_IF, ctx.cfg.WG_IF) or dev.startswith(("px-", "wx-")):
+        ctx.out.warn(f"default route changed (was: {rec}, now: {now or 'none'})")
         ctx.runner.run(["systemctl", "stop", f"wg-quick@{ctx.cfg.WARP_IF}"], check=False)
         raise WgtError("default route changed; investigate before re-running")
+    ctx.out.warn(f"the default route moved to another gateway (was: {rec}, now: {now}): recorded")
+    ops.state_set(ctx, "DEFAULT_ROUTE", now)
 
 
 def link_wgt(ctx: Ctx) -> None:
@@ -687,6 +697,14 @@ def cmd_rollback(ctx: Ctx, words: List[str]) -> None:
         ctx.out.warn("--purge also deletes the WARP accounts, server and device keys, configs and "
                      "jumps (irreversible)")
     ops.confirm_then_lock(ctx, "Proceed with rollback?")
+    # Through a lost ssh session (stopping wg0 can be what drops it): a rollback killed
+    # part way would leave rules and forwarding behind on a server still marked set up.
+    with ops.ignoring(signal.SIGHUP):
+        _rollback_steps(ctx)
+
+
+def _rollback_steps(ctx: Ctx) -> None:
+    cfg = ctx.cfg
     state = ctx.snap.state   # the host facts, before the steps below reload ctx.snap
     _stop_everything(ctx)
     _remove_rules(ctx)
@@ -773,9 +791,20 @@ def _restore_host_files(ctx: Ctx) -> None:
         if now == set_to:
             ctx.runner.run(["hostnamectl", "set-hostname", orig])
             ctx.out.info(f"hostname {now} -> {orig}")
+            # setup's own edit undone in the file as it is now, not an old copy put back:
+            # what was added to /etc/hosts since (cloud-init, other tools) stays.
+            hosts = store.read_text(ctx.paths.hosts_file)
+            if hosts is not None:
+                back = hosts
+                for new, old in ((set_to, orig), (set_to.split(".")[0], orig.split(".")[0])):
+                    back = re.sub(rf"(?<![\w.-]){re.escape(new)}(?![\w-])", old, back)
+                if back != hosts:
+                    ctx.files.write(ctx.paths.hosts_file, 0o644, back)
         elif now != orig:
             ctx.out.warn(f"hostname is {now}, not the {set_to} setup set: left as is (it was {orig})")
-    ctx.files.restore_original(ctx.paths.hosts_file, remove_new=False)
+    else:
+        # Set up before the names were recorded: only the copy setup took can put it back.
+        ctx.files.restore_original(ctx.paths.hosts_file, remove_new=False)
     ctx.files.restore_original(os.path.join(ctx.paths.cloud_cfg_dir, HOSTNAME_CFG), remove_new=True)
     ops.state_unset(ctx, ORIG_HOSTNAME, SET_HOSTNAME)
 

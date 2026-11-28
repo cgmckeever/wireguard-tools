@@ -516,6 +516,16 @@ def test_rollback_puts_the_hosts_file_back(make_ctx, tmp_path, monkeypatch):
     assert "oldname" in hosts.read_text()
 
 
+def test_rollback_reverses_setups_hosts_edit_and_keeps_later_lines(make_ctx):
+    ctx = make_ctx()
+    ops.state_set(ctx, "ORIG_HOSTNAME", "racknerd-1a2b")
+    ops.state_set(ctx, "SET_HOSTNAME", "boba")   # make_ctx's host is boba
+    hosts = Path(ctx.paths.hosts_file)
+    hosts.write_text("127.0.0.1 localhost\n127.0.1.1 boba\n10.0.0.5 added-since\n")
+    srv._restore_host_files(ctx)
+    assert hosts.read_text() == "127.0.0.1 localhost\n127.0.1.1 racknerd-1a2b\n10.0.0.5 added-since\n"
+
+
 def test_rollback_puts_back_the_hostname_setup_set(make_ctx):
     ctx = make_ctx()
     ops.state_set(ctx, "ORIG_HOSTNAME", "racknerd-1a2b")

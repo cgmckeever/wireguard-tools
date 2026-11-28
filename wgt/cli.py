@@ -4,6 +4,7 @@ modules; `wgt log` and the hidden `wgt debug` live here too."""
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from typing import Callable, List, Optional
@@ -153,7 +154,7 @@ def cmd_history(ctx: Ctx, words: List[str]) -> None:
     count = _line_count(words, "wgt history [lines] [--all] [-f|--step]")
     lines = system.read_history(ctx.paths.history_file)
     if not (ctx.args.all or (stepping and not words)):
-        lines = lines[-int(count):]
+        lines = lines[len(lines) - int(count):] if int(count) else []     # 0: none, as wgt log 0
     if not lines and not ctx.args.follow:
         ctx.out.info(f"no history yet ({ctx.paths.history_file}): it starts with the next change")
         return
@@ -231,13 +232,28 @@ def run_watchdog(args: Args, rest: List[str], out: Out) -> int:
         raise WgtError("must run as root")
     quick = host.Facts(kernel_ipv6=host.ipv6_on_quick(), has_ipv6=False,
                        hostname="", routes4="", default_route="")
+    last = f"/run/wireguard-tools.{tag}.error"     # the error last put in the history
     try:
         ctx = load(args, env={}, facts=quick)
-        return command("watchdog")(ctx, rest) or 0
+        rc = command("watchdog")(ctx, rest) or 0
+        with contextlib.suppress(OSError):
+            os.remove(last)                         # working again: the next error is news
+        return rc
     except Exception as e:   # a timer job must log, not crash (a bad database line too: `wgt log` shows it)
         r = Runner()
         r.history_file = Paths().history_file
-        system.journal(r, error_tag(tag), f"error: {type(e).__name__}: {e}")
+        msg = f"error: {type(e).__name__}: {e}"
+        try:
+            with open(last, encoding="utf-8") as f:
+                seen = f.read() == msg
+        except OSError:
+            seen = False
+        if seen:   # every 10s: the journal has each, the history the first (and a changed one)
+            r.attempt(["logger", "-t", error_tag(tag), msg])
+        else:
+            system.journal(r, error_tag(tag), msg)
+            with contextlib.suppress(OSError), open(last, "w", encoding="utf-8") as f:
+                f.write(msg)
         out.error(f"{type(e).__name__}: {e}")
         return 1
 
