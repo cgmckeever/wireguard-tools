@@ -4,16 +4,16 @@ $ TPK_DRY_RUN=1 tpk-ctl home test
 --- stdout
 FAIL  no link to vps yet (tpk-ctl home.vps link)
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN (dry run: not tried)
 ==> puck (pi@home.local)
 ==> [dry-run] on pi@home.local: puck.sh test
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> puck: the link to boba (wgpk_boba)
 ==> [dry-run] on pi@home.local: puck.sh test-link
 ==> gateway boba (root@boba.test)
 ==> [dry-run] on root@boba.test: gateway.sh test
-==> gateway: vps (<T>/store/fleet/pucks/home/gateways/vps.conf)
+==> gateway: vps (<T>/store/fleet/appliances/home/puck/gateways/vps.conf)
 ==> (dry run: nothing was tested)
 --- calls
 --- files

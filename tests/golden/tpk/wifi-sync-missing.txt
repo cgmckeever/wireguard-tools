@@ -3,9 +3,9 @@ $ tpk-ctl home wifi sync
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
-tpk-ctl: no Wi-Fi list for home: cp <T>/repo/appliances/tunnel-puck/examples/puck.wifi.conf.example <T>/store/fleet/pucks/home/wifi.conf (or tpk-ctl new makes it), and fill it in
+tpk-ctl: no Wi-Fi list for home: cp <T>/repo/appliances/wifi.conf.example <T>/store/fleet/appliances/home/wifi.conf (or tpk-ctl new makes it), and fill it in
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 --- files

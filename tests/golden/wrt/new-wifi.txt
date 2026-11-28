@@ -3,26 +3,33 @@ $ wrt-ctl new r2 10.0.0.1 --wifi
 --- exit 0
 --- stdout
 --- stderr
-==> made <T>/store/fleet/openwrt/r2/router.conf
-==> made <T>/store/fleet/openwrt/r2/wifi.conf: one name::password per line, most preferred first
+==> made <T>/store/fleet/appliances/r2/router/router.conf
+==> made <T>/store/fleet/appliances/r2/wifi.conf: one name::password per line, most preferred first
 ==> no configs in <T>/store/devices/r2/config yet: wrt-ctl r2 add <server> makes one
 ==> then: wrt-ctl r2 check, init, sync
 --- calls
 --- files
-store/fleet/openwrt/r2/router.conf:
+store/fleet/appliances/r2/router/router.conf:
 # wrt-ctl settings for one OpenWrt router: an OpenWrt router as a WireGuard client router.
 # The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
 # that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
 SSH="root@10.0.0.1"           # how ssh reaches it: root, with your key
-store/fleet/openwrt/r2/wifi.conf:
-# An OpenWrt router's Wi-Fi list, for wrt-ctl: ~/wg-tunnels/fleet/openwrt/<router>/wifi.conf
-# (wrt-ctl new <router> --wifi makes it; wrt-ctl keeps it mode 600: it holds passwords), then:
-#   bin/wrt-ctl <router> wifi sync
+store/fleet/appliances/r2/wifi.conf:
+# An appliance's Wi-Fi list: ~/wg-tunnels/fleet/appliances/<name>/wifi.conf, one per box
+# whatever its roles (a puck, a router, or both). tpk-ctl new --wifi or wrt-ctl new --wifi
+# makes it; both keep it mode 600: it holds passwords. Then either one syncs it, to the
+# same result:
+#   bin/tpk-ctl <name> wifi sync          (tpk-ctl <name> all syncs it too)
+#   bin/wrt-ctl <name> wifi sync
 #
 # One network per line, name::password, most preferred first. Only the first ::
 # splits, so a password (8 to 63 characters) may hold anything else; spaces count,
-# at the ends too. An empty password is an open network. Travelmate joins the highest
-# on the list in range. With no uplink yet, init joins the first one by itself.
+# at the ends too. An empty password is an open network. Among networks in range,
+# the box joins the highest on the list; ethernet still wins when plugged in. On an
+# OpenWrt box, Travelmate runs the list, and with no uplink yet, init joins the first
+# network by itself. On a Pi, sync removes networks it saved that aren't on the list
+# (except the one in use); others, like Imager's, are left alone.
 #
-# HotelGuest::
-# HomeNetwork::hunter2hunter2
+# MomsHouse::hunter2hunter2
+# MomsHouse-5G::hunter2hunter2
+# CafeGuest::

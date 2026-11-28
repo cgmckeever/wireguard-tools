@@ -3,8 +3,8 @@ $ TPK_YES=1 tpk-ctl home.boba client iphone
 --- exit 0
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> made home.iphone on boba; wgt-ctl put it in ~/wg-tunnels/devices/iphone/config/ (or: bin/wgt-ctl boba client show home.iphone --qr)
 --- calls
 wgt-ctl boba client add iphone --exit home --warp off --no-qr --yes

@@ -22,7 +22,7 @@ def _reply(kind, key, out, rc=0):
 
 def _wifi(text):
     def setup(b):
-        (b.store / "fleet" / "openwrt" / "r1" / "wifi.conf").write_text(text)
+        (b.store / "fleet" / "appliances" / "r1" / "wifi.conf").write_text(text)
     return setup
 
 

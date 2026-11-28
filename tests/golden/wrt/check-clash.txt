@@ -4,7 +4,7 @@ $ wrt-ctl r1 check
 --- stdout
 CLASH x
 --- stderr
-==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 ==> fix each CLASH above first
 --- calls
 ssh root@r1.lan ()

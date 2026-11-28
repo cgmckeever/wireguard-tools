@@ -2,12 +2,12 @@
 $ tpk-ctl mom config
 --- exit 0
 --- stdout
-puck: <T>/store/fleet/pucks/mom/puck.conf
+puck: <T>/store/fleet/appliances/mom/puck/puck.conf
   SSH_LAN         pi@mom.local
   SSH_CLOUDFLARE  (empty)
   CF_TOKEN_FILE   (empty)
 --- stderr
-==> puck: mom (<T>/store/fleet/pucks/mom/puck.conf)
+==> puck: mom (<T>/store/fleet/appliances/mom/puck/puck.conf)
 ==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
 ==> note: mom serves no gateway yet: tpk-ctl mom gateway add <gateway>
 ==> settings look complete

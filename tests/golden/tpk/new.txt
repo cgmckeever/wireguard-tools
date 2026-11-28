@@ -3,23 +3,23 @@ $ tpk-ctl new kid
 --- exit 0
 --- stdout
 --- stderr
-==> made <T>/store/fleet/pucks/kid/puck.conf: fill it in, then bin/tpk-ctl kid config
+==> made <T>/store/fleet/appliances/kid/puck/puck.conf: fill it in, then bin/tpk-ctl kid config
 ==> then: tpk-ctl kid init (1.2c), and tpk-ctl kid gateway add <gateway> for each gateway it serves (2.1)
 --- calls
 --- files
-store/fleet/pucks/kid/puck.conf:
+store/fleet/appliances/kid/puck/puck.conf:
 # tunnel-puck settings for one puck: the puck itself. Make yours with
-# bin/tpk-ctl new (or copy this file to ~/wg-tunnels/fleet/pucks/<name>/puck.conf)
+# bin/tpk-ctl new (or copy this file to ~/wg-tunnels/fleet/appliances/<name>/puck/puck.conf)
 # and fill it in. The name is the puck's: up to 10 of a-z, 0-9 and -, starting
-# with a letter, e.g. fleet/pucks/home/puck.conf. Shell syntax: NAME="value".
+# with a letter, e.g. fleet/appliances/home/puck/puck.conf. Shell syntax: NAME="value".
 # bin/tpk-ctl reads it on your computer: tpk-ctl <name> <command> (the name
 # can be left out while there's only one). No secrets go in here: the Cloudflare
 # token stays in its own file.
 #
 # Each gateway the puck serves (the WireGuard server your clients connect to) has
-# its own file, fleet/pucks/<name>/gateways/<gateway>.conf (puck.gateway.conf.example):
+# its own file, fleet/appliances/<name>/puck/gateways/<gateway>.conf (puck.gateway.conf.example):
 # tpk-ctl <name> gateway add <gateway> makes it. The Wi-Fi list, if any, is
-# fleet/pucks/<name>/wifi.conf (puck.wifi.conf.example).
+# fleet/appliances/<name>/wifi.conf (appliances/wifi.conf.example: one list per box, whatever its roles).
 
 # tpk-ctl reaches the puck the first way that answers, and says which it used:
 #   1. SSH_LAN, on your home network while you build it

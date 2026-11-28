@@ -3,6 +3,6 @@ $ tpk-ctl nobody config
 --- exit 1
 --- stdout
 --- stderr
-tpk-ctl: no puck 'nobody': <T>/store/fleet/pucks/nobody/puck.conf doesn't exist (configured: home mom)
+tpk-ctl: no puck 'nobody': <T>/store/fleet/appliances/nobody/puck/puck.conf doesn't exist (configured: home mom)
 --- calls
 --- files

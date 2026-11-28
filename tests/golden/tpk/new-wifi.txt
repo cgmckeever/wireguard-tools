@@ -3,24 +3,24 @@ $ tpk-ctl new kid --wifi
 --- exit 0
 --- stdout
 --- stderr
-==> made <T>/store/fleet/pucks/kid/puck.conf: fill it in, then bin/tpk-ctl kid config
-==> made <T>/store/fleet/pucks/kid/wifi.conf: one name::password per line, most preferred first
+==> made <T>/store/fleet/appliances/kid/puck/puck.conf: fill it in, then bin/tpk-ctl kid config
+==> made <T>/store/fleet/appliances/kid/wifi.conf: one name::password per line, most preferred first
 ==> then: tpk-ctl kid init (1.2c), and tpk-ctl kid gateway add <gateway> for each gateway it serves (2.1)
 --- calls
 --- files
-store/fleet/pucks/kid/puck.conf:
+store/fleet/appliances/kid/puck/puck.conf:
 # tunnel-puck settings for one puck: the puck itself. Make yours with
-# bin/tpk-ctl new (or copy this file to ~/wg-tunnels/fleet/pucks/<name>/puck.conf)
+# bin/tpk-ctl new (or copy this file to ~/wg-tunnels/fleet/appliances/<name>/puck/puck.conf)
 # and fill it in. The name is the puck's: up to 10 of a-z, 0-9 and -, starting
-# with a letter, e.g. fleet/pucks/home/puck.conf. Shell syntax: NAME="value".
+# with a letter, e.g. fleet/appliances/home/puck/puck.conf. Shell syntax: NAME="value".
 # bin/tpk-ctl reads it on your computer: tpk-ctl <name> <command> (the name
 # can be left out while there's only one). No secrets go in here: the Cloudflare
 # token stays in its own file.
 #
 # Each gateway the puck serves (the WireGuard server your clients connect to) has
-# its own file, fleet/pucks/<name>/gateways/<gateway>.conf (puck.gateway.conf.example):
+# its own file, fleet/appliances/<name>/puck/gateways/<gateway>.conf (puck.gateway.conf.example):
 # tpk-ctl <name> gateway add <gateway> makes it. The Wi-Fi list, if any, is
-# fleet/pucks/<name>/wifi.conf (puck.wifi.conf.example).
+# fleet/appliances/<name>/wifi.conf (appliances/wifi.conf.example: one list per box, whatever its roles).
 
 # tpk-ctl reaches the puck the first way that answers, and says which it used:
 #   1. SSH_LAN, on your home network while you build it
@@ -35,17 +35,21 @@ SSH_LAN="pi@tunnel-puck.local"      # user@name of the puck on your home network
 # drop-off, the puck must be power-cycled, or brought home.
 SSH_CLOUDFLARE=""                   # e.g. ssh.puck.example.com, a hostname on your Cloudflare domain
 CF_TOKEN_FILE="$HOME/.config/tunnel-puck/cloudflared.token"    # with SSH_CLOUDFLARE: the tunnel token alone, mode 600
-store/fleet/pucks/kid/wifi.conf:
-# A puck's Wi-Fi list. Copy to ~/wg-tunnels/fleet/pucks/<puck>/wifi.conf (or tpk-ctl
-# new makes it; tpk-ctl keeps it mode 600: it holds passwords), then:
-#   bin/tpk-ctl <puck> wifi sync          (tpk-ctl <puck> all syncs it too)
+store/fleet/appliances/kid/wifi.conf:
+# An appliance's Wi-Fi list: ~/wg-tunnels/fleet/appliances/<name>/wifi.conf, one per box
+# whatever its roles (a puck, a router, or both). tpk-ctl new --wifi or wrt-ctl new --wifi
+# makes it; both keep it mode 600: it holds passwords. Then either one syncs it, to the
+# same result:
+#   bin/tpk-ctl <name> wifi sync          (tpk-ctl <name> all syncs it too)
+#   bin/wrt-ctl <name> wifi sync
 #
 # One network per line, name::password, most preferred first. Only the first ::
 # splits, so a password (8 to 63 characters) may hold anything else; spaces count,
 # at the ends too. An empty password is an open network. Among networks in range,
-# the puck joins the highest on the list; ethernet still wins when plugged in. On
-# sync, networks tunnel-puck saved that aren't on this list are removed (except
-# the one in use); others, like Imager's, are left alone.
+# the box joins the highest on the list; ethernet still wins when plugged in. On an
+# OpenWrt box, Travelmate runs the list, and with no uplink yet, init joins the first
+# network by itself. On a Pi, sync removes networks it saved that aren't on the list
+# (except the one in use); others, like Imager's, are left alone.
 #
 # MomsHouse::hunter2hunter2
 # MomsHouse-5G::hunter2hunter2

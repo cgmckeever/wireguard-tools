@@ -3,7 +3,7 @@ $ TPK_DRY_RUN=1 tpk-ctl home gateway add dengar
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-tpk-ctl: a dry run doesn't make settings files: make <T>/store/fleet/pucks/home/gateways/dengar.conf first (from <T>/repo/appliances/tunnel-puck/examples/puck.gateway.conf.example)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+tpk-ctl: a dry run doesn't make settings files: make <T>/store/fleet/appliances/home/puck/gateways/dengar.conf first (from <T>/repo/appliances/tunnel-puck/examples/puck.gateway.conf.example)
 --- calls
 --- files

@@ -3,7 +3,7 @@ $ TPK_YES=1 tpk-ctl home shutdown
 --- exit 0
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 ==> home is shutting down: unplug it once its activity light has stopped (about 10 seconds)
 --- calls

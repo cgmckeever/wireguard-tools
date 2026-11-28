@@ -3,7 +3,7 @@ $ WRT_YES=1 wrt-ctl r1 remove dengar
 --- exit 1
 --- stdout
 --- stderr
-==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 wrt-ctl: wrt-ctl r1 remove <server> <config> (the config's name on that server, as wgt-ctl <server> client lists it)
 --- calls
 --- files

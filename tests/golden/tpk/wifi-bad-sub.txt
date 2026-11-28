@@ -3,7 +3,7 @@ $ tpk-ctl home wifi frob
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 tpk-ctl: tpk-ctl wifi [list] | add <name> | remove <name>|all | sync
 --- calls

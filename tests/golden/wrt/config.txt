@@ -2,7 +2,7 @@
 $ wrt-ctl r1 config
 --- exit 0
 --- stdout
-router: <T>/store/fleet/openwrt/r1/router.conf
+router: <T>/store/fleet/appliances/r1/router/router.conf
   SSH             root@r1.lan
   wifi.conf       (none: ethernet only)
 tunnels, from <T>/store/devices/r1/config:
@@ -10,6 +10,6 @@ tunnels, from <T>/store/devices/r1/config:
   wg_dengar_wpchi  dengar.warp.chi-us.r1.conf
   wg_proton_ch802  proton.chicago-US-IL-802.r1.conf
 --- stderr
-==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 --- files

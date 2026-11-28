@@ -67,7 +67,7 @@ def cmd_new(session, args: List[str]) -> None:
     if wifi:
         if os.path.exists(w):
             die(f"{shown(w)} already exists")
-        _copy_private(os.path.join(session.examples, "puck.wifi.conf.example"), w)
+        _copy_private(home.wifi_example(session.repo), w)
         log(f"made {shown(w)}: one name::password per line, most preferred first")
     log(f"then: tpk-ctl {name} init (1.2c), and tpk-ctl {name} gateway add <gateway> for each gateway it serves (2.1)")
 
@@ -188,7 +188,7 @@ class PuckCmds(Status):
         network), most preferred first; # starts a comment. Kept mode 600: it holds passwords."""
         file = wifi_file(self.puck_name)
         if not os.access(file, os.R_OK):
-            die(f"no Wi-Fi list for {self.puck_name}: cp {shown(self.examples)}/puck.wifi.conf.example {shown(file)} "
+            die(f"no Wi-Fi list for {self.puck_name}: cp {shown(home.wifi_example(self.repo))} {shown(file)} "
                 "(or tpk-ctl new makes it), and fill it in")
         os.chmod(file, 0o600)
         kept = []

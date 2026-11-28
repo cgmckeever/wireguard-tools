@@ -5,7 +5,7 @@ $ tpk-ctl home check
 PASS  Debian
 INFO  the ethernet port is the uplink
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 ==> nothing on the puck clashes with tunnel-puck
 --- calls

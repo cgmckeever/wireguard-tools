@@ -8,9 +8,9 @@ PASS  the gateway's end
 PASS  the LAN-only jump home-l sends the puck's LAN into it: 192.168.3.0/24
 PASS  clients exit from the puck's network: 203.0.113.7 (wgt jump test home, without WARP)
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-==> <T>/store/fleet/pucks/home/gateways/boba.conf exists: using it
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> <T>/store/fleet/appliances/home/puck/gateways/boba.conf exists: using it
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
 ==> puck: WireGuard and its key (wgpk_boba)
 ==> gateway: the link wgpk_home

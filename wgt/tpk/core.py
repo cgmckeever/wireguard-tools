@@ -2,7 +2,7 @@
 checks. Everything here runs on this computer; reach.py is how it gets to the
 puck and the gateways.
 
-A puck's settings are fleet/pucks/<puck>/puck.conf in the store (wgt/ctl/home.py),
+A puck's settings are fleet/appliances/<puck>/puck/puck.conf in the store (wgt/ctl/home.py),
 plus one gateways/<gateway>.conf per gateway it serves and an optional wifi.conf.
 They're NAME="value" lines (shell syntax, so they read the same on the puck
 side's scripts), read strictly: a comment, a blank line or one assignment per
@@ -184,33 +184,37 @@ def save_setting(path: str, key: str, value: str) -> None:
 
 # --- the store ---
 
-def pucks_dir() -> str:
+def _store(fn, *args) -> str:
     try:
-        return home.pucks_dir()
+        return fn(*args)
     except WgtError as e:
         raise Stop(1, f"{PROG}: {e}") from None
 
 
 def puck_file(puck: str) -> str:
-    return os.path.join(pucks_dir(), puck, "puck.conf")
+    return os.path.join(_store(home.puck_dir, puck), "puck.conf")
 
 
 def wifi_file(puck: str) -> str:
-    return os.path.join(pucks_dir(), puck, "wifi.conf")
+    """The box's Wi-Fi list (fleet/appliances/<puck>/wifi.conf), the same one wrt-ctl reads."""
+    return _store(home.appliance_wifi, puck)
 
 
 def gateway_file(puck: str, gw: str) -> str:
-    return os.path.join(pucks_dir(), puck, "gateways", f"{gw}.conf")
+    return os.path.join(_store(home.puck_dir, puck), "gateways", f"{gw}.conf")
 
 
 def pucks() -> List[str]:
-    """The configured pucks: those with a puck.conf, in the shell's glob order."""
-    d = pucks_dir()
-    return sorted((n for n in _listing(d) if os.path.exists(os.path.join(d, n, "puck.conf"))), key=_glob_key)
+    """The configured pucks: appliances with a puck/puck.conf, in the shell's glob order."""
+    try:
+        names = home.with_role("puck")
+    except WgtError as e:
+        raise Stop(1, f"{PROG}: {e}") from None
+    return sorted(names, key=_glob_key)
 
 
 def gateways_of(puck: str) -> List[str]:
-    d = os.path.join(pucks_dir(), puck, "gateways")
+    d = os.path.join(_store(home.puck_dir, puck), "gateways")
     return sorted((n[:-5] for n in _listing(d) if n.endswith(".conf")), key=_glob_key)
 
 

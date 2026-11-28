@@ -7,13 +7,16 @@ up to date: change it through them rather than by hand.
 - `servers/<server>/`: one server each. `login` is how `wgt-ctl` reaches it,
   `backups/` holds archives fetched from it (they hold private keys), and
   `carriers/` holds jump files waiting to be pushed to it.
-- `pucks/<puck>/`: tunnel-puck's settings for one puck, a small computer (or an
-  OpenWrt router) on a friend's home network that a server's clients can exit through.
-- `openwrt/<device>/`: `wrt-ctl`'s settings for one OpenWrt router that routes its
-  LAN through WireGuard: `router.conf` (how to reach it) and `wifi.conf`
-  (`name::password` lines), with `backups/` for copies of its settings
-  (they hold private keys). Its tunnels are that device's configs in
-  `../devices/<device>/config/`.
+- `appliances/<name>/`: one box you own and place (a Raspberry Pi, an OpenWrt
+  router), whatever it does:
+  - `README.md`: your notes about it; `tpk-ctl` and `wrt-ctl` keep one marked block
+    in it (model, OS, ports, roles), and leave the rest alone.
+  - `wifi.conf`: its Wi-Fi, `name::password` lines, one list whatever its roles.
+  - `puck/`: it's a tunnel-puck (`tpk-ctl`): `puck.conf`, and `gateways/<gateway>.conf`
+    for each server whose clients can exit through it.
+  - `router/`: it routes its LAN through WireGuard (`wrt-ctl`): `router.conf` (how to
+    reach it), and `backups/` for copies of its settings (they hold private keys). Its
+    tunnels are that device's configs in `../devices/<name>/config/`.
 - `device-list.json`: each device's static number, the same on every server.
 
 The client configs the servers issue go to `../devices/<device>/config/`

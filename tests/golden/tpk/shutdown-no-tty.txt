@@ -3,7 +3,7 @@ $ tpk-ctl home shutdown
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 Power off home? Away from home, someone must unplug and replug it to bring it back. [y/N] (no terminal to answer on: no)
 tpk-ctl: stopped; the puck is still on

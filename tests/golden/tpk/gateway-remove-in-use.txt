@@ -3,8 +3,8 @@ $ TPK_YES=1 tpk-ctl home gateway remove boba
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 tpk-ctl: can't reach home: SSH_LAN (pi@home.local) didn't answer, nor did its links (not counting the one to boba, which this takes down), and there's no emergency door (SSH_CLOUDFLARE)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 255

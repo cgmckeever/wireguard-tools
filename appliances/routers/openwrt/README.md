@@ -67,7 +67,7 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
 From the checkout's top folder:
 
 ```sh
-bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/openwrt/fruitsalad-tm/router.conf
+bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/appliances/fruitsalad-tm/router/router.conf
 bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
 bin/wrt-ctl fruitsalad-tm init                 # packages; the network restarts once for WireGuard
 bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); then sync
@@ -98,7 +98,7 @@ and back in: a new page shows from the next login.
 
 | Command | Does |
 |---|---|
-| `new <router> [<address>] [--wifi]` | its settings, `fleet/openwrt/<router>/router.conf` (and `wifi.conf`) |
+| `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |
 | `config` | the settings, and the tunnels the device's configs make |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi |
 | `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
@@ -108,7 +108,7 @@ and back in: a new page shows from the next login.
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none |
 | `killswitch [on\|off]` | the blackhole on or off; no argument: which it is |
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
-| `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/openwrt/<router>/wifi.conf` (`name::password` lines, most preferred first) |
+| `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` (`name::password` lines, most preferred first) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
 
@@ -150,9 +150,8 @@ LAN. They keep out of each other's way:
   and no tunnel, it has no internet (its link goes down too).
 - **Every uplink is in the wan zone** ([the shared code](#the-shared-code)), so either
   tool's Wi-Fi uplink, or the wan port, serves both.
-- **One of them runs the Wi-Fi list:** both would edit Travelmate's list of uplinks.
-  Give the router a `wifi.conf` in one place only (`fleet/openwrt/<router>/` or
-  `fleet/pucks/<puck>/`); `tpk-ctl check` warns about Travelmate uplinks it didn't make.
+- **One Wi-Fi list:** the box's `fleet/appliances/<name>/wifi.conf`, which both tools
+  read and sync to the same result (Travelmate's uplinks named the same whichever runs).
 - **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
 - **Names:** the router has a device name for wrt (`glmini1`) and a puck name for
   tpk-ctl (`glmini1` too, here); its puck name is 10 characters at most, as any puck's.
@@ -192,4 +191,4 @@ wrt's `wr_*`).
   if they take the default route (`check` says so), or rename one whose name a
   config's tunnel would take (`sync` refuses it); keep a copy
   first: `sysupgrade -b` on the router makes an archive of every setting; keep it
-  in `fleet/openwrt/<router>/backups/` (it holds private keys).
+  in `fleet/appliances/<router>/router/backups/` (it holds private keys).

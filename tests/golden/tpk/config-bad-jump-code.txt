@@ -2,11 +2,11 @@
 $ tpk-ctl home.boba config
 --- exit 1
 --- stdout
-puck: <T>/store/fleet/pucks/home/puck.conf
+puck: <T>/store/fleet/appliances/home/puck/puck.conf
   SSH_LAN         pi@home.local
   SSH_CLOUDFLARE  (empty)
   CF_TOKEN_FILE   (empty)
-gateway boba: <T>/store/fleet/pucks/home/gateways/boba.conf
+gateway boba: <T>/store/fleet/appliances/home/puck/gateways/boba.conf
   TPK_ROUTING     wgt
   PUCK_PORT       51822
   TPK_LINK        10.99.0.4/30
@@ -29,9 +29,9 @@ gateway boba: <T>/store/fleet/pucks/home/gateways/boba.conf
   TPK_DISABLED_CONFIGS (empty)
   (on the puck)   wgpk_boba wgpke_boba wgpkl_boba
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 tpk-ctl: jump code 'all' won't do: 2-6 of a-z0-9 and -, starting with a letter, not ending in -, not 'warp', 'host' or 'all' (e.g. par-fr). Set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE) yourself
 --- calls
 --- files

@@ -2,9 +2,10 @@
 
 A router is a device in the store: its tunnels are the configs in
 devices/<device>/config/ (wgt-ctl delivers them and keeps them current), and its own
-settings are fleet/openwrt/<device>/ (router.conf: how to reach it; wifi.conf:
-name::password lines). wrt-ctl streams appliances/routers/openwrt/scripts/router.sh (after the shared
-openwrt-lib.sh) to it over ssh, and installs the wrt helper and LuCI's WireGuard
+settings are fleet/appliances/<device>/router/router.conf (how to reach it), and its Wi-Fi
+the box's fleet/appliances/<device>/wifi.conf (name::password lines). wrt-ctl streams
+appliances/routers/openwrt/scripts/router.sh (after the shared openwrt-lib.sh) to it over ssh, and
+installs the wrt helper and LuCI's WireGuard
 Routing page there."""
 
 from __future__ import annotations
@@ -34,8 +35,6 @@ from ..tpk.core import (
 )
 
 PROG = "wrt-ctl"
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-EXAMPLES = os.path.join(REPO, "appliances", "routers", "openwrt")
 COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ssh",
             "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
@@ -54,7 +53,7 @@ SSH="root@{address}"           # how ssh reaches it: root, with your key
 
 
 def usage() -> str:
-    return f"""{PROG} new <router> [<address>] [--wifi]   its settings, fleet/openwrt/<router>/ (named as its device)
+    return f"""{PROG} new <router> [<address>] [--wifi]   its settings, fleet/appliances/<router>/router/
 {PROG} [<router>] config                  the settings, and the tunnels the device's configs make
 {PROG} [<router>] check                   on the router, reads only: what's there, and what would clash
 {PROG} [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
@@ -75,19 +74,19 @@ configured routers: {' '.join(routers()) or 'none yet (wrt-ctl new <router>)'}""
 
 # --- the store ---
 
-def routers_dir() -> str:
+def store(fn, *args) -> str:
     try:
-        return home.openwrt_dir()
+        return fn(*args)
     except WgtError as e:
         raise Stop(1, f"{PROG}: {e}") from None
 
 
 def routers() -> List[str]:
-    d = routers_dir()
+    """The configured routers: appliances with a router/router.conf."""
     try:
-        return sorted(n for n in os.listdir(d) if os.path.exists(os.path.join(d, n, "router.conf")))
-    except OSError:
-        return []
+        return home.with_role("router")
+    except WgtError as e:
+        raise Stop(1, f"{PROG}: {e}") from None
 
 
 def clean(text: str) -> str:
@@ -173,7 +172,7 @@ class Wrt:
     def load(self, name: str) -> None:
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
             die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
-        self.name, self.conf = name, os.path.join(routers_dir(), name, "router.conf")
+        self.name, self.conf = name, os.path.join(store(home.router_dir, name), "router.conf")
         if not os.path.exists(self.conf):
             die(f"no router '{name}': {shown(self.conf)} doesn't exist (configured: {' '.join(routers())}; "
                 f"{PROG} new {name} <address>)")
@@ -187,7 +186,8 @@ class Wrt:
         self.extra["WANT_WIFI"] = "1" if os.path.exists(self.wifi_file()) else ""
 
     def wifi_file(self) -> str:
-        return os.path.join(routers_dir(), self.name, "wifi.conf")
+        """The box's Wi-Fi list (fleet/appliances/<name>/wifi.conf), the same one tpk-ctl reads."""
+        return store(home.appliance_wifi, self.name)
 
     def tunnels(self, have: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
         return tunnel_names(device_configs(self.name), self.name, have)
@@ -394,7 +394,7 @@ class Wrt:
         self.cmd_sync()
 
 
-def cmd_new(args: List[str]) -> None:
+def cmd_new(args: List[str], repo: str) -> None:
     rest = [a for a in args if a != "--wifi"]
     if not rest:
         die(f"{PROG} new <router> [<address>] [--wifi] (the router's device name in ~/wg-tunnels/devices/)")
@@ -403,7 +403,7 @@ def cmd_new(args: List[str]) -> None:
         die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
     if name in COMMANDS or name in ("help", "list"):
         die(f"'{name}' is one of {PROG}'s commands: name the router something else")
-    d = os.path.join(routers_dir(), name)
+    d = store(home.router_dir, name)
     f = os.path.join(d, "router.conf")
     if os.path.exists(f):
         die(f"{shown(f)} already exists")
@@ -413,9 +413,9 @@ def cmd_new(args: List[str]) -> None:
         raise Stop(1, f"{PROG}: {e}") from None
     write_private(f, TEMPLATE.format(address=address))
     log(f"made {shown(f)}" + (": fill in SSH" if address == "<address>" else ""))
-    w = os.path.join(d, "wifi.conf")
+    w = store(home.appliance_wifi, name)
     if "--wifi" in args and not os.path.exists(w):
-        with open(os.path.join(EXAMPLES, "router.wifi.conf.example"), encoding="utf-8") as example:
+        with open(home.wifi_example(repo), encoding="utf-8") as example:
             write_private(w, example.read())
         log(f"made {shown(w)}: one name::password per line, most preferred first")
     if not device_configs(name):
@@ -429,7 +429,7 @@ def dispatch(args: List[str], repo: str) -> int:
         out(usage())
         return 0
     if first == "new":
-        cmd_new(args[1:])
+        cmd_new(args[1:], repo)
         return 0
     w = Wrt(repo)
     if first not in COMMANDS:
@@ -501,6 +501,8 @@ def dispatch(args: List[str], repo: str) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     repo = os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[0])))
     try:
+        for line in home.migrate_appliances():      # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
+            log(line)
         return dispatch(sys.argv[1:] if argv is None else argv, repo)
     except Stop as e:
         sys.stdout.flush()

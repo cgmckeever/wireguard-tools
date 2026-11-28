@@ -48,7 +48,9 @@ def _both(*fns):
 
 def _drop(rel):
     def setup(b):
-        (b.store / "fleet" / "pucks" / rel).unlink()
+        name, rest = rel.split("/", 1)
+        box = b.store / "fleet" / "appliances" / name
+        (box / rest if rest == "wifi.conf" else box / "puck" / rest).unlink()
     return setup
 
 

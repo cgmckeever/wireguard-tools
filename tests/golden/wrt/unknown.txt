@@ -2,7 +2,7 @@
 $ wrt-ctl r1 bogus
 --- exit 2
 --- stdout
-wrt-ctl new <router> [<address>] [--wifi]   its settings, fleet/openwrt/<router>/ (named as its device)
+wrt-ctl new <router> [<address>] [--wifi]   its settings, fleet/appliances/<router>/router/
 wrt-ctl [<router>] config                  the settings, and the tunnels the device's configs make
 wrt-ctl [<router>] check                   on the router, reads only: what's there, and what would clash
 wrt-ctl [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
@@ -20,6 +20,6 @@ wrt-ctl [<router>] undo                    take wrt off it (tunnels, zone, servi
 
 configured routers: r1
 --- stderr
-==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 --- files

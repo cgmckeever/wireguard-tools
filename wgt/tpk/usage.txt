@@ -1,6 +1,6 @@
 tpk-ctl: set up and run tunnel-puck from your computer (macOS or Linux). A
-puck's settings are ~/wg-tunnels/fleet/pucks/<puck>/puck.conf ($WG_CONFIG_HOME, as
-wgt-ctl), plus one fleet/pucks/<puck>/gateways/<gateway>.conf for each gateway it
+puck's settings are ~/wg-tunnels/fleet/appliances/<puck>/puck/puck.conf ($WG_CONFIG_HOME, as
+wgt-ctl), plus one fleet/appliances/<puck>/puck/gateways/<gateway>.conf for each gateway it
 serves (a WireGuard gateway: the server your clients connect to, which sends
 them on to the puck; the file holds the link, routing and jumps there). It
 runs puck.sh on the puck and gateway.sh on the gateways over ssh.
@@ -36,7 +36,7 @@ just that one.
   tpk-ctl [<puck>] wifi [list]               the puck's saved Wi-Fi networks, and its uplink now
   tpk-ctl [<puck>] wifi add <name>           save a Wi-Fi network on the puck (asks for the password)
   tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)
-  tpk-ctl [<puck>] wifi sync                 the puck's Wi-Fi becomes fleet/pucks/<puck>/wifi.conf, in its order
+  tpk-ctl [<puck>] wifi sync                 the puck's Wi-Fi becomes fleet/appliances/<puck>/wifi.conf, in its order
   tpk-ctl [<puck>[.<gateway>]] test          PASS/FAIL: the puck, then each gateway (wgt: and a client's way out)
   tpk-ctl [<puck>] ssh [<command>]           a shell (or a command) on the puck, the first way that answers
   tpk-ctl [<puck>] reboot                    restart the puck, and wait until it answers again

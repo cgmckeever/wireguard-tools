@@ -3,6 +3,6 @@ $ tpk-ctl new home
 --- exit 1
 --- stdout
 --- stderr
-tpk-ctl: <T>/store/fleet/pucks/home/puck.conf already exists
+tpk-ctl: <T>/store/fleet/appliances/home/puck/puck.conf already exists
 --- calls
 --- files

@@ -100,7 +100,7 @@ class Bench:
             CLIENT_IPS="10.20.30.50 10.20.30.51", WG_IF="wg0"))
         self.put("mom/puck.conf", settings(SSH_LAN="pi@mom.local", SSH_CLOUDFLARE="", CF_TOKEN_FILE=""))
         # A router (wrt-ctl): its settings, and its device's configs in the store.
-        r = self.store / "fleet" / "openwrt" / "r1"
+        r = self.store / "fleet" / "appliances" / "r1" / "router"
         r.mkdir(parents=True)
         (r / "router.conf").write_text('SSH="root@r1.lan"\n')
         c = self.store / "devices" / "r1" / "config"
@@ -114,13 +114,17 @@ class Bench:
         (c / "warped.x.r1.conf").write_text("[Interface]\n")
 
     def put(self, rel: str, text: str):
-        p = self.store / "fleet" / "pucks" / rel
+        """<puck>/<file>: the puck's settings (fleet/appliances/<puck>/puck/<file>), or its
+        box's Wi-Fi list (<puck>/wifi.conf: fleet/appliances/<puck>/wifi.conf)."""
+        name, rest = rel.split("/", 1)
+        box = self.store / "fleet" / "appliances" / name
+        p = box / rest if rest == "wifi.conf" else box / "puck" / rest
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
 
     def snapshot(self) -> dict:
         out = {}
-        for root in (self.store / "fleet" / "pucks", self.store / "fleet" / "openwrt", self.home):
+        for root in (self.store / "fleet" / "appliances", self.home):
             for p in sorted(root.rglob("*")):
                 if p.is_file() and "Library" not in p.relative_to(root).parts:   # the Mac's caches
                     out[str(p)] = p.read_text(errors="replace")

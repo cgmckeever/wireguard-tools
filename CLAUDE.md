@@ -24,10 +24,13 @@ everything private this machine keeps, and the checkout holds none of it (no
 - **Its own, beside them:** `fleet/servers/<server>/login` (the server list:
   one `user@host [/checkout]` line; listed when present, in name order; nord.sh
   offers the same servers), `fleet/servers/<server>/backups/` (fetched
-  archives), `fleet/device-list.json` (static numbers), `fleet/pucks/<puck>/` (tpk-ctl:
-  `puck.conf`, `wifi.conf`, `gateways/<gateway>.conf`) and `fleet/openwrt/<device>/`
-  (wrt-ctl: `router.conf`, `wifi.conf`, `backups/`; that router's tunnels are its device's
-  `devices/<device>/config/`, read, never written). wireguard-tunnels reads
+  archives), `fleet/device-list.json` (static numbers) and `fleet/appliances/<name>/`,
+  one per box you own and place: `README.md` (the person's, with one block the tools
+  keep), `wifi.conf` (the box's one list, whatever its roles), `puck/` (tpk-ctl:
+  `puck.conf`, `gateways/<gateway>.conf`) and `router/` (wrt-ctl: `router.conf`,
+  `backups/`; that router's tunnels are its device's `devices/<name>/config/`, read,
+  never written). The old `fleet/pucks/` and `fleet/openwrt/` are moved there once
+  (`home.migrate_appliances`). wireguard-tunnels reads
   the logins' presence, and nord.sh reads and writes servers' `carriers/`.
 - **Reads** `fleet/servers/<server>/carriers/*.conf` (jump-add). It also makes
   that folder (init, sync), deletes the server's folder when nothing is left in
@@ -121,6 +124,6 @@ server, bossk too.
      delete those, and the device's folder once nothing else is in it;
    - what the test added for them: a jump, a tunnel-puck gateway (`tpk-ctl
      <puck> gateway remove <gateway>`), a wrt test router's settings and tunnels
-     (`wrt-ctl <router> undo`, then `fleet/openwrt/<router>/`), QR images.
+     (`wrt-ctl <router> undo`, then `fleet/appliances/<router>/router/`), QR images.
 
    A test that stops part-way still cleans up what it made before it stops.

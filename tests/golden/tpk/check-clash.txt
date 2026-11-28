@@ -4,7 +4,7 @@ $ tpk-ctl home check
 --- stdout
 CLASH something
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 ==> fix each CLASH above before init (WARN and INFO are for your information)
 --- calls

@@ -2,7 +2,7 @@
 # puck.sh and gateway.sh, and read by tpk-ctl, so all three agree.
 #
 # The interfaces are named wgpk (tunnel-puck's) and then the machine at the other end:
-# on the gateway wgpk_<puck> (PUCK_NAME, its fleet/pucks/<name>/ folder); on the puck the
+# on the gateway wgpk_<puck> (PUCK_NAME, its fleet/appliances/<name>/ folder); on the puck the
 # link wgpk_<gateway> (GATEWAY_NAME, its gateways/<gateway>.conf) and the jumps wgpke_
 # (egress), wgpka_ (egress+lan) and wgpkl_ (lan) <gateway>. Everything else comes from
 # the link's subnet (TPK_LINK, in that gateway file), a /30 in 10.99.0.0/24 that
@@ -52,7 +52,7 @@ link_ids() {
 
 need_link() { [ -n "$LINK_NET" ] || ids_die "TPK_LINK isn't set yet: tpk-ctl link picks it"; }
 
-# gateway_name_ok <name>: a gateway's name, as in fleet/pucks/<puck>/gateways/<gateway>.conf:
+# gateway_name_ok <name>: a gateway's name, as in fleet/appliances/<puck>/puck/gateways/<gateway>.conf:
 # 9 characters at most, so wgpke_<name> fits an interface name, and no -: on OpenWrt the
 # interface's name is a uci section's too, which is letters, digits and _ only.
 gateway_name_ok() {

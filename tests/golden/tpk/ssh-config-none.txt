@@ -3,7 +3,7 @@ $ tpk-ctl home ssh-config
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-tpk-ctl: SSH_CLOUDFLARE in <T>/store/fleet/pucks/home/puck.conf is empty or still the example
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+tpk-ctl: SSH_CLOUDFLARE in <T>/store/fleet/appliances/home/puck/puck.conf is empty or still the example
 --- calls
 --- files

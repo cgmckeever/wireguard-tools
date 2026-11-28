@@ -771,8 +771,11 @@ and nothing in your clone:
       login        root@203.0.113.10   (the SSH login, then the checkout if not /opt/wireguard-tools)
       backups/     archives fetched by backup and move
       carriers/    jump files waiting to be pushed
-    pucks/home/    tunnel-puck's settings for one puck
-    openwrt/fruitsalad-tm/   wrt-ctl's settings for one OpenWrt router
+    appliances/glmini1/     one box you own and place
+      README.md    your notes, and what the tools found (model, OS, ports, roles)
+      wifi.conf    its Wi-Fi, whatever its roles
+      puck/        tunnel-puck's settings: it's a puck (puck.conf, gateways/)
+      router/      wrt-ctl's settings: it routes its LAN through WireGuard (router.conf)
     device-list.json each device's static number, across servers
 ```
 
@@ -1034,13 +1037,18 @@ Two companions, each with its own README, use the same servers and the same
 - **[tunnel-puck](appliances/tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
   OpenWrt router left on a friend's home network, so your clients can exit from
   that home (a wgt **jump**, or tunnel-puck's own routing). Its settings are
-  `fleet/pucks/<puck>/`; on each end its interfaces are `wgpk` and the other end's
+  `fleet/appliances/<puck>/puck/`; on each end its interfaces are `wgpk` and the other end's
   name (`wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway).
 - **[wrt-ctl](appliances/routers/openwrt/README.md)**: an OpenWrt router as a WireGuard client router,
   its LAN through one of its configs at a time, with a kill switch and a LuCI page.
   The router is a device here: its tunnels are `devices/<device>/config/`, which
   `wrt-ctl <router> add <server>` fills through `wgt-ctl client add`. Its settings are
-  `fleet/openwrt/<device>/`.
+  `fleet/appliances/<device>/router/`.
+
+Both are **appliances**, hardware you own and place: each box has one folder,
+`fleet/appliances/<name>/`, with a folder per role (`puck/`, `router/`; a box can be
+both), its one Wi-Fi list `wifi.conf`, and a `README.md` for your notes. See
+[appliances/README.md](appliances/README.md).
 
 Both stream their scripts to the router or puck over ssh, as `wgt-ctl` does; on
 OpenWrt they share `appliances/routers/openwrt/scripts/openwrt-lib.sh` (packages, netifd, Travelmate's

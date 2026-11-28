@@ -12,7 +12,7 @@ boba       serving   wgpk_boba 41s ago        wgpke_boba never          home idl
 
 vps        no link yet (tpk-ctl home.vps link)
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0

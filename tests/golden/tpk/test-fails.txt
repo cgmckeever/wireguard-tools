@@ -9,10 +9,10 @@ PASS  the LAN-only jump home-l sends the puck's LAN into it: 192.168.3.0/24
 FAIL  clients exit from the puck's network: wgt jump test home gave no plain trace (is wgt on boba up to date?):
       jump home: FAIL no answer
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
 ==> puck (pi@home.local)
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> puck: the link to boba (wgpk_boba)
 ==> gateway boba (root@boba.test)
 ==> end to end through boba (a client's way out; up to 30s while wgt brings the jump up)

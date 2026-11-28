@@ -6,7 +6,7 @@
 # target (puck-debian.sh or puck-openwrt.sh: what differs). The steps here call
 # only the target's functions (puck-lib.sh lists them). To run it on the puck yourself
 # (on OpenWrt: ids.sh puck-lib.sh ../../routers/openwrt/scripts/openwrt-lib.sh puck-openwrt.sh puck.sh):
-#   cat ids.sh puck-lib.sh puck-debian.sh puck.sh | sudo TPK_CONF=/path/to/fleet/pucks/<puck>/gateways/<gateway>.conf sh -s -- <step>
+#   cat ids.sh puck-lib.sh puck-debian.sh puck.sh | sudo TPK_CONF=/path/to/fleet/appliances/<puck>/puck/gateways/<gateway>.conf sh -s -- <step>
 #
 # Steps (each is safe to run again):
 #   init                 packages, automatic updates, watchdog; cloudflared too when
@@ -49,9 +49,9 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
-    # By hand, the names come from TPK_CONF's path, fleet/pucks/<puck>/gateways/<gateway>.conf.
+    # By hand, the names come from TPK_CONF's path, fleet/appliances/<puck>/puck/gateways/<gateway>.conf.
     if [ -n "${TPK_CONF:-}" ]; then
-        : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$TPK_CONF")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
+        : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$(dirname "$TPK_CONF")")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
     fi
     link_ids
     : "${TPK_ROUTING:=tpk}" "${CF_TOKEN:=}" "${SSH_CLOUDFLARE:=}" "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}"

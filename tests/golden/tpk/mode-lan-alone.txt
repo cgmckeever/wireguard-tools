@@ -3,10 +3,10 @@ $ tpk-ctl home.boba mode --lan
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
-tpk-ctl: --lan alone (the friend's LAN, with the internet from the gateway) is per device: JUMP_LANONLY="yes" in <T>/store/fleet/pucks/home/gateways/boba.conf, tpk-ctl home.boba exit, then tpk-ctl home.boba client <device> --lan (--egress --lan here gives both to every client)
+tpk-ctl: --lan alone (the friend's LAN, with the internet from the gateway) is per device: JUMP_LANONLY="yes" in <T>/store/fleet/appliances/home/puck/gateways/boba.conf, tpk-ctl home.boba exit, then tpk-ctl home.boba client <device> --lan (--egress --lan here gives both to every client)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 --- files

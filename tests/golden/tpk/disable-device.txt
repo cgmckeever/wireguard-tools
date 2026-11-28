@@ -3,17 +3,17 @@ $ TPK_YES=1 tpk-ctl home.boba disable iphone
 --- exit 0
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
-==> gateway: boba (<T>/store/fleet/pucks/home/gateways/boba.conf)
-==> saved TPK_DISABLED_CONFIGS="home.iphone" in <T>/store/fleet/pucks/home/gateways/boba.conf
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
+==> saved TPK_DISABLED_CONFIGS="home.iphone" in <T>/store/fleet/appliances/home/puck/gateways/boba.conf
 ==> boba: home.iphone off; the link and rtun stay up (tpk-ctl home.boba enable iphone)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 wgt-ctl boba client list --tsv
 wgt-ctl boba client disable home.iphone --yes
 --- files
-store/fleet/pucks/home/gateways/boba.conf:
+store/fleet/appliances/home/puck/gateways/boba.conf:
 TPK_ROUTING="wgt"
 PUCK_PORT="51822"
 TPK_LINK="10.99.0.4/30"

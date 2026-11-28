@@ -3,6 +3,6 @@ $ wrt-ctl new r1
 --- exit 1
 --- stdout
 --- stderr
-wrt-ctl: <T>/store/fleet/openwrt/r1/router.conf already exists
+wrt-ctl: <T>/store/fleet/appliances/r1/router/router.conf already exists
 --- calls
 --- files

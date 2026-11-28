@@ -6,6 +6,6 @@ GATEWAY      ROUTING  STATE    SERVER                   LINK            ON THE P
 boba         wgt      serving  boba                     10.99.0.4/30    wgpk_boba wgpke_boba wgpkl_boba                 home home-l
 vps          tpk      -        root@vps.test            -               (no link yet)                                   -
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 --- calls
 --- files

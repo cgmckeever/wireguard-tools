@@ -8,6 +8,6 @@ Host ssh.home.test
     User pi
     ProxyCommand <T>/fake/bin/cloudflared access ssh --hostname %h
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 --- calls
 --- files

@@ -4,7 +4,7 @@ $ wrt-ctl r1 check
 --- stdout
 PASS  OpenWrt 25.12
 --- stderr
-==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 ==> nothing on the router clashes with wrt
 --- calls
 ssh root@r1.lan ()

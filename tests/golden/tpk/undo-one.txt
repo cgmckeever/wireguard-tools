@@ -3,7 +3,7 @@ $ TPK_YES=1 tpk-ctl home.boba undo
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 tpk-ctl: undo takes the whole puck down; for one gateway: tpk-ctl home gateway remove boba
 --- calls
 --- files

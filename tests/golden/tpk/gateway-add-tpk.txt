@@ -3,15 +3,15 @@ $ TPK_YES=1 tpk-ctl home gateway add newgw
 --- exit 0
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-==> made <T>/store/fleet/pucks/home/gateways/newgw.conf. newgw isn't in wgt-ctl's list (bin/wgt-ctl list), so it starts as TPK_ROUTING=tpk:
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> made <T>/store/fleet/appliances/home/puck/gateways/newgw.conf. newgw isn't in wgt-ctl's list (bin/wgt-ctl list), so it starts as TPK_ROUTING=tpk:
 ==> fill in GATEWAY_SSH, GATEWAY_HOST and CLIENT_IPS (or TPK_ROUTING="wgt" and WGT_SERVER), then run this again
 --- calls
 --- files
-store/fleet/pucks/home/gateways/newgw.conf:
+store/fleet/appliances/home/puck/gateways/newgw.conf:
 # tunnel-puck settings for one gateway a puck serves (a WireGuard gateway: the
 # server your clients connect to, on a VPS or other machine you control):
-# ~/wg-tunnels/fleet/pucks/<puck>/gateways/<gateway>.conf. bin/tpk-ctl <puck>
+# ~/wg-tunnels/fleet/appliances/<puck>/puck/gateways/<gateway>.conf. bin/tpk-ctl <puck>
 # gateway add <gateway> makes it: for a wgt-ctl server of that name it fills in
 # TPK_ROUTING="wgt" and WGT_SERVER and carries on; for any other name it stops so
 # you can fill in the tpk block. <gateway> is a-z, 0-9 and -, starting with a

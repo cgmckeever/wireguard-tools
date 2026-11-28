@@ -3,7 +3,7 @@
 #
 # bin/tpk-ctl on your computer streams this file to the gateway over ssh, after the
 # settings it needs and ids.sh. To run it on the gateway yourself instead:
-#   cat ids.sh gateway.sh | TPK_CONF=/path/to/fleet/pucks/<puck>/gateways/<gateway>.conf PUCK_PUBKEY=<the puck's key> sh -s -- <step>
+#   cat ids.sh gateway.sh | TPK_CONF=/path/to/fleet/appliances/<puck>/puck/gateways/<gateway>.conf PUCK_PUBKEY=<the puck's key> sh -s -- <step>
 #
 # Each puck on this gateway has its own link, wgpk_<name>, with its own subnet,
 # routing table and rules (ids.sh); a step touches only its own puck's.
@@ -33,9 +33,9 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
-    # By hand, the names come from TPK_CONF's path, fleet/pucks/<puck>/gateways/<gateway>.conf.
+    # By hand, the names come from TPK_CONF's path, fleet/appliances/<puck>/puck/gateways/<gateway>.conf.
     if [ -n "${TPK_CONF:-}" ]; then
-        : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$TPK_CONF")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
+        : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$(dirname "$TPK_CONF")")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
     fi
     : "${TPK_LINK:=}" "${PUCK_PORT:=}" "${TPK_LINK_AVOID:=}"
     link_ids

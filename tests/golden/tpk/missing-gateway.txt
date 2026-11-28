@@ -3,7 +3,7 @@ $ TPK_YES=1 tpk-ctl home.nope link
 --- exit 1
 --- stdout
 --- stderr
-==> puck: home (<T>/store/fleet/pucks/home/puck.conf)
-tpk-ctl: home serves no gateway 'nope': <T>/store/fleet/pucks/home/gateways/nope.conf doesn't exist (its gateways: boba vps; add one: tpk-ctl home gateway add nope)
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+tpk-ctl: home serves no gateway 'nope': <T>/store/fleet/appliances/home/puck/gateways/nope.conf doesn't exist (its gateways: boba vps; add one: tpk-ctl home gateway add nope)
 --- calls
 --- files
