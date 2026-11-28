@@ -34,13 +34,14 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   route, the router's own traffic and DNS, each tunnel's way to its server) is never
   touched, so switching tunnels never loses the uplink, and a
   [tunnel-puck](../tunnel-puck/README.md) on the same router keeps its exit.
-- **The kill switch.** On, wrt's rule `wr_block` rejects whatever the LAN sends
-  straight to wan. It's the firewall's first rule, so no rule or forwarding of the
-  router's own lets the LAN out ahead of it, and the router's own sections are left
-  as they are: with no tunnel up, the LAN has no internet. Off, the rule is off and
-  wrt's forwarding `wr_bypass` lets the LAN out. With wrt's own Wi-Fi uplink (zone
-  `wr_up`), `wr_block_up` and `wr_bypass_up` do the same for it. Connections already
-  open when it goes on can carry on until they close.
+- **The kill switch.** On, the LAN forwards only into a tunnel: wrt's rule
+  `wr_tun_ok` lets it into one, and `wr_block`, after it, rejects whatever else it
+  sends on, to any zone (wan, wrt's Wi-Fi uplink `wr_up`, a tunnel-puck's `tpk_up` on
+  the same router). They're the firewall's first rules, so no rule or forwarding of
+  the router's own lets the LAN out ahead of them, and the router's own sections are
+  left as they are: with no tunnel up, the LAN has no internet. Off, `wr_block` is off
+  and wrt's forwardings `wr_bypass` (and `wr_bypass_up`) let the LAN out. Connections
+  already open when it goes on can carry on until they close.
 - **The device network.** A config's `# device-network:` line (wgt's static
   addresses, `10.9.8.0/24`) lets ssh and ping reach the router through its tunnel.
 
@@ -114,13 +115,13 @@ sections named `wr_*`, and `/etc/wrt`.
 |---|---|---|
 | uci `network.wg_*`, `wg_*_peer` | `sync` | each tunnel, from its config (`auto 0`: `use` brings one up) |
 | uci `network.wr_lan`, `wr_lan6` | `sync` | the rules: what arrives from the LAN looks up table 2600 first (IPv4, IPv6) |
-| uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's rule ahead of everything |
+| uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_tun_ok`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's two rules ahead of everything |
 | uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device network through a tunnel |
 | `/etc/wrt/` | `sync`, `use` | the tunnels' configs (mode 600) and descriptions, the one in use |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
 | uci `travelmate.wr_up_*`, `wireless.wr_sta_*`, `/etc/wrt/stations-was` | `wifi` | as tunnel-puck's Wi-Fi does ([shared code](#the-shared-code)) |
-| uci `network.wr_wwan`, `firewall.wr_up_zone`, `wr_bypass_up`, `wr_block_up`, `wr_fwd_up_tun` | `wifi` | only on a router without an uplink network of its own: Travelmate's, its zone `wr_up`, and the LAN's and the tunnels' ways into it (`wifi remove all` takes them away) |
+| uci `network.wr_wwan`, `firewall.wr_up_zone`, `wr_bypass_up`, `wr_fwd_up_tun` | `wifi` | only on a router without an uplink network of its own: Travelmate's, its zone `wr_up`, and the LAN's and the tunnels' ways into it (`wifi remove all` takes them away) |
 
 ## The Shared Code
 

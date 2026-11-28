@@ -54,9 +54,10 @@ tunnels() {
 
 helper() { [ -x "$HELPER" ] || die "$HELPER is missing (wrt-ctl sync installs it)"; "$HELPER" "$@"; }
 
-# The kill switch (the wrt helper switches it): wrt's rules wr_block (lan -> wan) and
-# wr_block_up (lan -> wr_up) reject the LAN's traffic straight out while it's on, and its
-# forwardings wr_bypass and wr_bypass_up let it out while it's off.
+# The kill switch (the wrt helper switches it): wrt's rule wr_tun_ok lets the LAN into a
+# tunnel, and wr_block, after it, rejects whatever else the LAN sends on while it's on:
+# to any zone, so every uplink is covered (wan, wrt's wr_up, tunnel-puck's tpk_up on the
+# same router). Its forwardings wr_bypass and wr_bypass_up let the LAN out while it's off.
 # ks_state: 1 on, 0 off; an install before the block rules had only wr_bypass, off for on.
 ks_state() {
     if uci -q get firewall.wr_block >/dev/null; then [ "$(uci -q get firewall.wr_block.enabled)" = 1 ] && echo 1 || echo 0
@@ -64,19 +65,32 @@ ks_state() {
     else echo 0; fi
 }
 
-# block_rule <section> <to zone> <state>: wrt's block rule, first among the firewall's
-# sections, so no rule or forwarding of the router's own lets the LAN out ahead of it.
-block_rule() {
-    uci -q get "firewall.$1" >/dev/null && return 0
-    uci set "firewall.$1=rule"
-    uci set "firewall.$1.name=wrt: kill switch, the LAN straight to $2"
-    uci set "firewall.$1.src=lan"
-    uci set "firewall.$1.dest=$2"
-    uci set "firewall.$1.proto=all"
-    uci set "firewall.$1.target=REJECT"
-    uci set "firewall.$1.enabled=$3"
-    uci reorder "firewall.$1=0"
-    FW_CHANGED=1
+# kill_rules <state>: wr_tun_ok and wr_block, the firewall's first two rules, so no rule
+# or forwarding of the router's own lets the LAN out ahead of them.
+kill_rules() {
+    uci -q delete firewall.wr_block_up || true                  # an older wrt's, for wr_up alone
+    if ! uci -q get firewall.wr_block >/dev/null || [ "$(uci -q get firewall.wr_block.dest)" != '*' ]; then
+        uci -q delete firewall.wr_block || true
+        uci set firewall.wr_block=rule
+        uci set "firewall.wr_block.name=wrt: kill switch, the LAN anywhere but a tunnel"
+        uci set firewall.wr_block.src=lan
+        uci set "firewall.wr_block.dest=*"
+        uci set firewall.wr_block.proto=all
+        uci set firewall.wr_block.target=REJECT
+        uci set "firewall.wr_block.enabled=$1"
+        uci reorder firewall.wr_block=0
+        FW_CHANGED=1
+    fi
+    if ! uci -q get firewall.wr_tun_ok >/dev/null; then
+        uci set firewall.wr_tun_ok=rule
+        uci set "firewall.wr_tun_ok.name=wrt: the LAN into a tunnel"
+        uci set firewall.wr_tun_ok.src=lan
+        uci set firewall.wr_tun_ok.dest=wr_tun
+        uci set firewall.wr_tun_ok.proto=all
+        uci set firewall.wr_tun_ok.target=ACCEPT
+        FW_CHANGED=1
+    fi
+    uci reorder firewall.wr_tun_ok=0                            # ahead of wr_block
 }
 
 # bypass <section> <to zone> <state>: wrt's way straight out, off while the kill switch is on.
@@ -87,15 +101,13 @@ bypass() {
 }
 
 # own_uplink_zone <network>: wrt's uplink zone wr_up (masquerading) with that network in it;
-# the LAN's ways to it (wr_bypass_up, and the kill switch's wr_block_up), and the tunnels'.
+# the LAN's way to it (wr_bypass_up, off with the kill switch on), and the tunnels'.
 own_uplink_zone() {
     fw_zone wr_up_zone wr_up REJECT
     uci set firewall.wr_up_zone.masq=1
     uci set firewall.wr_up_zone.mtu_fix=1
     uci -q get firewall.wr_up_zone.network | tr ' ' '\n' | grep -qx "$1" || uci add_list "firewall.wr_up_zone.network=$1"
-    ks=$(ks_state)
-    block_rule wr_block_up wr_up "$ks"
-    bypass wr_bypass_up wr_up "$ks"
+    bypass wr_bypass_up wr_up "$(ks_state)"
     fw_forward wr_fwd_up_tun wr_tun wr_up
     FW_CHANGED=1; fw_commit
 }
@@ -104,7 +116,12 @@ own_uplink_zone() {
 # paths off for the kill switch, noting how they were: put them back (once).
 restore_lan_wan() {
     [ -f "$DIR/lan-wan-was" ] || return 0
+    seen=" "
     while read -r s was; do
+        # Only a section's first note is how it was (a later one, from a second
+        # killswitch on, saw it already off).
+        case "$seen" in *" $s "*) continue ;; esac
+        seen="$seen$s "
         uci -q get "firewall.$s" >/dev/null || continue
         if [ "$was" = - ]; then uci -q delete "firewall.$s.enabled" || true; else uci set "firewall.$s.enabled=$was"; fi
         log "firewall $s as it was"
@@ -216,9 +233,9 @@ do_sync() {
     uci set firewall.wr_tun_zone.masq=1
     uci set firewall.wr_tun_zone.mtu_fix=1
     fw_forward wr_fwd_lan lan wr_tun
-    block_rule wr_block wan "$ks"
+    kill_rules "$ks"
     bypass wr_bypass wan "$ks"
-    ! uci -q get firewall.wr_up_zone >/dev/null || { block_rule wr_block_up wr_up "$ks"; bypass wr_bypass_up wr_up "$ks"; }
+    ! uci -q get firewall.wr_up_zone >/dev/null || bypass wr_bypass_up wr_up "$ks"
     restore_lan_wan
     lan_rule
     CHANGED_TUNNELS=""
@@ -372,7 +389,7 @@ do_undo() {
     uci -q delete network.wr_lan6 || true
     uci commit network
     restore_lan_wan
-    for s in wr_tun_zone wr_fwd_lan wr_bypass wr_block wr_block_up wr_devnet_ssh wr_devnet_ping wr_fwd_up_tun; do uci -q delete "firewall.$s" || true; done
+    for s in wr_tun_zone wr_fwd_lan wr_bypass wr_block wr_block_up wr_tun_ok wr_devnet_ssh wr_devnet_ping wr_fwd_up_tun; do uci -q delete "firewall.$s" || true; done
     ! uci -q get firewall.wr_bypass_up >/dev/null || uci -q delete firewall.wr_bypass_up.enabled || true   # Wi-Fi's way out stays, on
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1

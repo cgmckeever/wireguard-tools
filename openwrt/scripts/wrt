@@ -10,8 +10,8 @@
 #                           blackhole); off: straight out too. No argument: say which.
 # The router's tunnels are wg_* interfaces in zone wr_tun (one up at a time: its routes go
 # in wrt's table, which the LAN looks up first). The kill switch is wrt's own rules, first
-# in the firewall so nothing of the router's own comes before them: wr_block (lan -> wan)
-# and wr_block_up (lan -> wr_up, wrt's Wi-Fi uplink) reject the LAN's traffic straight out
+# in the firewall so nothing of the router's own comes before them: wr_tun_ok lets the LAN
+# into a tunnel, and wr_block rejects whatever else it sends on (to any zone: every uplink)
 # while it's on; wrt's own ways straight out, wr_bypass and wr_bypass_up, are on while it's
 # off. The router's own sections are never changed.
 set -e
@@ -39,7 +39,7 @@ killswitch_on() { [ "$(uci -q get firewall.wr_block.enabled)" = 1 ]; }
 
 # switch <1|0>: wrt's block rules on and its bypasses off, or the other way round.
 switch() {
-    for x in wr_block wr_block_up; do ! uci -q get "firewall.$x" >/dev/null || uci set "firewall.$x.enabled=$1"; done
+    uci set "firewall.wr_block.enabled=$1"
     for x in wr_bypass wr_bypass_up; do ! uci -q get "firewall.$x" >/dev/null || uci set "firewall.$x.enabled=$((1 - $1))"; done
     uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
     # System > Startup shows wrt-killswitch Enabled while it's on (it keeps its state anyway).
