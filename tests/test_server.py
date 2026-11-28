@@ -516,6 +516,29 @@ def test_rollback_puts_the_hosts_file_back(make_ctx, tmp_path, monkeypatch):
     assert "oldname" in hosts.read_text()
 
 
+@pytest.mark.parametrize("wg_ports,said", [
+    ("wgpk_puck1\t51821\n", "WireGuard interface wgpk_puck1"),
+    ("", "another program"),
+])
+def test_setup_refuses_a_port_something_else_holds(make_ctx, wg_ports, said):
+    """wg0 couldn't start on it after setup stopped it (found on bossk: a puck link's port)."""
+    from wgt import server
+    ctx = make_ctx(argv=["--port", "51821"], answers={
+        "ip link show dev wg0": (0, ""), "wg show wg0 listen-port": (0, "51820\n"),
+        "ss -Hlun sport = :51821": (0, "UNCONN 0 0 0.0.0.0:51821 0.0.0.0:*\n"),
+        "wg show all listen-port": (0, "wg0\t51820\n" + wg_ports)})
+    with pytest.raises(WgtError, match=f"udp/51821 is already in use here, by {said}"):
+        server.refuse_busy_port(ctx)
+
+
+def test_setup_takes_its_own_port_and_a_free_one(make_ctx):
+    from wgt import server
+    for answers in ({"ip link show dev wg0": (0, ""), "wg show wg0 listen-port": (0, "51820\n"),
+                     "ss -Hlun sport = :51820": (0, "UNCONN 0 0 0.0.0.0:51820 0.0.0.0:*\n")},
+                    {"ip link show dev wg0": (1, ""), "ss -Hlun sport = :51820": (0, "")}):
+        server.refuse_busy_port(make_ctx(answers=answers))
+
+
 def test_rollback_reverses_setups_hosts_edit_and_keeps_later_lines(make_ctx):
     ctx = make_ctx()
     ops.state_set(ctx, "ORIG_HOSTNAME", "racknerd-1a2b")

@@ -767,6 +767,20 @@ def test_a_new_port_closes_the_old_one_in_ufw(world, monkeypatch):
     assert world.kernel.ufw == set()
 
 
+def test_a_port_another_tool_opened_in_ufw_is_never_closed(world, monkeypatch):
+    """Found on bossk: tunnel-puck's link had 51821 open; setup --port 51821 then back
+    closed its rule as wgt's. One ufw already allows (not ours) is left as it is."""
+    monkeypatch.setattr(shutil, "which", lambda name, *a, **k: "/usr/sbin/ufw")
+    world.kernel.ufw_active = True
+    world.kernel.ufw.add("51821/udp")          # tunnel-puck's
+    world.run(["setup"])
+    world.run(["setup", "--port", "51821"])
+    world.run(["setup", "--port", "51820"])
+    assert "51821/udp" in world.kernel.ufw and "51820/udp" in world.kernel.ufw
+    world.run(["rollback"])
+    assert world.kernel.ufw == {"51821/udp"}
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_a_new_port_stopped_anywhere_still_closes_the_old_one(tmp_path, monkeypatch, legacy):
     """Setup saves the new WG_PORT before it opens ufw: a re-run must still close the old port,

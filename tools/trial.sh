@@ -90,12 +90,14 @@ DESC="isolated again"; ok bash -c "! iptables -S WGT-SERVER | grep -- '-s ' | gr
 DESC="wgt test after groups"; ok W test >/dev/null 2>&1
 
 echo "=== a lost terminal while setup stops wg0"
-bin/wgt setup --port 51821 --yes </dev/null >/root/trial-hangup.log 2>&1 &
+# A port nothing here holds (bossk's tunnel-puck link has 51821): setup refuses a busy one.
+newport=51899; while ss -Hlun "sport = :$newport" | grep -q .; do newport=$((newport + 1)); done
+bin/wgt setup --port "$newport" --yes </dev/null >/root/trial-hangup.log 2>&1 &
 until ! systemctl is-active -q wg-quick@wg0 || ! kill -0 $! 2>/dev/null; do sleep 0.02; done
-pkill -HUP -f 'bin/wgt setup --port 51821'
+pkill -HUP -f "bin/wgt setup --port $newport"
 wait $!; rc=$?
 DESC="setup survives the hangup"; ok test "$rc" = 0
-DESC="wg0 is back on the new port"; ok test "$(wg show wg0 listen-port)" = 51821
+DESC="wg0 is back on the new port"; ok test "$(wg show wg0 listen-port)" = "$newport"
 DESC="wgt test after the hangup"; ok W test >/dev/null 2>&1
 DESC="back to the old port"; ok W setup --port 51820 --yes >/dev/null 2>&1
 

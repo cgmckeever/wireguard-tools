@@ -565,6 +565,21 @@ def refuse_routed_subnet(ctx: Ctx) -> None:
             raise WgtError(f"jump {code}'s routes: {why} (wgt jump routes {code} ...); pick another subnet")
 
 
+def refuse_busy_port(ctx: Ctx) -> None:
+    """A UDP port something else here holds (another WireGuard interface, a tunnel-puck
+    link, a program): wg0 couldn't start on it ("Address already in use"), after setup
+    had stopped it. Found on bossk, whose puck link has 51821. wg0's own port is fine."""
+    port, r = ctx.cfg.WG_PORT, ctx.runner
+    if live.if_exists(r, ctx.cfg.WG_IF) and live.listen_port(r, ctx.cfg.WG_IF) == port:
+        return
+    if not r.query(["ss", "-Hlun", f"sport = :{port}"]).strip():
+        return
+    others = [f.split()[0] for f in r.query(["wg", "show", "all", "listen-port"]).splitlines()
+              if len(f.split()) == 2 and f.split()[1] == port and f.split()[0] != ctx.cfg.WG_IF]
+    held = f"WireGuard interface {', '.join(others)}" if others else f"another program (ss -lunp 'sport = :{port}')"
+    raise WgtError(f"udp/{port} is already in use here, by {held}: pick another port (--port)")
+
+
 def restart_needed(ctx: Ctx, keys_changed: bool = False) -> bool:
     """wg0 is running and its settings are about to change. Asks first: nothing
     can be asked once it's down. Asked before the settings are saved and the
@@ -618,6 +633,7 @@ def _apply_setup(ctx: Ctx, old_name: str) -> None:
     ops.ensure_managed(ctx, ctx.cfg.wg_conf)
     refuse_interface_change(ctx)
     refuse_routed_subnet(ctx)
+    refuse_busy_port(ctx)
     offer_hostname(ctx)
     record_baseline(ctx)
     install_packages(ctx)

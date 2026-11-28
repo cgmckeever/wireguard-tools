@@ -161,7 +161,10 @@ class Host(FakeRunner):
     def _ufw(self, a: List[str]) -> Tuple[int, str]:
         k = self.kernel
         if a[1] == "status":
-            return 0, "Status: active\n" if k.ufw_active else "Status: inactive\n"
+            if not k.ufw_active:
+                return 0, "Status: inactive\n"
+            return 0, "Status: active\n\nTo  Action  From\n" + "".join(
+                f"{r}  ALLOW  Anywhere\n" for r in sorted(k.ufw) if not r.startswith("route "))
         if a[1:2] == ["allow"]:
             k.ufw.add(a[2])
         elif a[1:3] == ["delete", "allow"]:

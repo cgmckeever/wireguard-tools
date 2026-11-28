@@ -142,31 +142,49 @@ def open_firewall(ctx: Ctx, outs: List[str], move_port: bool = False) -> None:
         return
     wg, port = ctx.cfg.WG_IF, ctx.cfg.WG_PORT
     before = opened_ports(ctx)
+    # A port ufw already allows that isn't ours (another tool's, a tunnel-puck link's) is
+    # left as it is: neither taken over (its comment kept) nor, later, closed as ours.
+    theirs = port not in before and _ufw_allows(st, port)
     old = [p for p in before if p != port] if move_port else []
     closing = f" (closing the old {', '.join(p + '/udp' for p in old)})" if old else ""
     reopen = "".join(f"; ufw allow {p}/udp" for p in old)
     ctx.runner.step(f"Open ufw: allow {port}/udp{closing} and routing {wg} -> {' '.join(outs)}",
                     f"ufw delete allow {port}/udp{reopen}; ufw route delete allow in on {wg} out on <each>")
     # Recorded before opened: wherever this stops, the record covers what's open.
-    _record_ports(ctx, before + [port])
+    _record_ports(ctx, before + ([] if theirs else [port]))
     if not ufw_recorded(ctx):
         ops.state_set(ctx, "UFW", "1")
-    ctx.runner.run(["ufw", "allow", f"{port}/udp", "comment", "wireguard-tools"])
+    if theirs:
+        ctx.out.info(f"ufw already allows {port}/udp (not wireguard-tools' rule): left as it is")
+    else:
+        ctx.runner.run(["ufw", "allow", f"{port}/udp", "comment", "wireguard-tools"])
     # Only a port ufw closed leaves the record: one it didn't is still open.
     closed = [p for p in old if ctx.runner.run(["ufw", "delete", "allow", f"{p}/udp"], check=False)[0] == 0]
     for o in outs:
         ctx.runner.run(["ufw", "route", "allow", "in", "on", wg, "out", "on", o, "comment", "wireguard-tools"])
     if closed:
-        _record_ports(ctx, [p for p in before + [port] if p not in closed])
+        _record_ports(ctx, [p for p in before + ([] if theirs else [port]) if p not in closed])
+
+
+def _ufw_allows(status: str, port: str) -> bool:
+    """`ufw status` lists an allow rule for <port>/udp (or <port>, any protocol)."""
+    for line in status.splitlines():
+        f = line.split()
+        if len(f) >= 2 and f[0] in (f"{port}/udp", port) and f[1] == "ALLOW":
+            return True
+    return False
 
 
 def opened_ports(ctx: Ctx) -> List[str]:
     """The ports ufw may allow for us: UFW_PORTS, each recorded before it was opened,
-    so after a stop anywhere it covers every one that's open. On a server set up
-    before it was recorded, the saved WG_PORT."""
+    so after a stop anywhere it covers every one that's open; "none" when none is (wg0's
+    port is another tool's rule). On a server set up before it was recorded, the saved
+    WG_PORT."""
     if not ufw_recorded(ctx):
         return []
     recorded = store.state_get(ctx.snap.state, "UFW_PORTS").split()
+    if recorded == [NO_PORTS]:
+        return []
     saved = ctx.cfg.saved.get("WG_PORT", "")
     return recorded or ([saved] if saved else [])
 
@@ -176,8 +194,11 @@ def _in_order(ports: Iterable[str]) -> List[str]:
     return sorted(set(ports), key=lambda p: (len(p), p))
 
 
+NO_PORTS = "none"      # UFW_PORTS when no port open is ours (not unset: that's a server from before it)
+
+
 def _record_ports(ctx: Ctx, ports: List[str]) -> None:
-    value = " ".join(_in_order(ports))
+    value = " ".join(_in_order(ports)) or NO_PORTS
     if store.state_get(ctx.snap.state, "UFW_PORTS") != value:
         ops.state_set(ctx, "UFW_PORTS", value)
 
@@ -205,7 +226,9 @@ def close_firewall(ctx: Ctx, outs: List[str], port: bool = False) -> List[str]:
         return []
     left = []
     if port:
-        for p in _in_order(opened_ports(ctx) + [ctx.cfg.WG_PORT]):
+        # Recorded: those alone. Not (a server from before): the saved port, and wg0's.
+        recorded = bool(store.state_get(ctx.snap.state, "UFW_PORTS"))
+        for p in _in_order(opened_ports(ctx) + ([] if recorded else [ctx.cfg.WG_PORT])):
             if ctx.runner.run(["ufw", "delete", "allow", f"{p}/udp"], check=False)[0] != 0:
                 left.append(p)
         if left:
