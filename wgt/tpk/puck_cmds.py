@@ -89,6 +89,9 @@ def cmd_ssh_install(session) -> None:
     h = os.environ.get("HOME", "")
     file, user_conf = os.path.join(h, ".config", "tunnel-puck", "ssh_config"), os.path.join(h, ".ssh", "config")
     include = f"Include {file}"
+    if session.dry:
+        log(f"[dry-run] would rewrite {shown(file)} and add '{include}' to {shown(user_conf)}")
+        return
     os.makedirs(os.path.dirname(file), exist_ok=True)
     text = ("# tunnel-puck: the pucks' emergency doors (SSH_CLOUDFLARE), for your own ssh.\n"
             "# Made by bin/tpk-ctl ssh-config install, rewritten each time.\n")

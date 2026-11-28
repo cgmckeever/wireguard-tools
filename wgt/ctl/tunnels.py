@@ -377,6 +377,9 @@ def changes_configs(cmd: str, args: List[str]) -> bool:
     sub, _ = remote.subcommand(args)   # flags may come first, as wgt reads them
     if cmd == "client" and sub in ("", "list"):
         return True
+    if cmd in ("jump", "exit") and sub == "routes":
+        # `jump routes <code>` alone reads them (tpk-ctl parses that output): only setting them changes configs.
+        return len([w for w in remote.wgt_words(args) if not w.startswith("-")]) >= 3
     return sub in CHANGES.get(cmd, ())
 
 

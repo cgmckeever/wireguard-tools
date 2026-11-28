@@ -11,6 +11,10 @@ nft_base() {
     nft add map $NFT_TABLE exits '{ type ifname : verdict; }'
     nft add chain $NFT_TABLE forward '{ type filter hook forward priority -5; policy accept; }'
     nft list chain $NFT_TABLE forward | grep -q 'vmap @exits' || nft add rule $NFT_TABLE forward iifname vmap @exits
+    # Fail closed: tunnel-puck's interface with no chain of its own yet (between its ifup
+    # and its exit's rules, or a failed up) forwards nothing. Each chain ends in accept,
+    # so only those reach this.
+    nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop' || nft add rule $NFT_TABLE forward iifname "wgpk*" drop
 }
 
 # rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh in
@@ -28,6 +32,7 @@ rules_up() {
         else
             echo "add rule $NFT_TABLE $c ip daddr { $PRIVATE } drop"
             echo "add rule $NFT_TABLE $c oifname != \"$2\" drop"
+            echo "add rule $NFT_TABLE $c accept"         # past the forward chain's fail-closed drop
         fi
     } | nft -f -
     nft add element $NFT_TABLE exits "{ $1 : jump $c }"

@@ -441,7 +441,8 @@ def test_a_header_that_isnt_names_never_becomes_a_path(store, monkeypatch, heade
     ("restore", ["/root/x.tar.gz"], True),
     ("jump", ["add", "par-fr", "/tmp/p.conf"], True), ("jump", ["remove", "par-fr"], False),
     ("jump", ["add", "par-fr", "-", "--dry-run"], False),
-    ("jump", ["routes", "par-fr", "10.0.0.0/8"], True),
+    ("jump", ["routes", "par-fr", "10.0.0.0/8"], True), ("jump", ["routes", "par-fr"], False),
+    ("jump", ["routes", "par-fr", "none"], True),
 ])
 def test_which_commands_deliver(cmd, args, delivers):
     assert tunnels.changes_configs(cmd, args) is delivers

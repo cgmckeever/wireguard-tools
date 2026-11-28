@@ -18,7 +18,7 @@ ssh pi@home.local ()
 wgt-ctl boba jump list
 ssh pi@home.local ()
   on pi@home.local: puck.sh jump main  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
-ssh pi@home.local ()
+ssh pi@home.local (-n)
   on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S cat /etc/wireguard/jump-main.conf
 wgt-ctl boba jump add home - --label Home --yes  < [Interface]
 PrivateKey = jumpkey
@@ -27,7 +27,7 @@ ssh pi@home.local ()
 wgt-ctl boba jump list
 ssh pi@home.local ()
   on pi@home.local: puck.sh jump lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
-ssh pi@home.local ()
+ssh pi@home.local (-n)
   on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S cat /etc/wireguard/jump-lo.conf
 wgt-ctl boba jump add home-l - --label Home (LAN only) --routes 192.168.3.0/24 --yes  < [Interface]
 PrivateKey = jumpkey

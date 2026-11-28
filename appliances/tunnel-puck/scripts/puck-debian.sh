@@ -260,7 +260,9 @@ target_test_cloudflared() {
 }
 
 target_test_link_tpk() {
-    check "unbound answers on $PUCK_LINK" "unbound-host -C /etc/unbound/unbound.conf -t A example.com || ss -Hlun 'sport = :53' | grep -qF $PUCK_LINK"
+    # Listening on the link's address: unbound-host resolves in its own process, so it
+    # passes whenever DNS works at all, even with nothing on the link.
+    check "unbound answers on $PUCK_LINK" "ss -Hlun 'sport = :53' | grep -qF $PUCK_LINK:53"
 }
 
 target_undo_link() {

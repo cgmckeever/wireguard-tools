@@ -188,10 +188,24 @@ EOF
         killswitch
     fi
     open_port
+    tie_to_wg
     systemctl enable -q "wg-quick@$LINK_IF"
     if [ "$CHANGED" = 1 ]; then systemctl restart "wg-quick@$LINK_IF"; else systemctl start "wg-quick@$LINK_IF"; fi
     [ "$TPK_ROUTING" != tpk ] || prune
     log "$LINK_IF up; it waits for the puck to dial in"
+}
+
+# tie_to_wg: with tpk routing the link's PostUp puts routes "dev $WG_IF" in its table, so
+# it starts after $WG_IF and restarts with it (a $WG_IF restart drops those routes).
+DROPIN_DIR=/etc/systemd/system/wg-quick@$LINK_IF.service.d
+tie_to_wg() {
+    if [ "$TPK_ROUTING" = tpk ]; then
+        printf '[Unit]\nAfter=wg-quick@%s.service\nPartOf=wg-quick@%s.service\n' "$WG_IF" "$WG_IF" \
+            | put 644 "$DROPIN_DIR/tunnel-puck.conf"
+    else
+        rm -f "$DROPIN_DIR/tunnel-puck.conf"; rmdir "$DROPIN_DIR" 2>/dev/null || true
+    fi
+    systemctl daemon-reload
 }
 
 # listed <address> <list>: is it in the list (a /32 or /128 written there or not)?
@@ -200,29 +214,42 @@ listed() { for x in $2; do [ "${x%/*}" = "$1" ] && return 0; done; return 1; }
 # prune: remove the rules of clients taken out of CLIENT_IPS / CLIENT_IP6S. A
 # restart can't: it removes what the new files list, and they no longer list them.
 prune() {
+    # Disabled: no client keeps its routing or DNS through the puck (the kill switch's
+    # rules stay, and block them all). A rule's priority is this puck's own (ids.sh):
+    # another puck's are never touched.
+    routed=$CLIENT_IPS; [ "$TPK_DISABLED" != yes ] || routed=""
     ip rule show | awk -v ifc="$WG_IF" -v r="$PRIO_ROUTE:" -v k="$PRIO_KILL:" '($1 == r || $1 == k) && $2 == "from" {
         for (i = 3; i < NF; i++) if ($i == "iif" && $(i + 1) == ifc) { sub(":", "", $1); print $1, $3 } }' |
     while read -r prio ip; do
-        listed "$ip" "$CLIENT_IPS" && continue
-        ip rule del priority "$prio" from "$ip" iif "$WG_IF" && log "removed rule $prio for $ip (no longer in CLIENT_IPS)"
+        if [ "$prio" = "$PRIO_ROUTE" ]; then listed "$ip" "$routed" && continue
+        else listed "$ip" "$CLIENT_IPS" && continue; fi
+        ip rule del priority "$prio" from "$ip" iif "$WG_IF" && log "removed rule $prio for $ip"
+    done
+    ip -6 rule show | awk -v ifc="$WG_IF" -v k="$PRIO_KILL:" '$1 == k && $2 == "from" {
+        for (i = 3; i < NF; i++) if ($i == "iif" && $(i + 1) == ifc) print $3 }' |
+    while read -r ip; do
+        listed "${ip%/128}" "$CLIENT_IP6S" && continue
+        ip -6 rule del priority "$PRIO_KILL" from "$ip" iif "$WG_IF" && log "removed the IPv6 block for $ip"
     done
     iptables -t nat -S PREROUTING | grep -- "-i $WG_IF .*--to-destination $PUCK_LINK\$" |
     while read -r rule; do
         ip=$(printf '%s\n' "$rule" | sed -n 's|.* -s \([0-9.]*\)/32 .*|\1|p')
-        [ -n "$ip" ] && ! listed "$ip" "$CLIENT_IPS" || continue
+        [ -n "$ip" ] && ! listed "$ip" "$routed" || continue
         # shellcheck disable=SC2086
         iptables -t nat $(printf '%s\n' "$rule" | sed 's/^-A /-D /') && log "removed the DNS redirect for $ip"
     done
-    ip6tables -S FORWARD 2>/dev/null | grep -- "-i $WG_IF -j REJECT" |
-    while read -r rule; do
-        ip=$(printf '%s\n' "$rule" | sed -n 's|.* -s \([0-9a-fA-F:]*\)/128 .*|\1|p')
-        [ -n "$ip" ] && ! listed "$ip" "$CLIENT_IP6S" || continue
-        # shellcheck disable=SC2086
-        ip6tables $(printf '%s\n' "$rule" | sed 's/^-A /-D /') && log "removed the IPv6 block for $ip"
+    # An older gateway.sh blocked IPv6 with ip6tables REJECT rules, which nothing said were
+    # this puck's: the ones for its own clients go (the rules above block them now).
+    for ip in $CLIENT_IP6S; do
+        while ip6tables -C FORWARD -i "$WG_IF" -s "$ip" -j REJECT 2>/dev/null; do
+            ip6tables -D FORWARD -i "$WG_IF" -s "$ip" -j REJECT || break
+        done
     done
 }
 
 # The TPK_ROUTING=tpk link config: route CLIENT_IPS through the puck, NAT onto the link, DNS to the puck.
+# Every PostDown ends `|| true`: wg-quick runs its hooks under set -e, and one that fails
+# (a rule already gone) would skip the rest.
 hand_conf() {
     if [ -z "$WG_SUBNET" ]; then
         # Every IPv4 subnet WG_IF is on (its kernel routes), so traffic between
@@ -243,14 +270,14 @@ PostUp = wg set %i private-key $WG/$LINK_IF.key
 # Table $TABLE: the puck for everything, except the gateway's own clients, which stay on $WG_IF
 $(for net in $WG_SUBNET; do echo "PostUp = ip route replace $net dev $WG_IF table $TABLE"; done)
 PostUp = ip route replace default dev %i table $TABLE
-PostDown = ip route flush table $TABLE
+PostDown = ip route flush table $TABLE || true
 # Forward into the link and NAT onto it (the puck sees only $GATEWAY_LINK)
 PostUp = iptables -I FORWARD -i $WG_IF -o %i -j ACCEPT
 PostUp = iptables -I FORWARD -i %i -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 PostUp = iptables -t nat -A POSTROUTING -o %i -j MASQUERADE
-PostDown = iptables -D FORWARD -i $WG_IF -o %i -j ACCEPT
-PostDown = iptables -D FORWARD -i %i -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
-PostDown = iptables -t nat -D POSTROUTING -o %i -j MASQUERADE
+PostDown = iptables -D FORWARD -i $WG_IF -o %i -j ACCEPT || true
+PostDown = iptables -D FORWARD -i %i -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || true
+PostDown = iptables -t nat -D POSTROUTING -o %i -j MASQUERADE || true
 EOF
     # Disabled (tpk-ctl disable): no client is routed to the puck, so the kill
     # switch blocks them all; the link itself stays up.
@@ -259,10 +286,11 @@ EOF
         v4 "$ip"
         echo "# $ip: through the puck, its DNS answered by the puck"
         echo "PostUp = ip rule del iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE 2>/dev/null; ip rule add iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE"
-        echo "PostDown = ip rule del iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE"
+        echo "PostDown = ip rule del iif $WG_IF from $ip lookup $TABLE priority $PRIO_ROUTE || true"
         for proto in udp tcp; do
-            echo "PostUp = iptables -t nat -I PREROUTING -i $WG_IF -s $ip -p $proto --dport 53 -j DNAT --to-destination $PUCK_LINK"
-            echo "PostDown = iptables -t nat -D PREROUTING -i $WG_IF -s $ip -p $proto --dport 53 -j DNAT --to-destination $PUCK_LINK"
+            dnat="PREROUTING -i $WG_IF -s $ip -p $proto --dport 53 -j DNAT --to-destination $PUCK_LINK"
+            echo "PostUp = iptables -t nat -C $dnat 2>/dev/null || iptables -t nat -I $dnat"
+            echo "PostDown = iptables -t nat -D $dnat || true"
         done
     done
     cat <<EOF
@@ -286,11 +314,14 @@ ip rule add iif $WG_IF from $ip unreachable priority $PRIO_KILL
         down="${down}ip rule del iif $WG_IF from $ip unreachable priority $PRIO_KILL 2>/dev/null || true
 "
     done
+    # IPv6 by rule too (the link is IPv4 only): a FORWARD REJECT could end up below wgt's
+    # own ACCEPTs, which its wg0 PostUp puts back at the top.
     for ip in $CLIENT_IP6S; do
         v6 "$ip"
-        up="${up}ip6tables -C FORWARD -i $WG_IF -s $ip -j REJECT 2>/dev/null || ip6tables -I FORWARD -i $WG_IF -s $ip -j REJECT
+        up="${up}ip -6 rule del iif $WG_IF from $ip unreachable priority $PRIO_KILL 2>/dev/null || true
+ip -6 rule add iif $WG_IF from $ip unreachable priority $PRIO_KILL
 "
-        down="${down}ip6tables -D FORWARD -i $WG_IF -s $ip -j REJECT 2>/dev/null || true
+        down="${down}ip -6 rule del iif $WG_IF from $ip unreachable priority $PRIO_KILL 2>/dev/null || true
 "
     done
     put 755 "$KILL" <<EOF
@@ -308,6 +339,7 @@ EOF
 [Unit]
 Description=tunnel-puck: puck-exit clients never fall back to the gateway's IP
 After=network-online.target
+Before=wg-quick@$WG_IF.service
 
 [Service]
 Type=oneshot
@@ -320,7 +352,8 @@ WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
     systemctl enable -q "$KILL_NAME.service"
-    systemctl restart "$KILL_NAME.service"
+    systemctl start "$KILL_NAME.service"
+    "$KILL" up            # the new rules now, without the gap a restart's down-then-up leaves
 }
 
 ufw_active() { command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; }
@@ -372,6 +405,17 @@ do_test() {
 
 do_undo() {
     systemctl disable -q --now "wg-quick@$LINK_IF" 2>/dev/null || true
+    # What a failed unit's PostDown, or a change of routing or link since, left behind.
+    CLIENT_IPS="" CLIENT_IP6S="" TPK_DISABLED=yes prune
+    [ -z "$TABLE" ] || ip route flush table "$TABLE" 2>/dev/null || true
+    for rule in "FORWARD -i $WG_IF -o $LINK_IF -j ACCEPT" \
+                "FORWARD -i $LINK_IF -o $WG_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT" \
+                "-t nat POSTROUTING -o $LINK_IF -j MASQUERADE"; do
+        set -- $rule; t=""; [ "$1" != -t ] || { t="-t $2"; shift 2; }
+        # shellcheck disable=SC2086
+        while iptables $t -C "$@" 2>/dev/null; do iptables $t -D "$@" || break; done
+    done
+    rm -f "$DROPIN_DIR/tunnel-puck.conf"; rmdir "$DROPIN_DIR" 2>/dev/null || true
     if [ -f "$KILL_UNIT" ]; then
         systemctl disable -q --now "$KILL_NAME.service" 2>/dev/null || true
         rm -f "$KILL_UNIT" "$KILL"

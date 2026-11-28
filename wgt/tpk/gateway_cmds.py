@@ -134,12 +134,14 @@ class GatewayCmds(Reach):
                 log(f"[dry-run] would pipe {file} into wgt jump add {code}")
                 return
             sys.stdout.flush()
-            src = subprocess.Popen([*self.puck_argv(), f"{AS_ROOT} cat {file}"], stdout=subprocess.PIPE)
+            src = subprocess.Popen([*self.puck_argv("-n"), f"{AS_ROOT} cat {file}"], stdout=subprocess.PIPE)
             assert src.stdout is not None
             extra = ["--routes", lan] if lan else []
             rc = self.wgt_gateway("jump", "add", code, "-", "--label", label, *extra, "--yes", stdin=src.stdout)[0]
             src.stdout.close()
-            src.wait()
+            if src.wait() != 0:
+                die(f"couldn't read the jump file on the puck ({file}): tpk-ctl {self.puck_name}.{self.gw_name} exit "
+                    "tries again")
             if rc:
                 die(f"wgt jump add {code} failed; the jump file stays on the puck ({file}) so tpk-ctl exit can try "
                     "again with TPK_RENEW=1")
