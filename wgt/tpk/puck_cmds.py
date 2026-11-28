@@ -32,6 +32,7 @@ from .core import (
     shown,
     tty_line,
     wifi_file,
+    wifi_list_or_stop,
     wifi_password,
     write_private,
 )
@@ -287,7 +288,7 @@ class PuckCmds(Status):
             self.install_exit_script()
             self.must(self.run("puck", "puck.sh", "wifi-remove")[0])
         elif sub == "sync":
-            self.extra["WIFI_LIST"] = self.wifi_list()
+            self.extra["WIFI_LIST"] = wifi_list_or_stop(self.wifi_list(), wifi_file(self.puck_name), "tpk-ctl")
             self.install_exit_script()
             self.confirm_takeover()
             self.must(self.run("puck", "puck.sh", "wifi-sync")[0])
@@ -298,7 +299,9 @@ class PuckCmds(Status):
     def auto_wifi(self) -> None:
         """In all: the puck's Wi-Fi follows its list when there is one; with none, it stays."""
         w = wifi_file(self.puck_name)
-        if os.path.exists(w):
+        if os.path.exists(w) and not self.wifi_list().strip():
+            log(f"{shown(w)} lists no networks: the puck's Wi-Fi is left as it is")
+        elif os.path.exists(w):
             log(f"puck: Wi-Fi from {shown(w)}")
             self.cmd_wifi(["sync"])
         else:

@@ -341,6 +341,15 @@ def network_problem(name: str, pw: str) -> str:
     return ""
 
 
+def wifi_list_or_stop(text: str, file: str, prog: str) -> str:
+    """A Wi-Fi list to sync: one with no networks (an unedited example) would take every
+    uplink off the box, so it stops; that's said on purpose with wifi remove all."""
+    if not text.strip():
+        die(f"{shown(file)} lists no networks: a sync would take every one off the box. Nothing was changed "
+            f"({prog} wifi remove all does that on purpose)")
+    return text
+
+
 def wifi_password(name: str, open_net: bool) -> str:
     """The password for wifi add <name>: from the terminal without echo, or one line of
     stdin when it isn't one (wifi add <name> < file); never an argument. Empty is never

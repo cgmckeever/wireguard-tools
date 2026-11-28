@@ -235,3 +235,177 @@ def test_hotplug_leaves_it_down_when_wrt_tunnel_is_stopped_or_for_a_tunnel_or_la
     b.wrt("down")                                  # wrt-tunnel's Stop
     hook(b, "ifup", "wwan")
     assert not b.is_up("wg_dengar_wp")
+
+
+# --- Wi-Fi (W1): the box's list, Travelmate, the router's own stations ---
+
+IW_CLIENT = """phy0-sta0 ESSID: "{ssid}"
+          Mode: Client  Channel: 11 (2.462 GHz)
+"""
+
+
+def wifi_box(tmp_path: Path, connected_to: str = "") -> Box:
+    """Two radios (radio0 2.4 GHz, radio1 5 GHz), Travelmate installed, a LAN and a wan zone;
+    with <connected_to>, the 2.4 GHz radio's station is on that network now (the uplink)."""
+    b = fresh_router(tmp_path)
+    b.uci("set wireless.radio0=wifi-device", "set wireless.radio0.band=2g",
+          "set wireless.radio1=wifi-device", "set wireless.radio1.band=5g",
+          "set travelmate.global=travelmate")
+    if connected_to:
+        b.state(iwinfo=IW_CLIENT.format(ssid=connected_to), route="default via 192.168.3.1 dev phy0-sta0\n")
+    return b
+
+
+def wifi(b: Box, step: str, **settings: str):
+    return b.router(f"wifi-{step}", **settings)
+
+
+def sections(b: Box, pkg: str, prefix: str):
+    return sorted(s["name"] for s in b.committed(pkg) if s["name"].startswith(prefix))
+
+
+def test_sync_makes_the_boxs_stations_and_entries_and_never_puts_a_key_on_a_command_line(tmp_path):
+    b = wifi_box(tmp_path)
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nCafe::")
+    assert rc == 0, err
+    assert sections(b, "wireless", "owrt_sta_") == ["owrt_sta_1_radio0", "owrt_sta_1_radio1",
+                                                    "owrt_sta_2_radio0", "owrt_sta_2_radio1"]
+    assert sections(b, "travelmate", "owrt_up_") == ["owrt_up_1_radio0", "owrt_up_1_radio1",
+                                                     "owrt_up_2_radio0", "owrt_up_2_radio1"]
+    assert b.get("wireless.owrt_sta_1_radio0.key") == "correct-horse"
+    assert b.get("wireless.owrt_sta_2_radio0.encryption") == "none" and b.get("wireless.owrt_sta_2_radio0.key") is None
+    assert not any("correct-horse" in c for c in b.calls()), "a password on a command line"
+    assert b.get("travelmate.global.trm_enabled") == "1"
+
+
+def test_a_password_with_quotes_arrives_as_it_is(tmp_path):
+    b = wifi_box(tmp_path)
+    pw = "it's \"quoted\" \\ $x"
+    rc, _, err = wifi(b, "sync", WIFI_LIST=f"Bespin::{pw}")
+    assert rc == 0, err
+    assert b.get("wireless.owrt_sta_1_radio0.key") == pw
+
+
+def test_a_renumbered_network_keeps_nothing_of_the_one_before(tmp_path):
+    """Bespin (a password) was 1, Cafe (open) 2; the other way round now: 1 is open, no stale key."""
+    b = wifi_box(tmp_path)
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nCafe::")
+    b.uci("set wireless.owrt_sta_1_radio0.bssid=aa:bb:cc:dd:ee:ff")          # Travelmate's, say
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Cafe::\nBespin::correct-horse")
+    assert rc == 0, err
+    assert b.get("wireless.owrt_sta_1_radio0.ssid") == "Cafe"
+    assert b.get("wireless.owrt_sta_1_radio0.key") is None and b.get("wireless.owrt_sta_1_radio0.bssid") is None
+    assert b.get("wireless.owrt_sta_2_radio0.key") == "correct-horse"
+
+
+def test_an_empty_list_is_refused_and_changes_nothing(tmp_path):
+    b = wifi_box(tmp_path)
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    before = (b.show("wireless"), b.show("travelmate"))
+    rc, _, err = wifi(b, "sync", WIFI_LIST="")
+    assert rc == 1 and "wifi remove all" in err
+    assert (b.show("wireless"), b.show("travelmate")) == before
+
+
+def test_the_routers_own_station_is_used_and_its_other_entries_go_off_then_back(tmp_path):
+    """The router had a station for Bespin and Travelmate entries for Bespin and MedallionNet:
+    the list (Bespin) is joined through the router's own station, MedallionNet's entry is off
+    while the list is in charge, and remove all puts both back as they were."""
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    b.uci("set network.wwan=interface", "set wireless.trm_uplink4=wifi-iface", "set wireless.trm_uplink4.device=radio0",
+          "set wireless.trm_uplink4.mode=sta", "set wireless.trm_uplink4.ssid=Bespin",
+          "set wireless.trm_uplink4.network=wwan", "set wireless.trm_uplink4.disabled=0",
+          "add travelmate uplink", "set travelmate.@uplink[0].device=radio0", "set travelmate.@uplink[0].ssid=Bespin",
+          "set travelmate.@uplink[0].enabled=1",
+          "add travelmate uplink", "set travelmate.@uplink[1].device=radio0",
+          "set travelmate.@uplink[1].ssid=MedallionNet", "set travelmate.@uplink[1].enabled=1")
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    assert rc == 0, err
+    assert "owrt_sta_1_radio0" not in sections(b, "wireless", "owrt_sta_")       # the router's own, as it is
+    assert b.get("wireless.trm_uplink4.ssid") == "Bespin" and b.get("travelmate.global.trm_iface") == "wwan"
+    assert b.get("travelmate.@uplink[0].enabled") == "0" and b.get("travelmate.@uplink[1].enabled") == "0"
+    b.state(iwinfo="", route="default via 192.168.1.1 dev eth1\n")              # on ethernet now
+    rc, _, err = wifi(b, "remove", WIFI_SSID="all")
+    assert rc == 0, err
+    assert b.get("travelmate.@uplink[0].enabled") == "1" and b.get("travelmate.@uplink[1].enabled") == "1"
+    assert b.get("wireless.trm_uplink4.disabled") == "0" and b.get("travelmate.global.trm_enabled") == "0"
+    assert b.file("etc/owrt/uplinks-was") is None
+
+
+def test_remove_refuses_the_network_that_is_the_uplink_alone_or_with_all(tmp_path):
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nCafe::")
+    before = b.show("wireless")
+    for target in ("Bespin", "all"):
+        rc, _, err = wifi(b, "remove", WIFI_SSID=target)
+        assert rc == 1 and "uplink right now" in err and b.show("wireless") == before, target
+    rc, _, err = wifi(b, "remove", WIFI_SSID="Cafe")
+    assert rc == 0 and "owrt_sta_2_radio0" not in sections(b, "wireless", "owrt_sta_")
+
+
+def test_an_ssid_with_a_colon_is_seen_as_connected(tmp_path):
+    b = wifi_box(tmp_path, connected_to="Cafe: 5G")
+    wifi(b, "sync", WIFI_LIST="Cafe: 5G::")
+    rc, out, err = wifi(b, "list")
+    assert rc == 0, err
+    assert "Cafe: 5G  (connected: the uplink)" in out
+    rc, _, err = wifi(b, "remove", WIFI_SSID="Cafe: 5G")
+    assert rc == 1 and "uplink right now" in err
+
+
+def test_a_network_no_longer_listed_goes_unless_its_the_uplink(tmp_path):
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nCafe::")
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Cafe::")
+    assert rc == 0, err
+    names = {b.get(f"wireless.{s}.ssid") for s in sections(b, "wireless", "owrt_sta_")}
+    assert names == {"Bespin", "Cafe"} and "kept Wi-Fi 'Bespin'" in err       # Bespin: the uplink right now
+    # ... and its number: Cafe, the list's first, is numbered around it (else made over it).
+    assert b.get("wireless.owrt_sta_1_radio0.ssid") == "Bespin" and b.get("wireless.owrt_sta_2_radio0.ssid") == "Cafe"
+
+
+# --- access points (ap.conf) ---
+
+def test_aps_go_on_the_radio_the_uplink_isnt_on_and_its_uplink_entries_go(tmp_path):
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    b.uci("set wireless.owrt_sta_1_radio0.disabled=0")                          # Travelmate's station in use
+    rc, _, err = b.router("ap-sync", AP_LIST="home::12345678\nguest::@5g")
+    assert rc == 0, err
+    assert sections(b, "wireless", "owrt_ap_") == ["owrt_ap_1_radio1", "owrt_ap_2_radio1"]
+    assert b.get("wireless.owrt_ap_1_radio1.key") == "12345678"
+    assert b.get("wireless.owrt_ap_2_radio1.encryption") == "none"              # guest::@5g: open, 5 GHz only
+    assert b.get("wireless.owrt_ap_1_radio1.disabled") is None and b.get("wireless.owrt_ap_2_radio1.disabled") == "1"
+    assert "owrt_up_1_radio1" not in sections(b, "travelmate", "owrt_up_")       # radio1 isn't a client radio now
+    assert not any("12345678" in c for c in b.calls()) and not list((b.root / "tmp").iterdir())
+
+
+def test_wifi_sync_keeps_off_a_radio_that_carries_the_aps(tmp_path):
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    b.uci("set wireless.owrt_sta_1_radio0.disabled=0")
+    b.router("ap-sync", AP_LIST="home::12345678")
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    assert sections(b, "travelmate", "owrt_up_") == ["owrt_up_1_radio0"]
+
+
+def test_one_radio_shares_it_and_says_so(tmp_path):
+    b = fresh_router(tmp_path)
+    b.uci("set wireless.radio0=wifi-device", "set wireless.radio0.band=2g", "set travelmate.global=travelmate")
+    b.state(iwinfo=IW_CLIENT.format(ssid="Bespin"))
+    wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    rc, _, err = b.router("ap-sync", AP_LIST="McNuggets::12345678")
+    assert rc == 0 and sections(b, "wireless", "owrt_ap_") == ["owrt_ap_1_radio0"] and "one radio here" in err
+
+
+def test_the_routers_own_ap_is_taken_in_hand_and_put_back_exactly(tmp_path):
+    b = wifi_box(tmp_path)
+    b.uci("set wireless.default_radio0=wifi-iface", "set wireless.default_radio0.device=radio1",
+          "set wireless.default_radio0.mode=ap", "set wireless.default_radio0.ssid=OpenWrt",
+          "set wireless.default_radio0.disabled=1")
+    before = b.show("wireless")
+    b.router("ap-sync", AP_LIST="home::12345678\nOpenWrt::")
+    assert b.file("etc/owrt/aps-was") == "default_radio0 1\n"
+    rc, _, err = b.router("ap-sync", AP_LIST="")
+    assert rc == 0, err
+    assert b.show("wireless") == before and b.file("etc/owrt/aps-was") is None

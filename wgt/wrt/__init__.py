@@ -34,6 +34,7 @@ from ..tpk.core import (
     read_settings,
     shown,
     size,
+    wifi_list_or_stop,
     wifi_password,
     write_private,
 )
@@ -390,7 +391,7 @@ class Wrt:
         if sub == "list":
             self.must(self.run("wifi-list")[0])
         elif sub == "sync":
-            self.extra["WIFI_LIST"] = self.wifi_list_text()
+            self.extra["WIFI_LIST"] = wifi_list_or_stop(self.wifi_list_text(), self.wifi_file(), PROG)
             self.confirm_takeover()
             self.must(self.run("wifi-sync")[0])
             self.extra["WIFI_LIST"] = ""

@@ -126,19 +126,48 @@ fw_commit() {
 
 # --- Wi-Fi, through Travelmate ---
 #
-# Travelmate's own way: one uplink network that every station is on (the router's, as
-# wwan, if it has one; else ${W}_wwan, in the wan zone), and a list of uplinks it picks
-# from (travelmate.${W}_up_<n>_<radio>, one per network in wifi.conf and radio). A station
-# the router already has for that network is used as it is; one is made
-# (wireless.${W}_sta_<n>_<radio>) only where there's none. The names are the box's, not
-# a tool's (W, WDIR): tunnel-puck and wrt sync the same wifi.conf to the same result. Travelmate switches each
-# station on while it uses it and off otherwise, so the others show in LuCI, disabled;
-# STATIONS_WAS notes how each of the router's own was, for wifi remove all.
+# What the box joins: the list (wifi.conf, sent as WIFI_LIST: "name::password" lines, most
+# preferred first). The names are the box's, not a tool's (W, WDIR): tunnel-puck and wrt
+# sync the same list to the same result.
+#
+# The pieces, and whose they are:
+#   - the uplink network every station is on: the router's own (wwan, say) if it has one,
+#     else the box's ${W}_wwan, in the wan zone;
+#   - Travelmate's uplink list, which it joins from in order: the box's own entries,
+#     travelmate.${W}_up_<n>_<radio> (n: the network's place in the list), one per listed
+#     network and client radio;
+#   - the stations those entries use: a station the router already has for that network on
+#     that radio (the router's own: used as it is), else the box's own
+#     wireless.${W}_sta_<n>_<radio>, made afresh each sync (no stale key or bssid from
+#     another network that had that number).
+# The router's own Travelmate entries and stations, for networks not in the list, are
+# switched off while the box's list is in charge, and how each was is noted in $WDIR
+# (stations-was, uplinks-was); wifi remove all puts them back.
+#
+# The steps, each from any state:
+#   wifi sync    the box's entries and stations become the list (an empty list is refused:
+#                wifi remove all is how to mean it). A station of the box's for a network
+#                no longer listed goes, unless it's the uplink right now.
+#   wifi add     one network more (or its password again), at the end of the list.
+#   wifi remove  one network's entries and station of the box's; refused while it's the
+#                uplink. all: every one of them, Travelmate off, the router's own as they
+#                were (refused while the uplink is Wi-Fi of the box's list).
+#   bootstrap    a bare box with no uplink: the list's first network on by itself, without
+#                Travelmate, so init can download it; sync later hands the same station
+#                (${W}_sta_1_<radio>) to Travelmate.
+# Passwords go into uci through uci batch's stdin (uci_secret), never a command line, and
+# no file holds them but uci's own. A radio carrying the box's access points (ap.conf,
+# below) isn't a client radio while another radio is left.
 
-# notes: STATIONS_WAS, how the router's own stations were (/etc/owrt: the box's, whichever
-# tool); STATIONS_OFF, stations an older tunnel-puck set aside, put back (its OWN_DIR, set
-# after this file is read, so worked out when used).
-notes() { STATIONS_WAS="$WDIR/stations-was" STATIONS_OFF="${OWN_DIR:?}/stations-off"; }
+# notes: where the router's own stations and Travelmate entries are noted (the box's, /etc/owrt).
+notes() { STATIONS_WAS="$WDIR/stations-was" UPLINKS_WAS="$WDIR/uplinks-was"; }
+
+# uci_secret <option> <value>: an option through uci batch's stdin, quoted as uci export
+# writes it ('\''): a password is never on a command line (where ps shows it), and a quote
+# in it doesn't break the line.
+uci_secret() {
+    printf "set %s='%s'\n" "$1" "$(printf '%s' "$2" | sed "s/'/'\\\\''/g")" | uci batch >/dev/null
+}
 
 owrt_has_wifi() { [ -x /etc/init.d/travelmate ]; }
 need_trm() { owrt_has_wifi || die "Wi-Fi needs Travelmate (${CTL} init installs it)"; }
@@ -150,11 +179,13 @@ stations() {
     done
 }
 radios() { uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p"; }
-# connected: the network each station is on now, "<ssid>:<device>".
+# connected: the network each station is on now, "<device>:<ssid>" (the device first: an
+# SSID may hold a colon); on_now <ssid>: the device that's on it now, if any.
 connected() {
-    iwinfo 2>/dev/null | awk '/ESSID:/ {d = $1; s = $0; sub(/.*ESSID: "/, "", s); sub(/".*/, "", s)}
-        /Mode: Client/ {print s ":" d}'
+    iwinfo 2>/dev/null | awk '/ESSID:/ {d = $1; s = $0; sub(/.*ESSID: "/, "", s); sub(/"[^"]*$/, "", s)}
+        /Mode: Client/ {print d ":" s}'
 }
+on_now() { printf '%s\n' "$now" | awk -F: -v v="$1" 'substr($0, length($1) + 2) == v {print $1; exit}'; }
 # station_on <radio> <ssid>: the station for that network on that radio, if any: the
 # router's own first, then the box's.
 station_on() {
@@ -171,6 +202,15 @@ uplinks() {
     done
 }
 
+# trm_theirs: the router's own Travelmate entries (not the box's), as uci refers to them:
+# "<ref> <device> <ssid>" lines (an entry's ref is @uplink[i] when it has no name).
+trm_theirs() {
+    uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink\$/\1/p" | while read -r u; do
+        case "$u" in ${W}_up_*|tpk_up_[0-9]*|wr_up_[0-9]*) continue ;; esac
+        printf '%s %s %s\n' "$u" "$(uci -q get "travelmate.$u.device")" "$(uci -q get "travelmate.$u.ssid")"
+    done
+}
+
 owrt_wifi_names() { stations | cut -d: -f2- | awk '!seen[$0]++' | awk '{printf "%s%s", s, $0; s = ", "}'; }
 
 owrt_wifi_list() {
@@ -181,7 +221,7 @@ owrt_wifi_list() {
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the ${THING} uses ethernet only)"; return 0; fi
     echo "saved Wi-Fi (Travelmate joins the listed ones in range; ethernet wins when both work):"
     printf '%s\n' "$list" | while IFS= read -r n; do
-        d=$(printf '%s\n' "$now" | awk -F: -v n="$n" '$1 == n {print $2; exit}')
+        d=$(on_now "$n")
         note=""; printf '%s\n' "$mine" | grep -qxF -- "$n" || note="  (not in the list: Travelmate keeps it off)"
         if [ -z "$d" ]; then echo "  $n$note"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)$note"
         else echo "  $n  (connected)$note"; fi
@@ -247,17 +287,6 @@ owrt_wifi_adopt() {
     log "Wi-Fi: an older tunnel-puck's or wrt's names are the box's now (${W}_*), whichever tool syncs it"
 }
 
-# stations_back_aside: stations an older ${OWNER} set aside (saved, then removed), back.
-stations_back_aside() {
-    notes
-    [ -f "$STATIONS_OFF" ] || return 0
-    while IFS= read -r line; do
-        eval "uci set $line"
-        case "$line" in *=wifi-iface) x=${line%%=*}; log "Wi-Fi station ${x#wireless.} back from being set aside" ;; esac
-    done < "$STATIONS_OFF"
-    rm -f "${STATIONS_OFF:?}"
-}
-
 # uplink_net: Travelmate's uplink network: the one the router's own stations are on; else
 # the one chosen before; else the box's ${W}_wwan, in the wan zone.
 uplink_net() {
@@ -277,15 +306,24 @@ uplink_net() {
     echo ${W}_wwan
 }
 
-# wifi_base: Travelmate on, on its uplink network; how the router's own stations were, noted once.
+# wifi_base: Travelmate on, on its uplink network, with the box's list in charge: how the
+# router's own stations and Travelmate entries were, noted once; its entries off (only the
+# list's networks are joined, in its order).
 wifi_base() {
     notes
     owrt_wifi_adopt                  # an older tool's names and its uplink zone
-    stations_back_aside
+    mkdir -p "$WDIR"
     if [ ! -f "$STATIONS_WAS" ]; then
-        mkdir -p "${STATIONS_WAS%/*}"
         for x in $(owrt_wifi_foreign | cut -d' ' -f1); do echo "$x $(uci -q get "wireless.$x.disabled" || echo -)"; done > "$STATIONS_WAS"
     fi
+    if [ ! -f "$UPLINKS_WAS" ]; then
+        # By device and network, not by @uplink[i]: the box's own entries move those numbers.
+        trm_theirs | while read -r u d n; do printf '%s %s %s\n' "$(uci -q get "travelmate.$u.enabled" || echo -)" "$d" "$n"; done > "$UPLINKS_WAS"
+    fi
+    trm_theirs | while read -r u d n; do
+        [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] && continue
+        uci set "travelmate.$u.enabled=0"; log "Travelmate's own entry for '$n' ($d) off: the box's list decides what's joined"
+    done
     UPNET=$(uplink_net)
     for wx in $(uci -q show wireless | sed -n "s/^wireless\.\(${W}_sta_[^.=]*\)=wifi-iface\$/\1/p"); do
         [ "$(uci -q get "wireless.$wx.network")" = "$UPNET" ] || uci set "wireless.$wx.network=$UPNET"
@@ -298,8 +336,9 @@ wifi_base() {
     [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # the box's own, not needed now
 }
 
-# wifi_entry <n> <ssid> <password or empty>: on each radio, the router's station for it
-# (as it is) or the box's ${W}_sta_<n>_<radio>, and the uplink entry ${W}_up_<n>_<radio>.
+# wifi_entry <n> <ssid> <password or empty>: on each client radio, the router's station for
+# it (as it is) or the box's ${W}_sta_<n>_<radio>, and the uplink entry ${W}_up_<n>_<radio>,
+# both of the box's made afresh (nothing of what that number held before stays).
 wifi_entry() {
     case "$2" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
@@ -316,18 +355,20 @@ wifi_entry() {
                     [ "$dup" = "${W}_sta_$1_$r" ] || [ "$(uci -q get "wireless.$dup.device")" != "$r" ] || uci delete "wireless.$dup"
                 done
                 x="${W}_sta_$1_$r"
+                uci -q delete "wireless.$x" || true
                 uci set "wireless.$x=wifi-iface"
                 uci set "wireless.$x.device=$r"
                 uci set "wireless.$x.mode=sta"
                 uci set "wireless.$x.network=$UPNET"
                 uci set "wireless.$x.ssid=$2"
-                if [ -n "$3" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci set "wireless.$x.key=$3"
+                if [ -n "$3" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci_secret "wireless.$x.key" "$3"
                 else uci set "wireless.$x.encryption=none"; fi
                 uci set "wireless.$x.disabled=1" ;;        # Travelmate turns on the one it uses
             *) log "Wi-Fi '$2' on $r: the router's own station $x, as it is"
                ! uci -q get "wireless.${W}_sta_$1_$r" >/dev/null || uci delete "wireless.${W}_sta_$1_$r" ;;    # no duplicate
         esac
         u="${W}_up_$1_$r"
+        uci -q delete "travelmate.$u" || true
         uci set "travelmate.$u=uplink"
         uci set "travelmate.$u.device=$r"
         uci set "travelmate.$u.ssid=$2"
@@ -365,6 +406,16 @@ wifi_off() {
             log "Wi-Fi station $x as it was"
         done < "$STATIONS_WAS"
         rm -f "${STATIONS_WAS:?}"
+    fi
+    if [ -f "$UPLINKS_WAS" ]; then
+        trm_theirs > "$UPLINKS_WAS.now"
+        while read -r was d n; do
+            u=$(awk -v d="$d" -v n="$n" '$2 == d && substr($0, length($1) + length($2) + 3) == n {print $1; exit}' "$UPLINKS_WAS.now")
+            [ -n "$u" ] || continue
+            if [ "$was" = - ]; then uci -q delete "travelmate.$u.enabled" || true; else uci set "travelmate.$u.enabled=$was"; fi
+            log "Travelmate's own entry for '$n' ($d) as it was"
+        done < "$UPLINKS_WAS"
+        rm -f "${UPLINKS_WAS:?}" "$UPLINKS_WAS.now"
     fi
     uci set travelmate.global.trm_enabled=0
     uci commit travelmate
@@ -411,7 +462,7 @@ owrt_wifi_bootstrap() {
     uci set "wireless.$x.mode=sta"
     uci set "wireless.$x.network=$UPNET"
     uci set "wireless.$x.ssid=$ssid"
-    if [ -n "$pw" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci set "wireless.$x.key=$pw"
+    if [ -n "$pw" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci_secret "wireless.$x.key" "$pw"
     else uci set "wireless.$x.encryption=none"; fi
     uci set "wireless.$x.disabled=0"
     uci commit wireless
@@ -444,11 +495,28 @@ owrt_wifi_add() {
 # no longer listed go, unless one is the uplink right now; the router's own stay.
 owrt_wifi_sync() {
     need_trm
+    # An empty list (an unedited example, comments only) would take every uplink off: only on
+    # purpose, as wifi remove all.
+    printf '%s\n' "${WIFI_LIST:-}" | grep -q . \
+        || die "the Wi-Fi list is empty: nothing was changed (${CTL} wifi remove all takes every network off)"
     wifi_base
     for u in $(uplinks | cut -d: -f1); do uci delete "travelmate.$u"; done
     up=$(uplink) now=$(connected) n=1 keep=""
+    # A station of the box's for a network no longer listed that's the uplink right now is
+    # kept (below), and so is its number: the list's networks are numbered around it, or the
+    # first of them would be made over it and the uplink would drop.
+    listed=$(printf '%s\n' "$WIFI_LIST" | sed 's/::.*//')
+    held=" "
+    for st in $(stations | cut -d: -f1); do
+        case "$st" in ${W}_sta_*) ;; *) continue ;; esac
+        sn=$(uci -q get "wireless.$st.ssid")
+        printf '%s\n' "$listed" | grep -qxF -- "$sn" && continue
+        [ -n "$(on_now "$sn")" ] && [ "$(on_now "$sn")" = "$up" ] || continue
+        num=${st#"${W}_sta_"}; held="$held${num%%_*} "
+    done
     while IFS= read -r line; do
         [ -n "$line" ] || continue
+        while case "$held" in *" $n "*) true ;; *) false ;; esac; do n=$((n + 1)); done
         wifi_entry "$n" "${line%%::*}" "${line#*::}"
         keep="$keep
 ${line%%::*}"
@@ -461,7 +529,7 @@ EOF
     while IFS=: read -r x ssid; do
         case "$x" in ${W}_sta_*) ;; *) continue ;; esac
         printf '%s\n' "$keep" | grep -qxF -- "$ssid" && continue
-        d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
+        d=$(on_now "$ssid")
         if [ -n "$d" ] && [ "$d" = "$up" ]; then
             log "kept Wi-Fi '$ssid', not in the list, because it's the ${THING}'s uplink right now: plug in ethernet and sync again"
             continue
@@ -481,9 +549,9 @@ owrt_wifi_remove() {
     while IFS=: read -r u ssid; do
         [ -n "$u" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$ssid" = "$WIFI_SSID" ] || continue
-        d=$(printf '%s\n' "$now" | awk -F: -v v="$ssid" '$1 == v {print $2; exit}')
-        if [ -n "$d" ] && [ "$d" = "$up" ] && [ "$WIFI_SSID" != all ]; then
-            die "'$ssid' is the ${THING}'s uplink right now: plug in ethernet first, then run this again"
+        d=$(on_now "$ssid")
+        if [ -n "$d" ] && [ "$d" = "$up" ]; then
+            die "'$ssid' is the ${THING}'s uplink right now: plug in ethernet first, then run this again (nothing was changed)"
         fi
         found="$found $u"
     done <<EOF
@@ -524,12 +592,14 @@ radio_band() {
     [ -n "$b" ] || case "$(uci -q get "wireless.$1.hwmode")" in 11a) b=5g ;; *) b=2g ;; esac
     echo "$b"
 }
-# ap_lines: AP_LIST's lines, "<name>\t<password>\t<band or empty>".
+# ap_lines: AP_LIST's lines, "<name>US<password>US<band or empty>", US the unit separator
+# (\037): not whitespace to read's IFS, so an empty password stays a field (guest::@5g).
+US=$(printf '\037')
 ap_lines() {
-    printf '%s\n' "${AP_LIST:-}" | awk 'index($0, "::") > 1 {
+    printf '%s\n' "${AP_LIST:-}" | awk -v us="$US" 'index($0, "::") > 1 {
         n = substr($0, 1, index($0, "::") - 1); p = substr($0, index($0, "::") + 2); b = ""
         if (p ~ /@[256]g$/) { b = substr(p, length(p) - 1); p = substr(p, 1, length(p) - 3) }
-        print n "\t" p "\t" b}'
+        print n us p us b}'
 }
 # ap_radios: the radios that carry the access points (above), one a line.
 ap_radios() {
@@ -556,11 +626,11 @@ ap_radios() {
 # client_radio: the radio the Wi-Fi uplink is on now; with none connected, the 2.4 GHz
 # one (farther reach for a hotel's Wi-Fi), else the first.
 client_radio() {
-    d=$(connected | head -n 1 | cut -d: -f2)
-    if [ -n "$d" ]; then
+    c=$(connected | head -n 1)
+    if [ -n "$c" ]; then
         for x in $(stations | cut -d: -f1); do
             [ "$(uci -q get "wireless.$x.disabled")" != 1 ] || continue
-            [ "$(uci -q get "wireless.$x.ssid")" = "$(connected | head -n 1 | cut -d: -f1)" ] && { uci -q get "wireless.$x.device"; return 0; }
+            [ "$(uci -q get "wireless.$x.ssid")" = "${c#*:}" ] && { uci -q get "wireless.$x.device"; return 0; }
         done
     fi
     for r in $(radios); do [ "$(radio_band "$r")" = 2g ] && { echo "$r"; return 0; }; done
@@ -610,7 +680,7 @@ ap_put_back() {
         if [ "$was" = - ]; then uci -q delete "wireless.$1.disabled" || true; else uci set "wireless.$1.disabled=$was"; fi
         log "access point $1 ($(uci -q get "wireless.$1.ssid")) as it was"
     fi
-    sed -i "/^$1 /d" "$WDIR/aps-was"
+    grep -v "^$1 " "$WDIR/aps-was" > "$WDIR/aps-was.new" || true; mv -f "$WDIR/aps-was.new" "$WDIR/aps-was"
 }
 
 # ap_switch <name>: that network's access points on, the others the box decides off.
@@ -642,7 +712,7 @@ ap_apply() {
 owrt_ap_sync() {
     mkdir -p "$WDIR"; touch "$WDIR/aps-was"
     was=$(uci -q show wireless | sort)
-    names=$(ap_lines | cut -f1)
+    names=$(ap_lines | cut -d "$US" -f1)
     on=$(printf '%s\n' "$names" | ap_on_now)
     [ -n "$on" ] || on=$(printf '%s\n' "$names" | head -n 1)
     for a in $(aps); do ap_ours "$a" && uci delete "wireless.$a"; done
@@ -657,9 +727,9 @@ owrt_ap_sync() {
         [ "$use" != "  " ] || die "no radio to put the access points on (ap_radios)"
         log "access points on:$(printf '%s' "$use" | sed 's/ *$//')"
     fi
-    ap_lines > /tmp/owrt-ap-lines
-    while IFS="$(printf '\t')" read -r n p b; do
-        i=$((i + 1)) found=""
+    # Straight from ap_lines: the passwords are never in a file of their own.
+    ap_lines | awk '{print NR "\037" $0}' | while IFS="$US" read -r i n p b; do
+        found=""
         for r in $(radios); do
             case "$use" in *" $r "*) ;; *) continue ;; esac
             [ -z "$b" ] || [ "$(radio_band "$r")" = "$b" ] || continue
@@ -679,14 +749,13 @@ owrt_ap_sync() {
             uci set "wireless.$x.mode=ap"
             uci set "wireless.$x.network=lan"
             uci set "wireless.$x.ssid=$n"
-            if [ -n "$p" ]; then uci set "wireless.$x.encryption=$crypto"; uci set "wireless.$x.key=$p"
+            if [ -n "$p" ]; then uci set "wireless.$x.encryption=$crypto"; uci_secret "wireless.$x.key" "$p"
             else uci set "wireless.$x.encryption=none"; fi
             uci set "wireless.$x.disabled=1"
             log "access point '$n' on $r ($(radio_band "$r"))"
         done
         [ -n "$found" ] || log "access point '$n': no ${b} radio here"
-    done < /tmp/owrt-ap-lines
-    rm -f /tmp/owrt-ap-lines
+    done
     [ -s "$WDIR/aps-was" ] || rm -f "$WDIR/aps-was"
     TRM_CHANGED=0
     ap_clear_uplinks "$(ap_radios_now)"
