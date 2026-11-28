@@ -5,7 +5,6 @@
 #   OWN       its uci prefix (tpk, wr): sections OWN_sta_*, OWN_up_*, OWN_wwan
 #   OWNER     its name in messages (tunnel-puck, wrt); CTL, its command (tpk-ctl, wrt-ctl)
 #   THING     what the router is to it (puck, router); OWN_DIR, its notes (/etc/tunnel-puck)
-#   own_uplink_zone <network>   puts a network it makes in its uplink firewall zone
 
 # --- packages and the clock ---
 
@@ -59,6 +58,44 @@ fw_forward() {
     FW_CHANGED=1
 }
 
+# The router's wan zone: where an uplink network a tool makes goes (as Travelmate puts its
+# own trm_wwan), so everything that forwards to wan reaches every uplink. The one change
+# to a section that isn't the tool's: an entry in its network list, taken out again.
+wan_zone() {
+    for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)=zone$/\1/p"); do
+        [ "$(uci -q get "firewall.$z.name")" = wan ] && { echo "$z"; return 0; }
+    done
+    return 0
+}
+
+# owrt_uplink_in|owrt_uplink_out <network>: in or out of the wan zone's networks.
+# (Shell variables are global: each function here keeps its own names, wz and uz, so one
+# calling another can't change what the caller deletes.)
+owrt_uplink_in() {
+    wz=$(wan_zone); [ -n "$wz" ] || die "no wan firewall zone to put the uplink $1 in"
+    uci -q get "firewall.$wz.network" | tr ' ' '\n' | grep -qx "$1" && return 0
+    uci add_list "firewall.$wz.network=$1"; uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
+}
+owrt_uplink_out() {
+    wz=$(wan_zone); [ -n "$wz" ] || return 0
+    uci -q get "firewall.$wz.network" | tr ' ' '\n' | grep -qx "$1" || return 0
+    uci del_list "firewall.$wz.network=$1"; uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+# owrt_uplink_migrate: an older tool's own uplink zone (${OWN}_up): its networks into wan,
+# and the zone and the tool's forwardings and rules to or from it gone.
+owrt_uplink_migrate() {
+    uz=${OWN}_up_zone
+    uci -q get "firewall.$uz" >/dev/null || return 0
+    for n in $(uci -q get "firewall.$uz.network" || true); do owrt_uplink_in "$n"; done
+    for x in $(uci -q show firewall | awk -F'[.=]' -v o="${OWN}_" '$3 ~ /^(forwarding|rule)$/ && index($2, o) == 1 {print $2}'); do
+        [ "$(uci -q get "firewall.$x.src")" != ${OWN}_up ] && [ "$(uci -q get "firewall.$x.dest")" != ${OWN}_up ] || uci delete "firewall.$x"
+    done
+    case "$uz" in ${OWN}_up_zone) uci delete "firewall.$uz" ;; *) die "owrt_uplink_migrate: won't delete $uz" ;; esac
+    uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
+    log "${OWNER}'s own uplink zone ${OWN}_up gone: its networks are in wan now"
+}
+
 fw_commit() {
     [ "${FW_CHANGED:-0}" = 1 ] || return 0
     uci commit firewall
@@ -69,7 +106,7 @@ fw_commit() {
 # --- Wi-Fi, through Travelmate ---
 #
 # Travelmate's own way: one uplink network that every station is on (the router's, as
-# wwan, if it has one; else ${OWNER}'s ${OWN}_wwan, zone tpk_up), and a list of uplinks
+# wwan, if it has one; else ${OWNER}'s ${OWN}_wwan, in the wan zone), and a list of uplinks
 # it picks from (travelmate.${OWN}_up_<n>_<radio>, one per network in wifi.conf and radio).
 # A station the router already has for that network is used as it is; ${OWNER} makes
 # one (wireless.${OWN}_sta_<n>_<radio>) only where there's none. Travelmate switches each
@@ -156,14 +193,14 @@ uplink_net() {
         uci set network.${OWN}_wwan.metric=600     # behind a wired uplink when both work
         uci commit network
     fi
-    own_uplink_zone "${OWN}_wwan" >&2       # the caller's: its uplink zone, with this network in it
-    /etc/init.d/firewall reload >/dev/null 2>&1
+    owrt_uplink_in "${OWN}_wwan" >&2
     echo ${OWN}_wwan
 }
 
 # wifi_base: Travelmate on, on its uplink network; how the router's own stations were, noted once.
 wifi_base() {
     notes
+    owrt_uplink_migrate
     stations_back_aside
     if [ ! -f "$STATIONS_WAS" ]; then
         mkdir -p "${STATIONS_WAS%/*}"
@@ -217,27 +254,13 @@ wifi_apply() {
     log "Wi-Fi and Travelmate restart in a second (a session over Wi-Fi may drop for a moment)"
 }
 
-# uplink_net_gone: ${OWNER}'s own uplink network ${OWN}_wwan gone, out of zone ${OWN}_up;
-# with nothing left in that zone, the zone and ${OWNER}'s forwardings and rules to it too.
+# uplink_net_gone: ${OWNER}'s own uplink network ${OWN}_wwan gone, and out of the wan zone.
 uplink_net_gone() {
-    if uci -q get network.${OWN}_wwan >/dev/null; then
-        uci delete network.${OWN}_wwan; uci commit network
-        log "${OWNER}'s Wi-Fi uplink network ${OWN}_wwan gone"
-    fi
-    z=${OWN}_up_zone
-    uci -q get "firewall.$z" >/dev/null || return 0
-    c=""
-    if uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx ${OWN}_wwan; then uci del_list "firewall.$z.network=${OWN}_wwan"; c=1; fi
-    if [ -z "$(uci -q get "firewall.$z.network" || true)" ]; then
-        c=1
-        for x in $(uci -q show firewall | awk -F'[.=]' -v o="${OWN}_" '$3 ~ /^(forwarding|rule)$/ && index($2, o) == 1 {print $2}'); do
-            [ "$(uci -q get "firewall.$x.src")" != ${OWN}_up ] && [ "$(uci -q get "firewall.$x.dest")" != ${OWN}_up ] || uci delete "firewall.$x"
-        done
-        uci delete "firewall.$z"
-    fi
-    [ -n "$c" ] || return 0
-    uci commit firewall
-    /etc/init.d/firewall reload >/dev/null 2>&1
+    owrt_uplink_migrate
+    owrt_uplink_out ${OWN}_wwan
+    uci -q get network.${OWN}_wwan >/dev/null || return 0
+    uci delete network.${OWN}_wwan; uci commit network
+    log "${OWNER}'s Wi-Fi uplink network ${OWN}_wwan gone"
 }
 
 # wifi_off: none of ${OWNER}'s uplinks left: Travelmate off, the router's own stations
@@ -260,6 +283,37 @@ wifi_off() {
     uplink_net_gone
     ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
     log "Wi-Fi restarts in a second, without Travelmate"
+}
+
+# owrt_wifi_bootstrap: no uplink yet, and a Wi-Fi list: the first network's station on by
+# itself, without Travelmate (not installed yet: OpenWrt's own Wi-Fi client joins it), so
+# init can reach the package lists. wifi sync later hands the same station,
+# ${OWN}_sta_1_<radio>, to Travelmate. The router's own access points are left as they are.
+owrt_wifi_bootstrap() {
+    ip -4 route show default | grep -q . && return 0
+    first=$(printf '%s\n' "${WIFI_LIST:-}" | grep -v '^#' | grep . | head -n 1)
+    [ -n "$first" ] || return 0
+    ssid=${first%%::*} pw=${first#*::}
+    r=$(radios | head -n 1)
+    [ -n "$r" ] || die "no uplink, and no Wi-Fi radio to join '$ssid' with: plug the wan port into a network"
+    log "no uplink: joining Wi-Fi '$ssid' (wifi.conf's first) on $r, so init can download"
+    UPNET=$(uplink_net)
+    x="${OWN}_sta_1_$r"
+    uci set "wireless.$x=wifi-iface"
+    uci set "wireless.$x.device=$r"
+    uci set "wireless.$x.mode=sta"
+    uci set "wireless.$x.network=$UPNET"
+    uci set "wireless.$x.ssid=$ssid"
+    if [ -n "$pw" ]; then uci set "wireless.$x.encryption=sae-mixed"; uci set "wireless.$x.key=$pw"
+    else uci set "wireless.$x.encryption=none"; fi
+    uci set "wireless.$x.disabled=0"
+    uci commit wireless
+    wifi reload
+    n=0
+    while [ "$n" -lt 45 ] && ! ip -4 route show default | grep -q .; do sleep 2; n=$((n + 1)); done
+    ip -4 route show default | grep -q . \
+        || die "couldn't get online through Wi-Fi '$ssid' in 90s (its password in wifi.conf? in range?)"
+    log "online through Wi-Fi '$ssid' ($(ip -4 route show default | awk '{print $5; exit}'))"
 }
 
 next_entry() { uplinks | sed -n "s/^${OWN}_up_\\([0-9]*\\)_.*/\\1/p" | sort -n | tail -n 1 | awk '{print $1 + 1} END {if (!NR) print 1}'; }

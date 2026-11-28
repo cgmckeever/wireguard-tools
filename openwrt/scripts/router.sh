@@ -6,7 +6,8 @@
 # Steps (each is safe to run again):
 #   check                 what's on the router, and anything that would clash (reads only)
 #   init                  the packages (WireGuard; Travelmate with WANT_WIFI=1; LuCI's pages
-#                         when LuCI is there), then the network restarts once for WireGuard
+#                         when LuCI is there), then the network restarts once for WireGuard.
+#                         With no uplink yet, first WIFI_LIST's first network, by itself
 #   sync                  TUNNELS (the device's configs) become the router's wg_* tunnels, in
 #                         zone wr_tun; ones no longer there go; the router's own DNS through
 #                         the tunnel in use; the services and hook
@@ -61,8 +62,8 @@ helper() { [ -x "$HELPER" ] || die "$HELPER is missing (wrt-ctl sync installs it
 
 # The kill switch (the wrt helper switches it): wrt's rule wr_tun_ok lets the LAN into a
 # tunnel, and wr_block, after it, rejects whatever else the LAN sends on while it's on:
-# to any zone, so every uplink is covered (wan, wrt's wr_up, tunnel-puck's tpk_up on the
-# same router). Its forwardings wr_bypass and wr_bypass_up let the LAN out while it's off.
+# to any zone, so every uplink is covered whatever zone it's in. Its forwarding wr_bypass (lan -> wan, where every uplink is) lets the LAN out
+# while it's off.
 # ks_state: 1 on, 0 off; an install before the block rules had only wr_bypass, off for on.
 ks_state() {
     if uci -q get firewall.wr_block >/dev/null; then [ "$(uci -q get firewall.wr_block.enabled)" = 1 ] && echo 1 || echo 0
@@ -108,18 +109,6 @@ bypass() {
     [ "$3" = 0 ] || uci set "firewall.$1.enabled=0"
 }
 
-# own_uplink_zone <network>: wrt's uplink zone wr_up (masquerading) with that network in it;
-# the LAN's way to it (wr_bypass_up, off with the kill switch on), and the tunnels'.
-own_uplink_zone() {
-    fw_zone wr_up_zone wr_up REJECT
-    uci set firewall.wr_up_zone.masq=1
-    uci set firewall.wr_up_zone.mtu_fix=1
-    uci -q get firewall.wr_up_zone.network | tr ' ' '\n' | grep -qx "$1" || uci add_list "firewall.wr_up_zone.network=$1"
-    bypass wr_bypass_up wr_up "$(ks_state)"
-    fw_forward wr_fwd_up_tun wr_tun wr_up
-    FW_CHANGED=1; fw_commit
-}
-
 # restore_lan_wan: an install before the block rules switched the router's own LAN-to-wan
 # paths off for the kill switch, noting how they were: put them back (once).
 restore_lan_wan() {
@@ -141,12 +130,14 @@ restore_lan_wan() {
 # --- init ---
 
 do_init() {
+    owrt_wifi_bootstrap             # no uplink yet: wifi.conf's first network, by itself
     pkg_add wireguard-tools kmod-wireguard
     [ "${WANT_WIFI:-}" != 1 ] || pkg_add curl travelmate
     if [ -d /www/luci-static ]; then
         pkg_add luci-proto-wireguard
         [ "${WANT_WIFI:-}" != 1 ] || pkg_add luci-app-travelmate
     fi
+    [ "${WANT_WIFI:-}" != 1 ] || log "next: wrt-ctl wifi sync (Travelmate takes the Wi-Fi list over)"
     if ! has_proto wireguard; then
         ( sleep 1; /etc/init.d/network restart; sleep 3; wifi up ) </dev/null >/dev/null 2>&1 &
         log "init done; the network restarts in a second so netifd has WireGuard (back in about 30s)"
@@ -245,7 +236,7 @@ do_sync() {
     fw_forward wr_fwd_lan lan wr_tun
     kill_rules "$ks"
     bypass wr_bypass wan "$ks"
-    ! uci -q get firewall.wr_up_zone >/dev/null || bypass wr_bypass_up wr_up "$ks"
+    owrt_uplink_migrate              # an older wrt's own uplink zone wr_up: into wan
     restore_lan_wan
     lan_rule
     DNS_CHANGED=0
@@ -430,7 +421,6 @@ do_undo() {
     rm -f "${DNS_NFT:?}"
     restore_lan_wan
     for s in wr_tun_zone wr_fwd_lan wr_bypass wr_block wr_block_up wr_tun_ok wr_devnet_ssh wr_devnet_ping wr_fwd_up_tun; do uci -q delete "firewall.$s" || true; done
-    ! uci -q get firewall.wr_bypass_up >/dev/null || uci -q delete firewall.wr_bypass_up.enabled || true   # Wi-Fi's way out stays, on
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
     for x in wrt-tunnel wrt-killswitch; do [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }; done
@@ -439,7 +429,7 @@ do_undo() {
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active"
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload
     ubus call network reload
-    ! uci -q get firewall.wr_up_zone >/dev/null || log "kept: wrt's Wi-Fi uplink (zone wr_up; wifi remove all takes it)"
+    ! uci -q get network.wr_wwan >/dev/null || log "kept: wrt's Wi-Fi uplink wr_wwan, in wan (wifi remove all takes it)"
     log "undone"
 }
 

@@ -9,4 +9,6 @@ PASS  OpenWrt 25.12
 --- calls
 ssh root@r1.lan ()
   on root@r1.lan: router.sh check  [DEVICE='r1']
+ssh root@r1.lan ()
+  on root@r1.lan: date +%s
 --- files

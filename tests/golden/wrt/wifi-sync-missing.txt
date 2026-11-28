@@ -4,6 +4,6 @@ $ WRT_YES=1 wrt-ctl r1 wifi sync
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/openwrt/r1/router.conf)
-wrt-ctl: no Wi-Fi list for r1: <T>/store/fleet/openwrt/r1/wifi.conf, one name::password a line
+wrt-ctl: no Wi-Fi list for r1: <T>/store/fleet/openwrt/r1/wifi.conf, one name::password per line
 --- calls
 --- files

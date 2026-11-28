@@ -51,7 +51,7 @@ return view.extend({
 	},
 
 	render: function(s) {
-		var on = s.RUNNING == 'yes', boot = s.ENABLED == 'yes', uplink = s.PORT == 'wan', self = this;
+		var on = s.RUNNING == 'yes', boot = s.ENABLED == 'yes', uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', self = this;
 
 		var links = E('table', { 'class': 'table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
@@ -76,7 +76,7 @@ return view.extend({
 				'class': 'btn cbi-button',
 				'click': function() { return self.run(SERVICE, [ boot ? 'disable' : 'enable' ]); }
 			}, boot ? _('Don\'t start at boot') : _('Start at boot')), ' ',
-			E('button', {
+			wanport ? '' : E('button', {
 				'class': 'btn cbi-button',
 				'click': function() {
 					if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through a gateway\'s link afterwards. Continue?')))
@@ -93,7 +93,8 @@ return view.extend({
 				E('table', { 'class': 'table' }, [
 					row(_('Tunnel Puck'), on ? _('on') : _('off')),
 					row(_('At boot'), boot ? _('starts') : _('stays off')),
-					row(_('Ethernet port'), uplink ? _('the uplink') : _('the router\'s LAN')),
+					row(_('Ethernet port'), wanport ? _('the LAN; the uplink plugs into the wan port (%s)').format(s.WANPORT)
+					: uplink ? _('the uplink') : _('the router\'s LAN')),
 					row(_('Uplink now'), s.UPLINK || _('none'))
 				])
 			]),

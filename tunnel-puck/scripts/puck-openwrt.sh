@@ -4,15 +4,15 @@
 #
 # tunnel-puck changes only what's its own, by name: the interfaces it names
 # (wgpk_<gateway>, wgpke_<gateway>, ...) and their peers (<interface>_peer), and uci sections
-# named tpk_* (firewall tpk_zone, tpk_up, tpk_fwd_*; network tpk_wwan; wireless
-# tpk_sta_*). Everything else is read, never written. Each interface's
+# named tpk_* (firewall tpk_zone, tpk_fwd_wan; network tpk_wwan, tpk_wan; wireless
+# tpk_sta_*), and the uplink networks it makes put in the router's wan zone (and taken out
+# again). Everything else is read, never written. Each interface's
 # /etc/wireguard/<interface>.conf stays the description of it (as on Debian);
 # target_wg_apply turns it into netifd's settings.
 
 # The shared OpenWrt code (openwrt/scripts/openwrt-lib.sh) is streamed ahead of this, with
 # these as tunnel-puck's names in it.
 OWN=tpk OWNER=tunnel-puck CTL=tpk-ctl THING=puck OWN_DIR=/etc/tunnel-puck
-own_uplink_zone() { port_helper zone "$1"; }
 
 HOTPLUG=/etc/hotplug.d/iface/90-tunnel-puck
 SYSCTL=/etc/sysctl.d/99-tunnel-puck.conf
@@ -45,7 +45,8 @@ target_link_setup() {
         sysctl -p "$SYSCTL" >/dev/null
     fi
     # The links and jumps: from the gateway in (the link, the jumps' ports), and on to
-    # the uplink (wan; tpk_up with tunnel-puck's own Wi-Fi uplink).
+    # the uplink (wan, where every uplink is: the router's, and any tunnel-puck makes).
+    owrt_uplink_migrate              # an older tunnel-puck's own uplink zone tpk_up: into wan
     fw_zone tpk_zone tpk ACCEPT      # input ACCEPT: the gateway reaches the puck's ssh and LuCI over the link
     fw_forward tpk_fwd_wan tpk wan
     fw_commit
@@ -258,7 +259,11 @@ target_check() {
     [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (with tunnel-puck's Wi-Fi, Travelmate switches them on and off; wifi remove all puts them as they were)"
     foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -v '^tpk_up_' | tr '\n' ' ')
     [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
+    wp=$(uci -q get network.wan.device || true)
     if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
+    elif [ -n "$wp" ] && [ -e "/sys/class/net/$wp" ] \
+        && ! uci -q show network | grep -E "^network\.[^.]*\.ports=" | grep -q "'$wp'"; then
+        info "two ethernet ports: the wan port ($wp) is the uplink when plugged in, the other the LAN (no port step)"
     else info "the ethernet port is in the LAN (port wan makes it the uplink: Phase 4)"; fi
     [ "$CLASHES" = 0 ] && pass "nothing clashes with tunnel-puck"
     return "$CLASHES"
@@ -285,7 +290,7 @@ target_undo() {
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload    # LuCI's tunnel-puck page gone from its menu
     rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
-    # The links' zone goes; tunnel-puck's Wi-Fi uplink (tpk_up) stays with the Wi-Fi.
+    # The links' zone goes; tunnel-puck's Wi-Fi uplink (tpk_wwan, in wan) stays with the Wi-Fi.
     for s in tpk_fwd_wan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1

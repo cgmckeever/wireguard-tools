@@ -12,8 +12,8 @@
 # in wrt's table, which the LAN looks up first). The kill switch is wrt's own rules, first
 # in the firewall so nothing of the router's own comes before them: wr_tun_ok lets the LAN
 # into a tunnel, and wr_block rejects whatever else it sends on (to any zone: every uplink)
-# while it's on; wrt's own ways straight out, wr_bypass and wr_bypass_up, are on while it's
-# off. The router's own sections are never changed.
+# while it's on; wrt's own way straight out, wr_bypass (lan -> wan, where every uplink is),
+# is on while it's off. The router's own sections are never changed.
 set -e
 DIR=/etc/wrt
 ACTIVE=$DIR/active
@@ -40,7 +40,7 @@ killswitch_on() { [ "$(uci -q get firewall.wr_block.enabled)" = 1 ]; }
 # switch <1|0>: wrt's block rules on and its bypasses off, or the other way round.
 switch() {
     uci set "firewall.wr_block.enabled=$1"
-    for x in wr_bypass wr_bypass_up; do ! uci -q get "firewall.$x" >/dev/null || uci set "firewall.$x.enabled=$((1 - $1))"; done
+    uci set "firewall.wr_bypass.enabled=$((1 - $1))"
     uci commit firewall; /etc/init.d/firewall reload >/dev/null 2>&1
     # System > Startup shows wrt-killswitch Enabled while it's on (it keeps its state anyway).
     if [ "$1" = 1 ]; then /etc/init.d/wrt-killswitch enable 2>/dev/null || true

@@ -67,8 +67,9 @@ sing-box or two `wg-quick` configs.
 
 ## Status
 
-Tested on a Raspberry Pi 2 v1.1 (32-bit Raspberry Pi OS Bookworm) and an OpenWrt
-TP-Link TL-WR902AC v3 (25.12), both with `TPK_ROUTING=wgt` against a test gateway. Phases 1
+Tested on a Raspberry Pi 2 v1.1 (32-bit Raspberry Pi OS Bookworm), and with OpenWrt
+25.12 on a TP-Link TL-WR902AC v3 (one port) and a GL.iNet GL-AR300M16 (two ports, also a
+wrt router), all with `TPK_ROUTING=wgt` against a test gateway. Phases 1
 and 2 ran from a fresh image, and an iPhone on cellular came out with the
 puck's home IP. Unplugged and moved behind a travel router, the puck came back
 on its own and was reached through the link. The same puck then served a
@@ -164,9 +165,12 @@ with these differences:
   `SSH_CLOUDFLARE` empty.
 - **No automatic updates:** a new OpenWrt release is a reflash; procd already
   runs the hardware watchdog.
-- **Its one ethernet port starts as the router's LAN:** keep it that way while
+- **A one-port router's port starts as the router's LAN:** keep it that way while
   you build it at home, reaching it over the cable, and move it to be the uplink
   before drop-off if the friend has a free port ([4.1](#41-network-connectivity-computer)).
+  A router with a wan port of its own (a GL.iNet GL-AR300M16) needs none of that: plug
+  the friend's router into its wan port, and `port wan` refuses, saying so; `check` and
+  the Tunnel Puck page say which kind it is.
 - **Wi-Fi through Travelmate,** used its own way: one uplink network (the
   router's, like `wwan`), and Travelmate's list of uplinks to pick from. A
   station the router already has for a network in `wifi.conf` is used as it is;
@@ -957,7 +961,7 @@ and `tunnel-puck/scripts/`.
 | `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
 | `scripts/gateway.sh` | on the gateway, as root, sent by `tpk-ctl` after `ids.sh` (likewise) |
 | `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |
-| `scripts/tunnel-puck-port` | installed on an OpenWrt puck: the ethernet port's role, and the uplink zone |
+| `scripts/tunnel-puck-port` | installed on an OpenWrt puck: a one-port router's port as the LAN or the uplink, and an uplink network into the wan zone |
 | `scripts/luci/` | installed on an OpenWrt puck with LuCI: the Tunnel Puck page |
 
 **The puck's host key**, when reached through the link, is kept under its name
@@ -997,7 +1001,8 @@ the gateway through a pipe.
 | File or setting | Made by | What it is |
 |---|---|---|
 | uci `network.wgpk_<gateway>`, `wgpke_<gateway>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
-| uci `firewall.tpk_zone`, `tpk_up_zone`, `tpk_fwd_*` | `link`, `wifi`, `port` | tunnel-puck's zones: the links and jumps, and its own uplinks |
+| uci `firewall.tpk_zone`, `tpk_fwd_wan` | `link` | the links' and jumps' zone, and its way to wan (where every uplink is) |
+| an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network tunnel-puck makes (`tpk_wwan`, `tpk_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
 | `/etc/init.d/tunnel-puck`, `/etc/init.d/tunnel-puck-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
 | `/usr/local/sbin/tunnel-puck-port` | `link` | moves the port, and puts an uplink in tunnel-puck's zone (beside `tunnel-puck-exit`) |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |

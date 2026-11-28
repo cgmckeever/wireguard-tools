@@ -3,36 +3,28 @@
 # uplinks' firewall zone. Installed as /usr/local/sbin/tunnel-puck-port by bin/tpk-ctl;
 # run by puck.sh (tpk-ctl port), and by LuCI's System > Startup: tunnel-puck-port's
 # Start makes the port the uplink, Stop puts it back in the LAN.
-#   (none)    PORT=wan or PORT=lan
-#   wan       take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
-#             tunnel-puck's uplink tpk_wan: DHCP, zone tpk_up, metric 100 (ahead of Wi-Fi's 600)
+#   (none)    PORT=wan or PORT=lan; on a router with its own wan port, PORT=wanport and
+#             WANPORT=<device>: plug the uplink in there, and the LAN port stays the LAN
+#   wan       (a one-port router) take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
+#             tunnel-puck's uplink tpk_wan: DHCP, in the wan zone, metric 100 (ahead of Wi-Fi's 600)
 #   lan       the bridge back as it was
-#   zone <n>  network <n> in tunnel-puck's uplink zone tpk_up (masquerading), which
-#             tunnel-puck's links forward to (and the LAN, for tunnel-puck's own Wi-Fi)
+#   zone <n>  network <n> in the router's wan zone, where every uplink is
 # Changes apply two seconds later, detached: the cable may be the session running this.
 set -e
 SAVED=/etc/tunnel-puck/port-lan
 say() { echo "tunnel-puck-port: $*" >&2; logger -t tunnel-puck-port "$*" 2>/dev/null || true; }
 
-# zone <network>: tunnel-puck's uplink zone with <network> in it.
-zone() {
-    if ! uci -q get firewall.tpk_up_zone >/dev/null; then
-        uci set firewall.tpk_up_zone=zone
-        uci set firewall.tpk_up_zone.name=tpk_up
-        uci set firewall.tpk_up_zone.input=REJECT
-        uci set firewall.tpk_up_zone.output=ACCEPT
-        uci set firewall.tpk_up_zone.forward=REJECT
-        uci set firewall.tpk_up_zone.masq=1
-        uci set firewall.tpk_up_zone.mtu_fix=1
-    fi
-    uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx "$1" || uci add_list "firewall.tpk_up_zone.network=$1"
-    for f in "tpk_fwd_up tpk" "tpk_fwd_lan_up lan"; do
-        set -- $f
-        uci -q get "firewall.$1" >/dev/null && continue
-        uci set "firewall.$1=forwarding"
-        uci set "firewall.$1.src=$2"
-        uci set "firewall.$1.dest=tpk_up"
+# zone <network>: <network> in the router's wan zone, where every uplink is (as Travelmate
+# puts its own), so tunnel-puck's links reach it like any other uplink.
+wan_zone() {
+    for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)=zone$/\1/p"); do
+        [ "$(uci -q get "firewall.$z.name")" = wan ] && { echo "$z"; return 0; }
     done
+    return 0
+}
+zone() {
+    z=$(wan_zone); [ -n "$z" ] || { say "no wan firewall zone to put $1 in"; exit 1; }
+    uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx "$1" || uci add_list "firewall.$z.network=$1"
     uci commit firewall
 }
 
@@ -44,10 +36,24 @@ apply() {
 
 bridge() { uci show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n 1; }
 
+# wan_port: the router's own wan port (network wan's device, there and not in the LAN
+# bridge), as on a two-port router; nothing on a one-port one.
+wan_port() {
+    d=$(uci -q get network.wan.device || true)
+    [ -n "$d" ] && [ -e "/sys/class/net/$d" ] || return 0
+    b=$(bridge)
+    [ -n "$b" ] && uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$d" && return 0
+    echo "$d"
+}
+
 case "${1:-}" in
-    '') if [ -f "$SAVED" ]; then echo "PORT=wan"; else echo "PORT=lan"; fi ;;
+    '') if [ -f "$SAVED" ]; then echo "PORT=wan"
+        elif w=$(wan_port) && [ -n "$w" ]; then echo "PORT=wanport"; echo "WANPORT=$w"
+        else echo "PORT=lan"; fi ;;
     wan)
         if [ -f "$SAVED" ]; then say "the port is the uplink already"; exit 0; fi
+        w=$(wan_port)
+        if [ -n "$w" ]; then say "this router has its own wan port ($w): plug the uplink in there (the LAN port stays the LAN)"; exit 1; fi
         b=$(bridge)
         [ -n "$b" ] || { say "no br-lan bridge to take the port from"; exit 1; }
         ports=$(uci -q get "network.$b.ports" || true)
@@ -70,8 +76,9 @@ case "${1:-}" in
             uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$p" || uci add_list "network.$b.ports=$p"
         done
         uci -q delete network.tpk_wan || true
-        if uci -q get firewall.tpk_up_zone.network | tr ' ' '\n' | grep -qx tpk_wan; then
-            uci del_list firewall.tpk_up_zone.network=tpk_wan; uci commit firewall
+        z=$(wan_zone)
+        if [ -n "$z" ] && uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx tpk_wan; then
+            uci del_list "firewall.$z.network=tpk_wan"; uci commit firewall
         fi
         rm -f "$SAVED"
         apply

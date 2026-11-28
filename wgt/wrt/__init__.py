@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from typing import Dict, List, Optional, Tuple
 
 from ..ctl import home
@@ -33,6 +34,7 @@ from ..tpk.core import (
 )
 
 PROG = "wrt-ctl"
+EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "openwrt")
 COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ssh",
             "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
@@ -224,6 +226,21 @@ class Wrt:
         r = self.to(f"{AS_ROOT} sh -s -- {step} {joined}", input_text=text, capture=capture)
         return r.returncode, r.stdout or ""
 
+    def clock_check(self) -> None:
+        """The router's clock against this machine's: a router without a battery keeps its
+        image's date until it reaches a time server (init sets it)."""
+        if self.dry:
+            return
+        r = self.to("date +%s", capture=True)
+        said = (r.stdout or "").strip()
+        if r.returncode or not re.fullmatch(r"[0-9]+", said):
+            return
+        off = int(said) - int(time.time())
+        if abs(off) > 86400:
+            print(f"WARN  the router's clock is {abs(off) // 86400} days {'ahead' if off > 0 else 'behind'}: "
+                  "init sets it from the internet (package lists and TLS need it)")
+            sys.stdout.flush()
+
     def must(self, rc: int) -> None:
         if rc:
             raise Stop(rc)
@@ -299,7 +316,7 @@ class Wrt:
     def wifi_list_text(self) -> str:
         file = self.wifi_file()
         if not os.access(file, os.R_OK):
-            die(f"no Wi-Fi list for {self.name}: {shown(file)}, one name::password a line")
+            die(f"no Wi-Fi list for {self.name}: {shown(file)}, one name::password per line")
         os.chmod(file, 0o600)
         kept = []
         with open(file, encoding="utf-8") as f:
@@ -396,8 +413,9 @@ def cmd_new(args: List[str]) -> None:
     log(f"made {shown(f)}" + (": fill in SSH" if address == "<address>" else ""))
     w = os.path.join(d, "wifi.conf")
     if "--wifi" in args and not os.path.exists(w):
-        write_private(w, "# One name::password per line, most preferred first; an empty password is an open network.\n")
-        log(f"made {shown(w)}: one name::password a line")
+        with open(os.path.join(EXAMPLES, "router.wifi.conf.example"), encoding="utf-8") as example:
+            write_private(w, example.read())
+        log(f"made {shown(w)}: one name::password per line, most preferred first")
     if not device_configs(name):
         log(f"no configs in {shown(home.config_dir(name))} yet: {PROG} {name} add <server> makes one")
     log(f"then: {PROG} {name} check, init, sync")
@@ -429,12 +447,15 @@ def dispatch(args: List[str], repo: str) -> int:
         w.cmd_config()
     elif cmd == "check":
         rc = w.run("check")[0]
+        w.clock_check()
         if rc == 255:
             log(f"couldn't reach {w.name} ({w.ssh})")
             return rc
         log("nothing on the router clashes with wrt" if rc == 0 else "fix each CLASH above first")
         return rc
     elif cmd == "init":
+        if w.extra["WANT_WIFI"]:          # with no uplink yet, init joins its first network by itself
+            w.extra["WIFI_LIST"] = w.wifi_list_text()
         w.must(w.run("init")[0])
     elif cmd == "sync":
         w.cmd_sync()

@@ -36,11 +36,10 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   [tunnel-puck](../tunnel-puck/README.md) on the same router keeps its exit.
 - **The kill switch.** On, the LAN forwards only into a tunnel: wrt's rule
   `wr_tun_ok` lets it into one, and `wr_block`, after it, rejects whatever else it
-  sends on, to any zone (wan, wrt's Wi-Fi uplink `wr_up`, a tunnel-puck's `tpk_up` on
-  the same router). They're the firewall's first rules, so no rule or forwarding of
+  sends on, to any zone. They're the firewall's first rules, so no rule or forwarding of
   the router's own lets the LAN out ahead of them, and the router's own sections are
   left as they are: with no tunnel up, the LAN has no internet. Off, `wr_block` is off
-  and wrt's forwardings `wr_bypass` (and `wr_bypass_up`) let the LAN out. Connections
+  and wrt's forwarding `wr_bypass` (LAN to wan) lets the LAN out. Connections
   already open when it goes on can carry on until they close. It also keeps the LAN
   from the router's other zones (a guest network, say), and from a hotel's login
   page: turn it off to log in, then on.
@@ -56,7 +55,9 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
 
 - OpenWrt 22.03 or later (fw4), root ssh with your key. `init` installs what's
   missing on a bare one: WireGuard; with a `wifi.conf` (`new --wifi`, before `init`),
-  Travelmate and curl too; with LuCI, its pages for them.
+  Travelmate and curl too; with LuCI, its pages for them. A fresh router with no uplink
+  (nothing in its wan port) joins the first network in `wifi.conf` by itself first, to
+  download them; `wifi sync` then hands the Wi-Fi to Travelmate.
 - Configs for the router: `wrt-ctl <router> add <server>`, or any already in its
   device folder (from wgt-ctl, or a provider's like Proton's).
 - This repository on your computer, with `python3` and `ssh`.
@@ -107,7 +108,7 @@ and back in: a new page shows from the next login.
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name>`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/openwrt/<router>/wifi.conf` (`name::password` lines, most preferred first) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
-| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay (with wrt's own Wi-Fi uplink, its way out `wr_bypass_up` is left on) |
+| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); `WRT_DRY_RUN=1` shows what would run.
@@ -129,9 +130,16 @@ sections named `wr_*`, and `/etc/wrt`.
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
 | uci `travelmate.wr_up_*`, `wireless.wr_sta_*`, `/etc/wrt/stations-was` | `wifi` | as tunnel-puck's Wi-Fi does ([shared code](#the-shared-code)) |
-| uci `network.wr_wwan`, `firewall.wr_up_zone`, `wr_bypass_up`, `wr_fwd_up_tun` | `wifi` | only on a router without an uplink network of its own: Travelmate's, its zone `wr_up`, and the LAN's and the tunnels' ways into it (`wifi remove all` takes them away) |
+| uci `network.wr_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
 
 ## The Shared Code
+
+Every uplink is in the router's **wan zone**: the router's own, and any network a tool
+makes for one (wrt's `wr_wwan`, tunnel-puck's `tpk_wwan` and `tpk_wan`), as Travelmate
+puts its own. So whatever forwards to wan (a puck's jumps, wrt's way out) reaches the
+uplink in use, and a puck and a wrt router can share a box. Adding that entry, and
+taking it out again, is the one change the tools make to a section that isn't theirs.
+An older install's own uplink zone (`wr_up`, `tpk_up`) is moved into wan.
 
 `scripts/openwrt-lib.sh` is what OpenWrt targets share, streamed ahead of each
 tool's own script: packages and the clock (apk refuses its lists while a router
@@ -149,8 +157,9 @@ wrt's `wr_*`).
   router's own lookups still go out the uplink (so a login page can be reached once the
   kill switch is off). The router's other traffic (its clock, packages) always uses the
   uplink.
-- **One ethernet port:** a travel router's port is in its LAN bridge. wrt leaves it
-  there; tunnel-puck's `port` moves it (a puck's uplink).
+- **Ethernet ports:** wrt doesn't mind how many. On a two-port router (a GL.iNet
+  GL-AR300M16) the wan port is another uplink; a one-port travel router's port is in its
+  LAN bridge, and wrt leaves it there (tunnel-puck's `port` moves it, for a puck).
 - **A router set up by hand first:** retire its own WireGuard tunnels before `sync`
   if they take the default route (`check` says so), or rename one whose name a
   config's tunnel would take (`sync` refuses it); keep a copy

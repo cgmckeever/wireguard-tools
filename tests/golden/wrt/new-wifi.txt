@@ -4,7 +4,7 @@ $ wrt-ctl new r2 10.0.0.1 --wifi
 --- stdout
 --- stderr
 ==> made <T>/store/fleet/openwrt/r2/router.conf
-==> made <T>/store/fleet/openwrt/r2/wifi.conf: one name::password a line
+==> made <T>/store/fleet/openwrt/r2/wifi.conf: one name::password per line, most preferred first
 ==> no configs in <T>/store/devices/r2/config yet: wrt-ctl r2 add <server> makes one
 ==> then: wrt-ctl r2 check, init, sync
 --- calls
@@ -15,4 +15,14 @@ store/fleet/openwrt/r2/router.conf:
 # that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
 SSH="root@10.0.0.1"           # how ssh reaches it: root, with your key
 store/fleet/openwrt/r2/wifi.conf:
-# One name::password per line, most preferred first; an empty password is an open network.
+# An OpenWrt router's Wi-Fi list, for wrt-ctl: ~/wg-tunnels/fleet/openwrt/<router>/wifi.conf
+# (wrt-ctl new <router> --wifi makes it; wrt-ctl keeps it mode 600: it holds passwords), then:
+#   bin/wrt-ctl <router> wifi sync
+#
+# One network per line, name::password, most preferred first. Only the first ::
+# splits, so a password (8 to 63 characters) may hold anything else; spaces count,
+# at the ends too. An empty password is an open network. Travelmate joins the highest
+# on the list in range. With no uplink yet, init joins the first one by itself.
+#
+# HotelGuest::
+# HomeNetwork::hunter2hunter2
