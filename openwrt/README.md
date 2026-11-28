@@ -83,7 +83,9 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
 
 - **Services > WireGuard Routing:** each tunnel with its state and last handshake,
   a **Use** button for each (and **No tunnel**), and the kill switch with its
-  button.
+  button (on: all traffic required through WireGuard; off: traffic is not required
+  through WireGuard). Switch tunnels here, not under Network > Interfaces: starting one
+  there doesn't take the others down, and the router loses track of the one in use.
 - **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
   every tunnel down until Start or a Use, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
   Stop off; it shows Enabled while it's on, and keeps its state across reboots).

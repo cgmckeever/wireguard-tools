@@ -64,13 +64,13 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('WireGuard Routing')),
-			E('div', { 'class': 'cbi-map-descr' }, _('Which WireGuard tunnel this router\'s LAN goes out through, one at a time, and the kill switch: with it on, the LAN reaches the internet only through a tunnel. The tunnels come from wrt-ctl on your computer.')),
+			E('div', { 'class': 'cbi-map-descr' }, _('Which WireGuard tunnel this router\'s LAN goes out through, one at a time, and the kill switch: with it on, all traffic is required through WireGuard (no tunnel up: no internet). Switch tunnels here, not under Network > Interfaces, so the router keeps track of the one in use. The tunnels come from wrt-ctl on your computer.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('table', { 'class': 'table' }, [
 					E('tr', { 'class': 'tr' }, [
 						E('td', { 'class': 'td left', 'width': '33%' }, _('Kill switch')),
 						E('td', { 'class': 'td left' }, [
-							on ? _('on: the LAN goes out only through a tunnel') : _('off: the LAN also goes straight out'), ' ',
+							on ? _('on: all traffic required through WireGuard') : _('off: traffic is not required through WireGuard'), ' ',
 							E('button', {
 								'class': 'btn cbi-button ' + (on ? 'cbi-button-reset' : 'cbi-button-apply'),
 								'click': function() { return self.run([ 'killswitch', on ? 'off' : 'on' ]); }

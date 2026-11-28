@@ -6,8 +6,9 @@
 #                           <active|-> <description>" per tunnel (reads only)
 #   use <tunnel>|none       bring that tunnel up (the others down), noted as the one to use
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
-#   killswitch [on|off]     on: the LAN reaches the internet only through a tunnel (the
-#                           blackhole); off: straight out too. No argument: say which.
+#   killswitch [on|off]     on: all traffic required through WireGuard (the blackhole: with
+#                           no tunnel up, no internet); off: traffic is not required through
+#                           WireGuard. No argument: say which.
 # The router's tunnels are wg_* interfaces in zone wr_tun (one up at a time: its routes go
 # in wrt's table, which the LAN looks up first). The kill switch is wrt's own rules, first
 # in the firewall so nothing of the router's own comes before them: wr_tun_ok lets the LAN
@@ -53,8 +54,8 @@ killswitch() {
         on|off) uci -q get firewall.wr_block >/dev/null || { say "no kill switch here yet (wrt-ctl sync makes it)"; exit 1; } ;;
         *) echo "usage: $0 killswitch [on|off]" >&2; exit 2 ;;
     esac
-    if [ "$1" = on ]; then switch 1; say "kill switch on: the LAN reaches the internet only through a tunnel"
-    else switch 0; say "kill switch off: the LAN also reaches the internet straight out"; fi
+    if [ "$1" = on ]; then switch 1; say "kill switch on: all traffic required through WireGuard"
+    else switch 0; say "kill switch off: traffic is not required through WireGuard"; fi
 }
 
 use() {
