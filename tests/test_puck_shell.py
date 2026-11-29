@@ -188,3 +188,86 @@ def test_refresh_passes_over_an_interface_with_no_exit(puck):
     puck.up("wgpk_bossk")
     assert puck._run([*SHELL, str(script), "refresh"])[0] == 0
     assert rules(puck) == {}
+
+
+# --- M7 (review 1795931347): the LAN remap when the uplink changes, and what sets it off ---
+
+def hook(script: str, var: str) -> str:
+    """The body puck-<target>.sh installs at $<var> (its put ... <<'EOF' heredoc), as written."""
+    text = (TPK / script).read_text()
+    start = text.index(f'put 755 "${var}" <<\'EOF\'\n') + len(f'put 755 "${var}" <<\'EOF\'\n')
+    return text[start:text.index("\nEOF\n", start) + 1]
+
+
+def openwrt_exit(puck: Puck) -> Path:
+    text = (TPK / "tunnel-puck-exit").read_text().replace("# @rules@\n", (TPK / "exit-openwrt.sh").read_text(), 1)
+    return puck.write(EXIT[1:], rooted(text, puck.root), 0o755)
+
+
+def test_openwrt_refresh_points_the_lan_map_at_the_new_lan(puck):
+    """The away-from-home promise on OpenWrt: a LAN jump's map (10.100.2.0/24) follows the puck
+    from 192.168.3.0/24 to 192.168.50.0/24: refresh takes the old chains away, then dnats the
+    map onto the new /24 and accepts only it out the new uplink."""
+    script = openwrt_exit(puck)
+    puck.write("etc/wireguard/wgpka_bossk.conf", f"[Interface]\nPostUp = {script} up %i egress+lan 10.100.2.0/24\n")
+    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n", **{"addr_phy0-sta0": "192.168.3.2/24"})
+    puck.up("wgpka_bossk")
+    run = lambda *a: puck._run([*SHELL, str(script), *a])             # noqa: E731
+    assert run("up", "wgpka_bossk", "egress+lan", "10.100.2.0/24")[0] == 0
+    first = puck.file("nft.in")
+    assert "add rule inet tunnel_puck m_wgpka_bossk ip daddr 10.100.2.0/24 dnat ip prefix to 192.168.3.0/24" in first
+    assert 'add rule inet tunnel_puck x_wgpka_bossk oifname "phy0-sta0" ip daddr 192.168.3.2/24 accept' in first
+
+    puck.state(route="default via 192.168.50.1 dev eth1\n", addr_eth1="192.168.50.7/24")
+    mark = len(puck.calls())
+    rc, _, err = run("refresh")
+    assert rc == 0, err
+    moved = puck.file("nft.in")[len(first):]
+    assert "dnat ip prefix to 192.168.50.0/24" in moved and "192.168.3." not in moved
+    assert 'oifname "eth1" ip daddr 192.168.50.7/24 accept' in moved
+    calls = puck.calls()[mark:]
+    down = calls.index('nft delete chain inet tunnel_puck m_wgpka_bossk')
+    assert down < calls.index("nft add chain inet tunnel_puck m_wgpka_bossk")     # the old map, gone first
+    assert puck.file("run/tunnel-puck-exit.wgpka_bossk").split()[:2] == ["eth1", "192.168.50.7/24"]
+
+
+def test_a_lan_jump_on_an_uplink_with_no_address_gets_no_map(puck):
+    """No LAN to map to (an uplink with no IPv4 yet): no dnat at all, never one to the old LAN."""
+    script = openwrt_exit(puck)
+    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n", **{"addr_phy0-sta0": "192.168.3.2/24"})
+    run = lambda *a: puck._run([*SHELL, str(script), *a])             # noqa: E731
+    assert run("up", "wgpkl_bossk", "lan", "10.100.2.0/24")[0] == 0
+    puck.state(route="default via 10.0.0.1 dev eth1\n")
+    puck.write("etc/wireguard/wgpkl_bossk.conf", f"[Interface]\nPostUp = {script} up %i lan 10.100.2.0/24\n")
+    puck.up("wgpkl_bossk")
+    before = puck.file("nft.in")
+    rc, _, err = run("refresh")
+    assert rc == 0, err
+    assert "dnat" not in puck.file("nft.in")[len(before):]
+    assert "nft delete chain inet tunnel_puck m_wgpkl_bossk" in puck.calls()
+
+
+@pytest.mark.parametrize("interface,action,refresh", [
+    ("eth1", "up", True), ("wlan0", "down", True), ("eth1", "dhcp4-change", True),
+    ("eth1", "pre-up", False), ("wgpk_bossk", "up", False), ("wgpka_bossk", "down", False)])
+def test_networkmanager_refreshes_on_a_network_change_only(puck, interface, action, refresh):
+    """The Pi: NetworkManager's dispatcher runs refresh when a network comes, goes or gets a new
+    lease, never for tunnel-puck's own interfaces (wg-quick runs their exit itself)."""
+    d = puck.write("etc/NetworkManager/dispatcher.d/90-tunnel-puck",
+                   rooted(hook("puck-debian.sh", "DISPATCHER"), puck.root), 0o755)
+    assert puck._run([*SHELL, str(d), interface, action])[0] == 0
+    assert ("exit refresh" in puck.calls()) is refresh
+
+
+def test_openwrt_hotplug_refreshes_on_an_uplink_and_runs_a_jumps_own_exit(puck):
+    """OpenWrt's hotplug hook: another interface coming or going runs refresh; a jump coming up
+    runs its exit with its config's mode and map; going down, its exit's down."""
+    h = puck.write("etc/hotplug.d/iface/90-tunnel-puck", rooted(hook("puck-openwrt.sh", "HOTPLUG"), puck.root), 0o755)
+    puck.write("etc/wireguard/wgpka_bossk.conf",
+               f"[Interface]\nPostUp = {puck.root}{EXIT} up %i egress+lan 10.100.2.0/24\n")
+    puck.write("var/run/tunnel-puck.stopped", "")                       # no bringing links up here
+    for iface, action in (("wwan", "ifup"), ("wgpka_bossk", "ifup"), ("wgpka_bossk", "ifdown"), ("wan", "ifupdate")):
+        rc, _, err = puck._run([*SHELL, str(h)], extra={"INTERFACE": iface, "ACTION": action})
+        assert rc == 0, err
+    assert [c for c in puck.calls() if c.startswith("exit ")] == [
+        "exit refresh", "exit up wgpka_bossk egress+lan 10.100.2.0/24", "exit down wgpka_bossk", "exit refresh"]

@@ -8,7 +8,8 @@ box's state under $OWRT_ROOT/state/:
   hs/<if>          wg show <if> latest-handshakes
   up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
 wg genkey prints a new key, and wg pubkey its public key ("pub-" and a digest of it), so
-a key and its pair can be told apart and matched. Anything else succeeds and prints nothing."""
+a key and its pair can be told apart and matched; nft -f -'s stdin is kept in
+$OWRT_ROOT/nft.in. Anything else succeeds and prints nothing."""
 
 import os
 import sys
@@ -42,6 +43,10 @@ def main(me, args):
         return 0
     if me == "iwinfo":
         sys.stdout.write(read("iwinfo"))
+        return 0
+    if me == "nft" and args[:2] == ["-f", "-"]:
+        with open(os.path.join(ROOT, "nft.in"), "a") as f:     # what each transaction said
+            f.write(sys.stdin.read())
         return 0
     if me == "wg" and args[:1] == ["genkey"]:
         print(os.urandom(16).hex())
