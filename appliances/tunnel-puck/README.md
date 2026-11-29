@@ -1,8 +1,9 @@
-# tunnel-puck: A Small Computer as a Residential Exit
+# Tunnel Puck: a Small Computer or Router as a Residential Exit
 
-Put a **puck**, a small single-board computer (SBC) like a Raspberry Pi, on a
-friend's home network, and chosen clients of your WireGuard gateway get, through
-it:
+Put a **puck** on a friend's home network, either a small single-board computer (SBC)
+running Debian, like a Raspberry Pi, or a travel router running OpenWrt
+([An OpenWrt Puck](#an-openwrt-puck)), and chosen clients of your WireGuard gateway get,
+through it:
 
 - **a residential exit:** the internet **from the friend's home IP**
   ([2.2](#22-device-configs));
@@ -11,8 +12,8 @@ it:
   ([2.3](#23-optional-access-mode));
 - **or both:** the friend's IP and their home network ([2.3](#23-optional-access-mode)).
 
-The friend only plugs in power and an ethernet cable: no router settings, no
-open ports. If the link drops, the traffic meant for the puck stops: it never
+The friend only plugs in power and an ethernet cable (or the puck joins their
+Wi-Fi): no router settings, no open ports. If the link drops, the traffic meant for the puck stops: it never
 leaves from your gateway's IP instead. You reach the puck from afar through its
 link, or through an optional emergency door (SSH over Cloudflare) when the link
 is down.
@@ -101,7 +102,8 @@ iPhone went through both.
 
 **Exercised without hands:**
 - **`tpk-ctl test`'s own checks:** the link both ways, each jump, the LAN map, and a
-  client's way out leaving from the puck's IP. They pass on the Pi after each update.
+  client's way out leaving from the puck's IP. They pass on the Pi after each update, and on the OpenWrt pucks (most recently the
+  GL.iNet, 2026-11-29).
 - **The fail-closed pieces:**
   - wgt's rule that a jump that's down leaves its clients with nothing, never the
     gateway's IP. A puck's `wgt` routing is such a jump. `tools/trial.sh` runs that rule
@@ -146,8 +148,11 @@ test 2 (test 4 also keeps IPv6 from leaking past it), 2 is test 3, 3 is tests
 
 ## What You Need
 
-- **A puck:** a small single-board computer with wired ethernet, its storage
-  (an SSD, or an SD card) and a power supply. What tunnel-puck needs from it:
+- **A puck,** of either kind, both first-class: **a Debian single-board computer**
+  (a Raspberry Pi is the usual one) or **an OpenWrt router**
+  ([An OpenWrt Puck](#an-openwrt-puck)). The Debian kind is a small single-board
+  computer with wired ethernet, its storage (an SSD, or an SD card) and a power supply.
+  What tunnel-puck needs from it:
   - **Debian Bookworm or later**, or a Debian-based OS like Raspberry Pi OS,
     with systemd and **NetworkManager** (it moves the exit when the network
     changes, and keeps the Wi-Fi list);
@@ -157,10 +162,12 @@ test 2 (test 4 also keeps IPv6 from leaking past it), 2 is test 3, 3 is tests
   - ssh with your public key, and `sudo` without a password for its user;
   - a hardware watchdog (`/dev/watchdog`) is used when there is one.
 
-  **Or an OpenWrt router:** see [An OpenWrt Puck](#an-openwrt-puck).
+  **An OpenWrt router** needs none of that list: its own is in
+  [An OpenWrt Puck](#an-openwrt-puck).
 
-  **Tested on a Raspberry Pi**, and the steps below use one: Raspberry Pi
-  Imager and Raspberry Pi OS Lite (64-bit), Bookworm or later. Another board
+  **For the Debian kind, the steps below use a Raspberry Pi** (an OpenWrt puck's own
+  steps are marked **OpenWrt** in each phase): Raspberry Pi Imager and Raspberry Pi OS
+  Lite (64-bit), Bookworm or later. Another board
   that meets the list above should work, but hasn't been tried; flash its
   Debian image your usual way instead of 1.1.
 
@@ -273,7 +280,9 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
   [More than one tunnel-puck endpoint](#more-than-one-tunnel-puck-endpoint) and
   [One puck, several gateways](#one-puck-several-gateways).
 - **A setting's name stands for its value:** `ssh SSH_LAN` means
-  `ssh pi@tunnel-puck.local`.
+  `ssh pi@tunnel-puck.local` (on an OpenWrt puck, `ssh root@<its LAN address>`).
+- **Both kinds of puck:** a step for one kind only says so (**Debian/Pi** or
+  **OpenWrt**); an unmarked step is for both.
 - **The examples** use a puck called `mom` on the gateway `dengar`, a second gateway
   `ig88`, and a second puck `home`.
 - **Every step ends with a Check.** Don't go on until it passes.
@@ -299,7 +308,10 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
 
 ## 1.1 Flash the Puck **[Hands]**
 
-On a Raspberry Pi: with Raspberry Pi Imager, write the OS from
+Flash the kind of puck you have. From 1.2 on the steps are the same for both, with the
+differences marked.
+
+**Debian/Pi:** with Raspberry Pi Imager, write the OS from
 [What you need](#what-you-need). (Another board: its Debian image, set up the
 same way.) In Imager's settings: a hostname and user (say `tunnel-puck` and `pi`; they become
 `SSH_LAN` in [1.2a](#12a-fill-in-the-settings)), and **SSH with your public
@@ -307,7 +319,14 @@ key only** (passwords off). Leave Wi-Fi out: step
 [4.1](#41-network-connectivity-computer) handles it. Boot the puck at
 home, on ethernet.
 
-**Check [Computer]:** `ssh pi@tunnel-puck.local true` (your user and hostname) works with no password prompt.
+**OpenWrt router:** flash it clean, set a root password, add your ssh key and give its
+LAN a prefix, as the *Flash it* part of [An OpenWrt Puck](#an-openwrt-puck) says. Keep it
+on your home network through its LAN port (a one-port router's port stays its LAN
+until [4.1](#41-network-connectivity-computer)). There's no Imager and no `.local`
+name: you reach it at its LAN address.
+
+**Check [Computer]:** with no password prompt, `ssh pi@tunnel-puck.local true`
+(Debian/Pi: your user and hostname) or `ssh root@<its LAN address> true` (OpenWrt) works.
 
 ## 1.2 Set Up the Puck **[Computer]**
 
@@ -332,13 +351,17 @@ Fill it in (each line has a comment):
 
 | Setting | When | What to put |
 |---|---|---|
-| `SSH_LAN` | always | `user@hostname` for the puck on your home network: the ones you chose in [1.1](#11-flash-the-puck-hands) (`pi@tunnel-puck.local`) |
+| `SSH_LAN` | always | `user@hostname` for the puck on your home network: the ones you chose in [1.1](#11-flash-the-puck-hands) (`pi@tunnel-puck.local`; on OpenWrt `root@<its LAN address>`) |
 | `SSH_CLOUDFLARE` | emergency door | an SSH hostname on your Cloudflare domain (`ssh.puck.example.com`). Empty: no door, skip [1.2b](#12b-optional-the-emergency-door-cloudflare-browser) |
 | `CF_TOKEN_FILE` | emergency door | where you'll save the tunnel token in [1.2b](#12b-optional-the-emergency-door-cloudflare-browser) (the default is fine) |
 
 ### 1.2b [Optional] The Emergency Door: Cloudflare **[Browser]**
 
-**Recommended.** Normally you reach the puck through a gateway, over its link
+**OpenWrt: skip this step.** An OpenWrt puck has no emergency door (cloudflared is too big
+for most routers): leave `SSH_CLOUDFLARE` empty, and do put the link on UDP 443, as the
+end of the next paragraph says.
+
+**Recommended on Debian/Pi.** Normally you reach the puck through a gateway, over its link
 (with several gateways, any of them). That fails exactly when the links are down
 (a blocked port, a changed gateway IP, a bad change). A Cloudflare Tunnel gives
 SSH to the puck that doesn't need the link. It costs a domain on Cloudflare
@@ -370,9 +393,9 @@ menus now and then; follow the nearest match.
 ```sh
 bin/tpk-ctl config        # the settings: ends with "settings look complete"
 bin/tpk-ctl check         # reads only: what's on the puck, and anything that would clash
-bin/tpk-ctl init          # updates, automatic security updates, watchdog, cloudflared
-bin/tpk-ctl reboot        # once, so the hardware watchdog starts
-bin/tpk-ctl ssh-config install   # emergency door only: so your own ssh reaches it
+bin/tpk-ctl init          # Debian/Pi: updates, security updates, watchdog, cloudflared (OpenWrt: below)
+bin/tpk-ctl reboot        # Debian/Pi only, once, so the hardware watchdog starts
+bin/tpk-ctl ssh-config install   # Debian/Pi, emergency door only: so your own ssh reaches it
 ```
 
 `ssh-config install` is optional, and only for the emergency door.
@@ -387,12 +410,12 @@ any other host. It:
 
 To see the entry without changing anything: `bin/tpk-ctl ssh-config`.
 
-On an OpenWrt puck `init` installs WireGuard, Travelmate and curl instead, then
+**OpenWrt:** `init` installs WireGuard, Travelmate and curl instead, then
 restarts the router's network once (its network daemon loads WireGuard only
 when it starts): the session pauses, and the router is back in about 30
 seconds. No `reboot` is needed there.
 
-**Check:** `check` ends with `nothing on the puck clashes with tunnel-puck`. `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
+**Check:** `check` ends with `nothing on the puck clashes with tunnel-puck`. `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and on Debian/Pi `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
 **Healthy**, and `ssh SSH_CLOUDFLARE` opens a browser login once **[Browser]**,
 then a shell.
 
@@ -621,8 +644,9 @@ when it moves (and its `10.100.n` map with it, above). Through egress + LAN by i
 own addresses, it must not overlap the client's own network (see
 [Troubleshooting](TROUBLESHOOTING.md)); `10.100.n.x` never does.
 
-**Check [Puck]:** `journalctl -u wg-quick@wgpk_<gateway> -n 20` (or `@wgpke_<gateway>`,
-`@wgpka_<gateway>`, `@wgpkl_<gateway>`; the ON THE PUCK column of `bin/tpk-ctl gateway` names them) shows
+**Check [Puck]:** Debian/Pi: `journalctl -u wg-quick@wgpk_<gateway> -n 20` (or `@wgpke_<gateway>`,
+`@wgpka_<gateway>`, `@wgpkl_<gateway>`; the ON THE PUCK column of `bin/tpk-ctl gateway` names them);
+OpenWrt: `logread -e tunnel-puck-exit` (the exit logs there, tagged `tunnel-puck-exit`). Either shows
 `tunnel-puck-exit: ... LAN 192.168.1.50/24 reachable (as 10.100.n.0/24: 192.168.1.x is
 10.100.n.x)` (the puck's address on that LAN), with `, no internet` for
 `wgpkl_<gateway>`. With `JUMP_LANONLY`, `bin/tpk-ctl test` shows `PASS  the LAN-only
@@ -717,11 +741,13 @@ ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk_ig8
 
 ## 3.1 Harden
 
-- **Storage:** power cuts wear out SD cards. Use an SSD (USB boot) if you can.
+- **Storage (Debian/Pi):** power cuts wear out SD cards. Use an SSD (USB boot) if you can.
   The SD-card alternative, raspi-config's overlay file system, also throws away
   every later change, `tpk-ctl` commands and updates included, unless you
   turn it off first. If you use it, turn it on in 4.2, after 4.1.
-- **Updates:** `init` turned on automatic security updates.
+- **Updates (Debian/Pi):** `init` turned on automatic security updates.
+- **OpenWrt:** nothing to do here: it runs from flash, procd runs the watchdog, and a new
+  release is a reflash ([An OpenWrt Puck](#an-openwrt-puck)).
 
 ## 3.2 The Away-from-Home Test **[Hands]**, then **[Computer]** and **[client]**
 
@@ -743,9 +769,9 @@ is the hotspot's, which `tpk-ctl test` prints.
 | 2 | **[client]** (a puck-exit config) `curl https://ifconfig.me` | the puck's IP |
 | 3 | **[client]** a DNS leak test (such as dnsleaktest.com) | `tpk`: only the puck's ISP. `wgt`: Cloudflare's resolvers, reached from the puck's IP |
 | 4 | **[client]** `curl -6 -m 10 https://ifconfig.me` | fails: IPv6 is blocked |
-| 5 | **[Computer]** stop the puck's end of one gateway's link. Find its interface in the ON THE PUCK column of `bin/tpk-ctl gateway` (say `wgpk_dengar`), then `bin/tpk-ctl ssh sudo systemctl stop wg-quick@wgpk_dengar` (if `tpk-ctl` came in through that link, the session then hangs: Ctrl-C). Then **[client]**, on a config of that gateway, `curl -m 10 https://ifconfig.me` | times out. It must **not** print the gateway's IP. Other gateways' clients still work |
+| 5 | **[Computer]** stop the puck's end of one gateway's link. Find its interface in the ON THE PUCK column of `bin/tpk-ctl gateway` (say `wgpk_dengar`), then `bin/tpk-ctl ssh sudo systemctl stop wg-quick@wgpk_dengar` (OpenWrt: `bin/tpk-ctl ssh ifdown wgpk_dengar`) (if `tpk-ctl` came in through that link, the session then hangs: Ctrl-C). Then **[client]**, on a config of that gateway, `curl -m 10 https://ifconfig.me` | times out. It must **not** print the gateway's IP. Other gateways' clients still work |
 | 6 | the link still down: **[Computer]** `bin/tpk-ctl test` | its `puck: ... via` line says `via the link to <another gateway>` or `via SSH_CLOUDFLARE`; with neither, it can't reach the puck. That gateway's rows FAIL |
-| 7 | **[Computer]** `bin/tpk-ctl ssh sudo systemctl start wg-quick@wgpk_dengar` (the interface from test 5; with no other way in: power-cycle the puck) | `tpk-ctl test` passes again |
+| 7 | **[Computer]** `bin/tpk-ctl ssh sudo systemctl start wg-quick@wgpk_dengar` (OpenWrt: `bin/tpk-ctl ssh ifup wgpk_dengar`) (the interface from test 5; with no other way in: power-cycle the puck) | `tpk-ctl test` passes again |
 | 8 | `tpk` only: **[Gateway]** `systemctl stop wg-quick@wgpk_mom` (`wgpk_<puck>`), **[client]** `curl -m 10 https://ifconfig.me`, **[Gateway]** `systemctl start wg-quick@wgpk_mom` | times out (the kill switch). Never the gateway's IP |
 | 9 | **[Puck]** `ip route` names the router after `default via`; **[client]** `ping -c2` it | egress only: no reply. On an egress + LAN or LAN-only config: replies |
 | 10 | **[client]** a config that is **not** a puck exit: `curl https://ifconfig.me` | the same IP as before tunnel-puck |
@@ -798,8 +824,8 @@ bin/tpk-ctl wifi sync                                 # the puck's Wi-Fi becomes
 Among networks in range, the puck joins the highest on the list, and moves on
 to the next if one fails to connect; ethernet still wins when plugged in.
 `sync` removes the networks tunnel-puck saved earlier that aren't on the list
-(not the one in use right now) and leaves others, like Raspberry Pi Imager's,
-alone. Edit the file and sync again to change it; `tpk-ctl all` syncs it
+(not the one in use right now) and leaves others alone (on Debian/Pi, one Imager saved;
+on OpenWrt, the router's own). Edit the file and sync again to change it; `tpk-ctl all` syncs it
 too. With no `wifi.conf`, or one that lists no networks, the puck's Wi-Fi is left as
 it is (`wifi sync` refuses an empty list: `wifi remove all` is how to mean that).
 
@@ -830,7 +856,7 @@ as you expect.
 
 ## 4.2 Drop-off **[Hands]**
 
-If you use raspi-config's overlay file system ([3.1](#31-harden)), turn it on now.
+**Debian/Pi:** if you use raspi-config's overlay file system ([3.1](#31-harden)), turn it on now.
 
 The friend plugs in ethernet (unless you saved their Wi-Fi) and power. That's
 all.
@@ -864,7 +890,7 @@ in at all, bring the puck home to change it.
 - **Your gateway's IP changes:** the puck looks up `GATEWAY_HOST` (with `wgt`, the
   server's address in `bin/wgt-ctl list`) only when the link starts. If it's
   an IP rather than a name, update it there and run
-  `bin/tpk-ctl <puck>.<gateway> link`. With a name, once DNS has the new IP: `bin/tpk-ctl ssh sudo systemctl restart wg-quick@wgpk_<gateway>` (it
+  `bin/tpk-ctl <puck>.<gateway> link`. With a name, once DNS has the new IP: `bin/tpk-ctl ssh sudo systemctl restart wg-quick@wgpk_<gateway>` (OpenWrt: `bin/tpk-ctl ssh ifup wgpk_<gateway>`, which restarts it) (it
   goes through another gateway's link or Cloudflare, since this link is down), or
   have the friend power-cycle the puck.
 - **Look around on the puck:** `bin/tpk-ctl ssh`, the first way that
@@ -1049,7 +1075,7 @@ the gateway through a pipe.
 
 ## What the Scripts Change
 
-**On the puck:**
+**On a Debian/Pi puck:**
 
 | File or setting | Routing | Made by | What it is |
 |---|---|---|---|
