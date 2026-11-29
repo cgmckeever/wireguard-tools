@@ -6,7 +6,10 @@ openwrt-lib.sh there), and gateway.sh runs on another host. So the helpers have 
 tests keep the copies the same rule, so a fix to one can't silently miss the others."""
 
 import re
+import subprocess
 from pathlib import Path
+
+from openwrt.harness import SHELL, TPK
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPTS = {
@@ -51,3 +54,26 @@ def test_put_is_one_rule_in_every_stream():
     for k in ("puck-lib.sh", "gateway.sh"):
         assert "CHANGED=1; " in got[k], f"{k}'s put no longer sets CHANGED"
         assert got["router.sh"] == got[k].replace("CHANGED=1; ", "", 1), f"{k}'s put differs from router.sh's"
+
+
+def test_put_reports_a_change_when_fed_by_a_heredoc_not_a_pipe(tmp_path: Path):
+    """Why the scripts never pipe into put: under sh the last command of a pipeline runs in a subshell,
+    so its CHANGED=1 is lost and the unit isn't restarted onto the new file (seen on bossk, dash)."""
+    for name in ("puck-lib.sh", "gateway.sh"):
+        put = "log() { :; }\nCHANGED=0\n" + definition("put", SCRIPTS[name].read_text(encoding="utf-8"))
+        f = tmp_path / name / "x.conf"
+        script = (f'{put}\nput 600 "{f}" <<EOF\none\nEOF\necho "heredoc $CHANGED"\n'
+                  f'CHANGED=0; printf two | put 600 "{f}"; echo "pipe $CHANGED"\n')
+        r = subprocess.run([*SHELL, "-c", script], capture_output=True, text=True)
+        assert r.stdout.split("\n")[:2] == ["heredoc 1", "pipe 0"], (name, r.stdout, r.stderr)
+
+
+def test_no_tunnel_puck_script_pipes_into_put():
+    """tunnel-puck's put sets CHANGED, which start_or_restart and link read: feed it a heredoc (or a file),
+    never `... | put`, or a changed file isn't restarted onto."""
+    piped = []
+    for f in sorted(TPK.glob("*.sh")):
+        for n, line in enumerate(f.read_text(encoding="utf-8").split("\n"), 1):
+            if not line.lstrip().startswith("#") and re.search(r"\|\s*put\s", line):
+                piped.append(f"{f.name}:{n}: {line.strip()}")
+    assert not piped, "piped into put (CHANGED is lost under sh):\n" + "\n".join(piped)

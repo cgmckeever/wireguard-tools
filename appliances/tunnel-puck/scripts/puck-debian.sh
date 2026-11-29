@@ -48,7 +48,9 @@ cloudflared_setup() {
     fi
 
     # The token lives in a root-only file the unit reads, never on a command line.
-    printf 'TUNNEL_TOKEN=%s\n' "$CF_TOKEN" | put 600 /etc/cloudflared/tunnel-puck.env
+    put 600 /etc/cloudflared/tunnel-puck.env <<EOF    # a heredoc, not a pipe: a new token alone must restart the unit
+TUNNEL_TOKEN=$CF_TOKEN
+EOF
     put 644 /etc/systemd/system/tunnel-puck-cloudflared.service <<EOF
 [Unit]
 Description=tunnel-puck: Cloudflare Tunnel for admin SSH
@@ -70,7 +72,9 @@ EOF
 
 target_link_setup() {
     apt-get -y -q install wireguard-tools iptables >/dev/null
-    printf 'net.ipv4.ip_forward=1\n' | put 644 /etc/sysctl.d/99-tunnel-puck.conf
+    put 644 /etc/sysctl.d/99-tunnel-puck.conf <<'EOF'
+net.ipv4.ip_forward=1
+EOF
     sysctl -q --system
     # At power-on DHCP or DNS may not be ready: keep retrying instead of staying down.
     put 644 /etc/systemd/system/wg-quick@.service.d/tunnel-puck-retry.conf <<'EOF'
@@ -155,12 +159,15 @@ wifi_keyfile() {
     case "$1" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
     file="$NM_CONNS/tunnel-puck-$(printf '%s' "$1" | tr -c 'A-Za-z0-9_-' _).nmconnection"
-    {
+    kf=$({
         printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\nautoconnect-priority=%s\n\n' "$1" "$3"
         printf '[wifi]\nmode=infrastructure\nssid=%s\n\n' "$1"
         [ -z "$2" ] || printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$2"
         printf '[ipv4]\nmethod=auto\nroute-metric=600\n\n[ipv6]\nmethod=auto\n'
-    } | put 600 "$file"
+    })
+    put 600 "$file" <<EOF    # never piped into put (its CHANGED); the password stays off any command line
+$kf
+EOF
     echo "$file"
 }
 

@@ -42,7 +42,9 @@ target_link_setup() {
     pkg_add wireguard-tools kmod-wireguard
     has_proto wireguard || die "netifd doesn't have WireGuard yet: run tpk-ctl init (it restarts the network once), then this again"
     if [ "$(sysctl -n net.ipv4.ip_forward)" != 1 ]; then
-        printf 'net.ipv4.ip_forward=1\n' | put 644 "$SYSCTL"
+        put 644 "$SYSCTL" <<'EOF'
+net.ipv4.ip_forward=1
+EOF
         sysctl -p "$SYSCTL" >/dev/null
     fi
     # The links and jumps: from the gateway in (the link, the jumps' ports), and on to

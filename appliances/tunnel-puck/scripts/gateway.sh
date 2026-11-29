@@ -187,7 +187,9 @@ AllowedIPs = $PUCK_LINK/32
 EOF
     else
         conf=$(hand_conf)    # not piped: a die inside must stop the script, not write half a file
-        printf '%s\n' "$conf" | put 600 "$WG/$LINK_IF.conf"
+        put 600 "$WG/$LINK_IF.conf" <<EOF    # a heredoc, not a pipe: put's CHANGED must reach the restart below
+$conf
+EOF
         killswitch
     fi
     open_port
@@ -206,8 +208,11 @@ dropin_dir() { echo "/etc/systemd/system/wg-quick@${LINK_IF:?}.service.d"; }
 tie_to_wg() {
     DROPIN_DIR=$(dropin_dir)
     if [ "$TPK_ROUTING" = tpk ]; then
-        printf '[Unit]\nAfter=wg-quick@%s.service\nPartOf=wg-quick@%s.service\n' "$WG_IF" "$WG_IF" \
-            | put 644 "$DROPIN_DIR/tunnel-puck.conf"
+        put 644 "$DROPIN_DIR/tunnel-puck.conf" <<EOF
+[Unit]
+After=wg-quick@$WG_IF.service
+PartOf=wg-quick@$WG_IF.service
+EOF
     else
         rm -f "$DROPIN_DIR/tunnel-puck.conf"; rmdir "$DROPIN_DIR" 2>/dev/null || true
     fi
