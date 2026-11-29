@@ -111,7 +111,10 @@ server, bossk too.
    signals and systemd need bossk.
 5. **Live-system caution.** Never run `wgt-ctl`, `wgt`, `tpk-ctl` or `wrt-ctl`
    against a real server, puck or router without asking first, read-only ones
-   (`tools/render-diff.sh`, `summary`, `check`) included.
+   (`tools/render-diff.sh`, `summary`, `check`) included. The one exception: work
+   from a review outline whose **Rules of engagement** section quotes the person
+   clearing it, within the scope it lists and for as long as it says
+   (`2-ai/AGENTS.md`, "Rules of engagement"). Its "still asks" list always holds.
 6. **Constraints.** Stdlib only; Python 3.8 on servers (CI runs it). Private
    keys never on a command line or in a log: files or stdin.
 7. **Test clients are named `test-<something>`** (`test-phone`, `test-tab`), on
