@@ -107,3 +107,17 @@ def make_ctx(tmp_path):
         flags = [] if bare else ["--yes", "--no-qr"]
         return cli.load(cli.parse(list(argv) + flags), paths=paths, runner=runner, env={}, facts=facts)
     return make
+
+
+def pytest_collection_modifyitems(config, items):
+    """WGT_SHARD=<k>/<n>: keep every n-th test from the k-th (0-based), so ./test.sh all can run n
+    pytest processes side by side. Round-robin, so one slow file (the shell tests) spreads over all."""
+    shard = os.environ.get("WGT_SHARD", "")
+    if not shard:
+        return
+    k, n = (int(x) for x in shard.split("/"))
+    keep = [it for i, it in enumerate(items) if i % n == k]
+    gone = [it for i, it in enumerate(items) if i % n != k]
+    if gone:
+        config.hook.pytest_deselected(items=gone)
+    items[:] = keep
