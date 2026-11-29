@@ -49,6 +49,33 @@ esac
 """
 
 
+# A stand-in iptables: real rule lists per table and chain, in a JSON file, with -C (exit 1
+# when absent), -I (to the top), -A (to the end) and -D (the first match, exit 1 when absent),
+# so the order rules_up leaves, and what rules_down leaves behind, can be read back.
+IPTABLES_FAKE = r'''#!/usr/bin/env python3
+import json, os, sys
+state = os.environ["IPT_STATE"]
+db = json.load(open(state)) if os.path.exists(state) else {}
+a = [x for x in sys.argv[1:] if x != "-w"]
+table = "filter"
+if a[:1] == ["-t"]:
+    table, a = a[1], a[2:]
+op, chain, rule = a[0], a[1], " ".join(a[2:])
+rules = db.setdefault(table, {}).setdefault(chain, [])
+if op == "-C":
+    sys.exit(0 if rule in rules else 1)
+if op == "-I":
+    rules.insert(0, rule)
+elif op == "-A":
+    rules.append(rule)
+elif op == "-D":
+    if rule not in rules:
+        sys.exit(1)
+    rules.remove(rule)
+json.dump(db, open(state, "w"))
+'''
+
+
 def rooted(text: str, root: Path) -> str:
     """The script with its absolute paths inside <root>, and a function for each fake:
     BusyBox sh runs its own applets (ip, ifup, ifdown, sleep ...) ahead of PATH, so a fake

@@ -7,7 +7,8 @@ box's state under $OWRT_ROOT/state/:
   iwinfo           iwinfo's whole output
   hs/<if>          wg show <if> latest-handshakes
   up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
-Anything else succeeds and prints nothing."""
+wg genkey prints a new key, and wg pubkey its public key ("pub-" and a digest of it), so
+a key and its pair can be told apart and matched. Anything else succeeds and prints nothing."""
 
 import os
 import sys
@@ -41,6 +42,13 @@ def main(me, args):
         return 0
     if me == "iwinfo":
         sys.stdout.write(read("iwinfo"))
+        return 0
+    if me == "wg" and args[:1] == ["genkey"]:
+        print(os.urandom(16).hex())
+        return 0
+    if me == "wg" and args[:1] == ["pubkey"]:
+        import hashlib
+        print("pub-" + hashlib.sha256(sys.stdin.read().strip().encode()).hexdigest()[:16])
         return 0
     if me == "wg":
         if args[:1] == ["show"] and len(args) > 2 and args[2] == "latest-handshakes":

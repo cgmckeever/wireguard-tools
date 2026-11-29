@@ -122,7 +122,7 @@ is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": t
 
 target_wg_apply() {
     i="$1" p="$1_peer"
-    before=$(uci -q show "network.$i"; uci -q show "network.$p" || true)
+    before=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
     uci -q delete "network.$i" || true
     uci -q delete "network.$p" || true
     uci set "network.$i=interface"
@@ -141,7 +141,7 @@ target_wg_apply() {
     uci add_list "network.$p.allowed_ips=$(conf_value "$i" AllowedIPs)"
     uci set "network.$p.route_allowed_ips=0"
     v=$(conf_value "$i" PersistentKeepalive); [ -z "$v" ] || uci set "network.$p.persistent_keepalive=$v"
-    after=$(uci -q show "network.$i"; uci -q show "network.$p" || true)
+    after=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
     uci commit network
     if ! uci -q get firewall.tpk_zone.network | tr ' ' '\n' | grep -qx "$i"; then
         uci add_list "firewall.tpk_zone.network=$i"; FW_CHANGED=1
