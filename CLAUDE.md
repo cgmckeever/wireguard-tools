@@ -5,6 +5,8 @@ drives them from this machine. README.md says what it does, DEVELOPING.md how
 the code is laid out and the conventions it keeps. This file is what the code
 promises to things outside it, and how to change it without breaking them.
 
+**How work is done here** (push back before building, done gates, one entry point per rule, docs in step, the trail) follows the workspace's shared standards, `2-ai/ENGINEERING-STANDARDS.md` (`/Users/cgmckeever/Documents/code/2-ai/`, beside this checkout); how the review and coder agents coordinate is `2-ai/AGENTS.md`. This file holds only what's specific to this repo, and wins where it's more specific.
+
 ## Contracts
 
 **The shared store with wireguard-tunnels**: `$WG_CONFIG_HOME` as written (no `~`
@@ -99,16 +101,16 @@ server, bossk too.
 
 ## Rules
 
-1. **One home per rule.** Find the module that owns it (DEVELOPING.md's
-   layout) and call it. Extract on the second copy, not the sixth.
-2. **Change a rule everywhere it's read.** Before changing behavior, grep every
-   reader and writer of the same files, formats or server state, in both repos
-   when the store is involved, and check they still agree.
-3. **Small commits, one concern each.**
+1. **One home per rule** (ENGINEERING-STANDARDS §3). Here: the module that owns it,
+   by DEVELOPING.md's layout; on OpenWrt, `openwrt-lib.sh` for what its scripts share.
+2. **Change a rule everywhere it's read** (§3). Here that means every reader and
+   writer of the same files, formats or server state, in both repos when the store
+   is involved.
+3. **Commits:** one concern each, saying why (§6).
 4. **Verify, don't assume.** `./test.sh all` (the pre-commit hook runs it;
    `./test.sh hooks` turns it on), plus FakeRunner, fakehost and `--dry-run`
-   where they apply. Say what tests can't cover: real `ip`/`iptables`, timing,
-   signals and systemd need bossk.
+   where they apply; a new test is seen to fail without its change (§2). Say what
+   tests can't cover: real `ip`/`iptables`, timing, signals and systemd need bossk.
 5. **Live-system caution.** Never run `wgt-ctl`, `wgt`, `tpk-ctl` or `wrt-ctl`
    against a real server, puck or router without asking first, read-only ones
    (`tools/render-diff.sh`, `summary`, `check`) included. The one exception: work
