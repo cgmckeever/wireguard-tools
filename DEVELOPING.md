@@ -229,6 +229,8 @@ tools/canary-timing.sh --staging <name>       # on a staging server: the watchdo
   skipped when it's missing. **A bug in the on-box shell ends as a scenario there.**
 - **Live checks.** `tools/render-diff.sh` (read-only, every server) before a
   deploy; `tools/trial.sh` on a throwaway server for the full cycle.
+- **A new test is seen to fail** without the change it pins: break the code (or revert the fix),
+  run the test, watch it fail, put the code back. A test that can't fail proves nothing.
 - **Before each commit.** `./test.sh hooks` points git at `.githooks/`, whose
   pre-commit runs `./test.sh all` and refuses the commit if it fails
   (`git commit --no-verify` skips it once). It tests the working tree, not just
