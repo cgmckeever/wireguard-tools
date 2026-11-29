@@ -39,7 +39,7 @@ done
 # guard is already here; from the checkout, it's read from there.
 type staging_guard >/dev/null 2>&1 || . tools/staging.sh
 if [ "$DRY" = 1 ]; then
-    [ -n "$NAME" ] && [ "$(staging_name)" = "$NAME" ] || { echo "this server is '$(staging_name)', not '$NAME': refusing" >&2; exit 2; }
+    staging_check "$NAME" 0
 else
     staging_guard "$NAME" "$YES" 0 \
         "WARP's endpoint dropped until the watchdog moves it: the server's WARP traffic stalls" \
