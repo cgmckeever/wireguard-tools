@@ -1106,7 +1106,8 @@ With `wgt-ctl`:
    "identical" everywhere means a pull is all it takes. It doesn't compare client
    configs: setup only updates their endpoint, address, DNS, MTU and allowed IPs, so
    a change to `client.conf.tmpl` reaches only configs added or rotated afterwards.
-2. Try the throwaway server first: `wgt-ctl bossk pull && wgt-ctl bossk test`.
+2. If you have a staging server, try it there first, with whatever testing the change
+   was planned for (below).
 3. Then the rest: `wgt-ctl all pull`.
 4. If step 1 showed differences, apply them with `wgt-ctl all setup --yes`.
    Setup restarts `wg0` only if its settings changed, not for comment-only
@@ -1117,8 +1118,27 @@ With `wgt-ctl`:
 `wg0`: every client's tunnel drops for a few seconds and reconnects by itself. Until that
 setup, the server runs the new code against the old files, so `wgt test` or `status` can
 flag the rule the old hooks lack. So pull and set up each server together, one at a time,
-bossk first: `wgt-ctl <server> pull && wgt-ctl <server> setup --yes && wgt-ctl <server>
-test`, then the next. Don't pull them all and set up later.
+staging first if you have one: `wgt-ctl <server> pull && wgt-ctl <server> setup --yes &&
+wgt-ctl <server> test`, then the next. Don't pull them all and set up later.
+
+**A staging server, if you have one.** A server no one depends on lets a change be
+tried before the live ones get it. Nothing requires one. How much to try there is
+decided when the change is planned, by what it could break, and done before the live
+servers pull:
+
+- Nothing generated changes (`render-diff.sh` "identical" everywhere), or only
+  `wgt-ctl`'s side: a pull and `test` on staging, or nothing.
+- `wg0.conf`, hooks, rules or watchdogs: back it up, pull and set up, then the full
+  trial, `tools/trial.sh <jump.conf>`, and the watchdogs under real timing,
+  `tools/canary-timing.sh` (about 12 minutes). Both are destructive, run on the
+  server as root, and refuse any server not named `bossk`, so name the staging
+  server that.
+- Puck or router scripts: as well as the server, a puck linked to it
+  (`tpk-ctl <puck>.<gateway> test`, all PASS) or the router (`wrt-ctl <router>
+  check`).
+
+Without one, the first live server you update is the test: pick the one that
+fewest people use, and finish it before you start the next.
 
 A new `wgt` command or flag works on a server only once that server has
 pulled.
