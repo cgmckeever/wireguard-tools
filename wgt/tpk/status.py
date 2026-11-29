@@ -111,30 +111,36 @@ class Status(GatewayCmds):
             link = f"{ids['PK_IF']} {hs(ids['PK_IF'])}"
             if g["TPK_ROUTING"] == "wgt":
                 rtun = f"{ids['RTUN_IF']} {hs(ids['RTUN_IF'])}"
+                # A read that failed says so (L1, review 1795931347): blank, it looks like "nothing there"
                 state = ""
-                for line in self.wgt_gateway("jump", "list", capture=True, quiet_err=True)[1].splitlines():
+                jrc, jlist = self.wgt_gateway("jump", "list", capture=True, quiet_err=True)
+                for line in jlist.splitlines():
                     f = line.split()
                     if f and f[0] == g["JUMP_CODE"]:
                         m = STATE_WORDS.search(line)
                         if m:
                             state = m.group(1) + (m.group(2) or "")
                             break
-                jump = f"{g['JUMP_CODE']} {state or f'(not on {v})'}"
+                jump = (f"{g['JUMP_CODE']} (unreadable: wgt-ctl exit {jrc})" if jrc
+                        else f"{g['JUMP_CODE']} {state or f'(not on {v})'}")
                 codes = f" {' '.join(self.jump_codes())} "
                 rows = []
-                for line in self.wgt_gateway("client", "list", "--tsv", capture=True, quiet_err=True)[1].splitlines():
+                crc, clist = self.wgt_gateway("client", "list", "--tsv", capture=True, quiet_err=True)
+                for line in clist.splitlines():
                     f = line.split("\t")
                     f += [""] * (5 - len(f))
                     if f" {f[1]} " in codes:
                         t = f[4].split("/")
                         rows.append(f"  {f[0]:<28} {f[3]:<14} {t[0]:<7} {t[1] if len(t) > 1 else ''}")
-                configs = config_rows("CONFIG", "\n".join(rows),
-                                      f"  no configs on the jump yet (tpk-ctl {self.puck_name}.{v} client <device>)")
+                configs = (f"  couldn't read {v}'s configs (wgt-ctl exit {crc}): is {v} reachable?" if crc
+                           else config_rows("CONFIG", "\n".join(rows), "  no configs on the jump yet "
+                                            f"(tpk-ctl {self.puck_name}.{v} client <device>)"))
             else:
                 rtun = jump = "-"
-                clients = self.client_lines(self.run("gateway", "gateway.sh", "clients", capture=True,
-                                                     quiet_err=True)[1])
-                configs = config_rows("CLIENT", clients, f"  clients (CLIENT_IPS): {g['CLIENT_IPS'] or 'none'}")
+                grc, gout = self.run("gateway", "gateway.sh", "clients", capture=True, quiet_err=True)
+                configs = (f"  couldn't read {v}'s clients (gateway.sh exit {grc}): is {v} reachable?" if grc
+                           else config_rows("CLIENT", self.client_lines(gout),
+                                            f"  clients (CLIENT_IPS): {g['CLIENT_IPS'] or 'none'}"))
             out(row.format(v, self.gateway_state(), link, rtun, jump))
             if g["TPK_ROUTING"] == "wgt" and (g["JUMP_LAN_CODE"] or g["JUMP_LANONLY_CODE"]) and ids["LAN_MAP"]:
                 seen = lan_as(lan, ids["LAN_MAP"])

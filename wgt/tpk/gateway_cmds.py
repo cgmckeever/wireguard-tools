@@ -170,13 +170,20 @@ class GatewayCmds(Reach):
             if lan:
                 self.follow_lan(code, lan)
 
-    def jump_routes(self, code: str) -> str:
-        """What wgt sends into that jump: cidr[,cidr], or none (a jump that takes all
-        traffic); empty when wgt can't say."""
-        lines = self.wgt_gateway("jump", "routes", code, capture=True, quiet_err=True)[1].split("\n")
+    @staticmethod
+    def routes_of(text: str) -> str:
+        """wgt jump routes' answer: cidr[,cidr], or none (a jump that takes all traffic);
+        empty when it printed nothing."""
+        lines = text.split("\n")
         if lines and lines[-1] == "":
             lines.pop()
         return lines[-1].replace(" ", "").replace("\r", "") if lines else ""
+
+    def jump_routes(self, code: str) -> str:
+        """What wgt sends into that jump (routes_of). Stops when wgt-ctl can't say
+        (gateway_list): a failed read is never taken for an empty answer, since follow_lan
+        would then rewrite the jump's routes on it."""
+        return self.routes_of(self.gateway_list("jump", "routes", code))
 
     def follow_lan(self, code: str, lan: str) -> None:
         """The LAN-only jump's routes become the link's LAN_MAP, if they aren't already."""
@@ -320,7 +327,12 @@ class GatewayCmds(Reach):
         code, fix = self.g["JUMP_LANONLY_CODE"], f"tpk-ctl {self.puck_name}.{self.gw_name} exit"
         want = self.ids["LAN_MAP"]
         lan = result("LAN", self.run("puck", "puck.sh", "lan", capture=True, quiet_err=True)[1])
-        routes = self.jump_routes(code)
+        rc, got = self.wgt_gateway("jump", "routes", code, capture=True, quiet_err=True)
+        if rc:        # a test reports a failed read, and goes on; it doesn't stop the others
+            out(f"FAIL  couldn't read {self.gw_name}'s jump routes {code} (wgt-ctl exit {rc}): "
+                f"is {self.gw_name} reachable? ({fix})")
+            return 1
+        routes = self.routes_of(got)
         if not routes:
             out(f"FAIL  wgt jump routes {code} gave nothing: is the jump on {self.gw_name}, "
                 f"and wgt up to date? ({fix})")

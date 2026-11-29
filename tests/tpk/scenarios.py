@@ -125,6 +125,16 @@ SCENARIOS = {
         _reply("script", "puck.sh jump lanonly", "JUMP=exists\nLAN=10.100.1.0/24\nPUCK_LAN=192.168.7.0/24\n"),
         _reply("wgt", "jump routes home-l", "192.168.3.0/24\n"))),
     "test-old-lan-routes": (["home.boba", "test"], {}, "", _reply("wgt", "jump routes home-l", "192.168.3.0/24\n")),
+    # M1 (review 1795931347): wgt-ctl can't read the jump's routes (ssh down, say). exit stops
+    # and never rewrites them on an answer it didn't get; test reports it as a FAIL and goes on.
+    "exit-wgt-routes-unreadable": (["home.boba", "exit"], YES, "", _both(
+        _reply("script", "puck.sh jump main", "JUMP=exists\n"),
+        _reply("script", "puck.sh jump lanonly", "JUMP=exists\nLAN=10.100.1.0/24\nPUCK_LAN=192.168.7.0/24\n"),
+        _reply("wgt", "jump routes home-l", "", 255))),
+    "test-routes-unreadable": (["home.boba", "test"], {}, "", _reply("wgt", "jump routes home-l", "", 255)),
+    # L1 (review 1795931347): status says when a gateway read failed, rather than an empty table.
+    "status-gateway-unreadable": (["home.boba", "status"], {}, "", _both(
+        _reply("wgt", "jump list", "", 255), _reply("wgt", "client list --tsv", "", 255))),
     "exit-wgt-taken": (["home.boba", "exit"], YES, "", _reply(
         "wgt", "jump list", "home    Someone   idle   0   10.99.0.42:51825\n")),
     "exit-tpk": (["home.vps", "exit"], YES, "", None),
