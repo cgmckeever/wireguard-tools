@@ -8,7 +8,7 @@
 - [Quick start](#quick-start): a single server, or [from your own machine](#or-from-your-own-machine); [conventions](#conventions)
 - [Server management](#server-management): setup and its settings, [devices and configs](#devices-and-configs), [static addresses](#static-device-addresses), [groups](#groups-who-can-reach-what), [why route through Cloudflare?](#why-route-through-cloudflare), [jumps](#jumps), [backups and restore](#check-back-up-restore-clean-up), [history](#history-what-changed-when-and-who-did-it), [rotating WARP accounts](#rotate-warp-accounts)
 - [Fleet management](#fleet-management): `wgt-ctl`, your servers from your own machine, [moving or rebuilding one](#moving-or-rebuilding-a-server)
-- [Pucks and OpenWrt routers](#pucks-and-openwrt-routers): tunnel-puck and wrt-ctl, their own READMEs
+- [Pucks and OpenWrt routers](#pucks-and-openwrt-routers): Tunnel Puck and OpenWrt, their own READMEs
 - [Updating servers](#updating-servers)
 - [Troubleshooting](TROUBLESHOOTING.md) (its own file)
 - [How it works](#how-it-works): interfaces, routing, [files](#files); every address range in [NETWORKS.md](NETWORKS.md)
@@ -1064,12 +1064,12 @@ from its `/root`, and run `wgt rollback --purge` on the old machine.
 Two companions, each with its own README, use the same servers and the same
 `~/wg-tunnels`:
 
-- **[tunnel-puck](appliances/tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
+- **[Tunnel Puck](appliances/tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
   OpenWrt router left on a friend's home network, so your clients can exit from
   that home (a wgt **jump**, or tunnel-puck's own routing). Its settings are
   `fleet/appliances/<puck>/puck/`; on each end its interfaces are `wgpk` and the other end's
   name (`wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway).
-- **[wrt-ctl](appliances/routers/openwrt/README.md)** (`bin/wrt-ctl`): an OpenWrt router as a WireGuard client router,
+- **[OpenWrt](appliances/routers/openwrt/README.md)** (`bin/wrt-ctl`): an OpenWrt router as a WireGuard client router,
   its LAN through one of its configs at a time, with a kill switch and a LuCI page.
   The router is a device here: its tunnels are `devices/<device>/config/`, which
   `wrt-ctl <router> add <server>` fills through `wgt-ctl client add`. Its settings are
