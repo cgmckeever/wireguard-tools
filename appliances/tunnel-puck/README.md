@@ -46,7 +46,7 @@ one puck; `<puck>.<gateway>` for one gateway):
   ([Appliances](../README.md#in-the-store)).
 - **A shell on it:** `ssh`, the first way that answers (its LAN, a gateway's link, or
   Cloudflare).
-- **A gateway was restored, moved, or changed IP:** `link` ([the details](#day-to-day-details)).
+- **A gateway was restored, moved, or changed IP:** `link`, then `test` ([the details](#day-to-day-details)). `wgt-ctl <server> move` names the pucks to re-link, and ends with each one's line ([the checklist](../../README.md#moving-or-rebuilding-a-server)).
 - **What's on it:** `check` (reads only: what's there and what would clash); then
   [Troubleshooting](TROUBLESHOOTING.md).
 

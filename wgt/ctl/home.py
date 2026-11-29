@@ -117,6 +117,31 @@ def with_role(role: str) -> list:
                   and os.path.exists(os.path.join(appliances_dir(), n, role, conf)))
 
 
+def linked_pucks(server: str) -> list:
+    """The pucks with a link to that wgt-ctl server, as (puck, gateway) pairs, by puck name:
+    each fleet/appliances/<puck>/puck/gateways/<gateway>.conf whose WGT_SERVER is <server>
+    (or, with none set, whose gateway is named <server>). A move or rebuild of that server
+    leaves their links dark until each is re-linked (tpk-ctl <puck>.<gateway> link)."""
+    import re
+    found = []
+    for puck in with_role("puck"):
+        gws = os.path.join(puck_dir(puck), "gateways")
+        try:
+            names = sorted(n for n in os.listdir(gws) if n.endswith(".conf"))
+        except OSError:
+            continue
+        for n in names:
+            gateway = n[:-len(".conf")]
+            try:
+                with open(os.path.join(gws, n), encoding="utf-8") as f:
+                    m = re.search(r'^\s*WGT_SERVER="?([^"\s#]*)', f.read(), re.M)
+            except OSError:
+                continue
+            if (m.group(1) if m and m.group(1) else gateway) == server:
+                found.append((puck, gateway))
+    return found
+
+
 # --- the move from fleet/pucks/ and fleet/openwrt/ (before 2026-11-28) ---
 
 _OLD = (("pucks", "puck"), ("openwrt", "router"))

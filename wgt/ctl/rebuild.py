@@ -132,6 +132,10 @@ def do_move(s: Server, args: List[str]) -> int:
     for i, step in enumerate(steps, 1):
         out.info(f"{i}. {step}")
     out.warn(f"{s.name}'s devices are cut off from step 3 until step 4 finishes")
+    pucks = home.linked_pucks(s.name)
+    if pucks:      # their links stay dark after the move until each is re-linked (M4, review 1795931347)
+        out.warn(f"{s.name} is a gateway for {', '.join(f'{p}.{g}' for p, g in pucks)}: their links "
+                 f"stay down after this until each is re-linked (listed at the end)")
     if not sure:
         remote.needs_terminal("move")
         if ui.ask(f"    Type the server's name ({s.name}) to go ahead: ") != s.name:
@@ -199,7 +203,19 @@ def do_move(s: Server, args: List[str]) -> int:
     # machine and the old one is settled: a delivery stopped part-way (Ctrl-C) leaves
     # nothing of the move undone (wgt-ctl <server> sync finishes it).
     tunnels.after(Server(s.name, new, s.dir), "restore", [])
+    _relink_checklist(s.name)
     return 0
+
+
+def _relink_checklist(server: str) -> None:
+    """After a move or rebuild: what's left to do by hand for the pucks linked to it (their
+    links point at the old machine, or at keys from before the restore)."""
+    pucks = home.linked_pucks(server)
+    if not pucks:
+        return
+    out.warn(f"{len(pucks)} puck link(s) to {server} are down until re-linked. Next, for each:")
+    for puck, gateway in pucks:
+        out.info(f"  bin/tpk-ctl {puck}.{gateway} link && bin/tpk-ctl {puck}.{gateway} test")
 
 
 def _move_failed(s: Server, new: str, in_place: bool, archive: str, why: str) -> int:

@@ -747,3 +747,48 @@ def test_adopt_records_the_checkout_its_wgt_link_names(initing):
 def test_jump_add_refuses_leftover_words():
     with pytest.raises(WgtError, match="usage"):
         jumpfiles.do_exit_add(remote.Server("boba", "root@boba"), ["1", "2"])
+
+
+def _puck(store, puck, gateway, server=None):
+    d = store / "wg-tunnels" / "fleet" / "appliances" / puck / "puck"
+    (d / "gateways").mkdir(parents=True, exist_ok=True)
+    (d / "puck.conf").write_text('SSH_LAN="pi@home.local"\n')
+    body = f'WGT_SERVER="{server}"      # the wgt-ctl server\n' if server else "# no WGT_SERVER\n"
+    (d / "gateways" / f"{gateway}.conf").write_text(body)
+
+
+def test_linked_pucks_by_wgt_server_or_gateway_name(local):
+    """M4 (review 1795931347): the pucks a server's move leaves dark: a gateway file whose
+    WGT_SERVER is it, or (none set) one named for it. Others aren't."""
+    _puck(local, "home", "vps", server="dengar")
+    _puck(local, "mom", "dengar")
+    _puck(local, "cabin", "boba", server="boba")
+    assert home.linked_pucks("dengar") == [("home", "vps"), ("mom", "dengar")]
+    assert home.linked_pucks("ig88") == []
+
+
+def _said(monkeypatch):
+    """What remote.out prints, both streams in order (Out binds sys.stdout/err at import,
+    so pytest's own capture doesn't see it)."""
+    import io
+    buf = io.StringIO()
+    monkeypatch.setattr(remote.out, "stream", buf)
+    monkeypatch.setattr(remote.out, "err", buf)
+    return buf
+
+
+def test_move_warns_about_linked_pucks_and_ends_with_their_relink(mover, local, monkeypatch):
+    """M4: a move "succeeds" while a puck's exits stay dark until it's re-linked: the move says
+    so before step 1, and ends with each puck's link-and-test line."""
+    _puck(local, "home", "vps", server="dengar")
+    buf = _said(monkeypatch)
+    assert rebuild.do_move(remote.find("dengar"), ["--to", "9.9.9.9", "--yes"]) == 0
+    text = buf.getvalue()
+    assert text.index("dengar is a gateway for home.vps") < text.index("1. Backing up dengar")
+    assert text.rindex("bin/tpk-ctl home.vps link && bin/tpk-ctl home.vps test") > text.index("5. Testing")
+
+
+def test_a_move_with_no_linked_puck_says_nothing_about_pucks(mover, monkeypatch):
+    buf = _said(monkeypatch)
+    assert rebuild.do_move(remote.find("dengar"), ["--to", "9.9.9.9", "--yes"]) == 0
+    assert "puck" not in buf.getvalue().lower()

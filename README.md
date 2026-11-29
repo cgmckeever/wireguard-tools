@@ -1020,6 +1020,18 @@ wgt-ctl dengar move                                                # a fresh cop
 If the endpoint changed, every config was rewritten; `move`'s last step copies
 them to `~/wg-tunnels` (`wgt-ctl <server> sync` if that was interrupted).
 
+**After a move or rebuild, re-link its pucks.** A [tunnel-puck](appliances/tunnel-puck/README.md)
+whose gateway this server is keeps its link pointed at the old machine (or at keys from
+before the restore), so its exits stay dark even though `move` passed. `move` names
+those pucks before step 1, from `~/wg-tunnels/fleet/appliances/*/puck/gateways/`, and
+ends with the line for each. The checklist:
+
+1. For each puck it names: `bin/tpk-ctl <puck>.<gateway> link`, then
+   `bin/tpk-ctl <puck>.<gateway> test` (all PASS).
+2. A device on a puck exit: its traffic leaves from the puck's network again
+   (`curl https://ifconfig.me`).
+3. Only then tear the old machine down, if `move` didn't already.
+
 Without `--to`, the same steps run on the same machine, except that step 3 also
 deletes its keys and configs (`rollback --purge`) and re-clones the checkout, so
 the archive is the only way back: fetched to your machine, and still in
