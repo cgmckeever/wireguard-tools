@@ -1,18 +1,34 @@
 #!/usr/bin/env bash
-# trial.sh — Full trial on a throwaway server (it gets named bossk), ending where
-# it started. Run on the server, as root, from the checkout:
-#   tools/trial.sh <jump.conf>   (any single-peer WireGuard config in Paris, e.g. Proton's)
+# trial.sh — Full trial on a staging server, ending where it started (set up under
+# <name>, if it isn't already). Run on the server, as root, from the checkout:
+#   tools/trial.sh --staging <name> [--yes] <jump.conf>
+#   (<jump.conf>: any single-peer WireGuard config in Paris, e.g. Proton's)
+# Destructive: it starts and ends with rollback --purge (keys, clients, jumps). <name> must
+# be this server's SERVER_NAME (or it isn't set up), and is asked for again before it
+# starts; --yes stands in for that second one where there's no terminal (staging.sh).
 #
 # purge -> snapshot -> setup -> test -> jump + configs -> static addresses and groups
 # -> device on-demand and fail-closed -> backup -> purge -> restore (same keys)
 # -> purge -> diff with the snapshot.
 set -uo pipefail
-[ $# -eq 1 ] || { echo "usage: $0 <jump.conf>" >&2; exit 2; }
-case "$1" in /*) jump="$1" ;; *) jump="$PWD/$1" ;; esac   # before the cd: relative to where it was run
+usage() { echo "usage: $0 --staging <name> [--yes] <jump.conf>" >&2; exit 2; }
+NAME="" YES=0 jump=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --staging) [ $# -ge 2 ] || usage; NAME="$2"; shift 2 ;;
+        --yes) YES=1; shift ;;
+        -*) usage ;;
+        *) [ -z "$jump" ] || usage; jump="$1"; shift ;;
+    esac
+done
+[ -n "$jump" ] || usage
+case "$jump" in /*) ;; *) jump="$PWD/$jump" ;; esac   # before the cd: relative to where it was run
 cd "$(dirname "$0")/.."
-# It starts and ends with rollback --purge (keys, clients, jumps): only on the throwaway.
-was=$(sed -n 's/^SERVER_NAME=//p' /etc/wireguard/wg-tools.state 2>/dev/null | tail -n 1)
-case "$was" in ""|bossk) ;; *) echo "this server is '$was', not the throwaway (bossk): refusing to purge it" >&2; exit 2 ;; esac
+. tools/staging.sh
+staging_guard "$NAME" "$YES" 1 \
+    "rollback --purge, at the start and the end: keys, clients and jumps" \
+    "setup under '$NAME', a test jump and test-phone's configs, a restore" \
+    "wg0 restarted several times: any device on it drops"
 W() { bin/wgt "$@"; }
 pass=0 fail=0
 exec 3>&1   # results go to fd 3, so a check's own output can be redirected to a log
@@ -49,31 +65,31 @@ ip netns del dev 2>/dev/null
 snap /root/trial-before
 
 echo "=== setup"
-DESC="setup succeeds"; ok W setup --name bossk --yes >/root/trial-setup.log 2>&1
+DESC="setup succeeds"; ok W setup --name "$NAME" --yes >/root/trial-setup.log 2>&1
 DESC="wgt test passes"; ok W test >/root/trial-test.log 2>&1
 DESC="watchdog units run wgt"; ok grep -q 'ExecStart=/usr/local/sbin/wgt watchdog warp' /etc/systemd/system/wg-tools-warp-watchdog.service
 
 echo "=== jump and clients"
 DESC="jump add par-fr"; ok W jump add par-fr "$jump" --label "Paris, France" --yes >/root/trial-exit.log 2>&1
 DESC="client add test-phone (host + par-fr, plain + warp)"; ok W client add test-phone --exit host,par-fr --no-qr --yes >/dev/null 2>&1
-DESC="four configs"; ok test "$(ls /etc/wireguard/clients/bossk.*test-phone.conf | wc -l)" = 4
-device_up /etc/wireguard/clients/bossk.warp.par-fr.test-phone.conf
+DESC="four configs"; ok test "$(ls /etc/wireguard/clients/"$NAME".*test-phone.conf | wc -l)" = 4
+device_up /etc/wireguard/clients/"$NAME".warp.par-fr.test-phone.conf
 DESC="device exits in Paris (on demand)"; ok wait_loc FR
 systemctl stop wg-tools-exit-watchdog.timer; systemctl stop wg-quick@wx-par-fr wg-quick@px-par-fr
 DESC="device blocked while the jump is down"; ok test -z "$(probe)"
 systemctl start wg-tools-exit-watchdog.timer
 DESC="watchdog brings it back"; ok wait_loc FR
-device_up /etc/wireguard/clients/bossk.warp.test-phone.conf
+device_up /etc/wireguard/clients/"$NAME".warp.test-phone.conf
 DESC="host + WARP exits via WARP (US)"; ok wait_loc US
 DESC="jump test"; ok W jump test >/dev/null 2>&1
 DESC="remove refused while used"; ok bash -c '! bin/wgt jump remove par-fr --yes >/dev/null 2>&1'
 
 echo "=== plain configs (no WARP)"
-device_up /etc/wireguard/clients/bossk.par-fr.test-phone.conf
+device_up /etc/wireguard/clients/"$NAME".par-fr.test-phone.conf
 DESC="jump without WARP: Paris, warp=off"; ok wait_probe "loc=FR warp=off"
 DESC="rename par-fr.test-phone -> warp.par-fr.test-phone2 (live)"; ok W client rename par-fr.test-phone warp.par-fr.test-phone2 --yes >/dev/null 2>&1
 DESC="same tunnel now through WARP"; ok wait_probe "loc=FR warp=on"
-device_up /etc/wireguard/clients/bossk.test-phone.conf
+device_up /etc/wireguard/clients/"$NAME".test-phone.conf
 DESC="host without WARP: warp=off"; ok wait_probe "warp=off"
 DESC="host without WARP: no IPv6 through WARP"; ok bash -c '! ip netns exec dev curl -6 -s -m 5 https://[2606:4700:4700::1111]/cdn-cgi/trace | grep -q warp=on'
 DESC="wgt test with plain configs"; ok W test >/dev/null 2>&1
@@ -90,7 +106,7 @@ DESC="isolated again"; ok bash -c "! iptables -S WGT-SERVER | grep -- '-s ' | gr
 DESC="wgt test after groups"; ok W test >/dev/null 2>&1
 
 echo "=== a lost terminal while setup stops wg0"
-# A port nothing here holds (bossk's tunnel-puck link has 51821): setup refuses a busy one.
+# A port nothing here holds (a tunnel-puck link has 51821): setup refuses a busy one.
 newport=51899; while ss -Hlun "sport = :$newport" | grep -q .; do newport=$((newport + 1)); done
 bin/wgt setup --port "$newport" --yes </dev/null >/root/trial-hangup.log 2>&1 &
 until ! systemctl is-active -q wg-quick@wg0 || ! kill -0 $! 2>/dev/null; do sleep 0.02; done
@@ -113,7 +129,7 @@ rm -f "$archive"   # purge keeps archives (they're the way back): this one is th
 DESC="restore succeeds"; ok W restore /root/trial-archive.tgz --yes >/root/trial-restore.log 2>&1
 DESC="same keys after restore"; ok test "$keys_before" = "$(md5sum /etc/wireguard/server.key /etc/wireguard/clients/*.conf | md5sum)"
 DESC="jump back"; ok bash -c 'bin/wgt jump list | grep -q par-fr'
-device_up /etc/wireguard/clients/bossk.warp.par-fr.test-phone.conf
+device_up /etc/wireguard/clients/"$NAME".warp.par-fr.test-phone.conf
 DESC="old device config still exits in Paris"; ok wait_loc FR
 ip netns del dev
 

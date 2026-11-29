@@ -1129,10 +1129,11 @@ servers pull:
 - Nothing generated changes (`render-diff.sh` "identical" everywhere), or only
   `wgt-ctl`'s side: a pull and `test` on staging, or nothing.
 - `wg0.conf`, hooks, rules or watchdogs: back it up, pull and set up, then the full
-  trial, `tools/trial.sh <jump.conf>`, and the watchdogs under real timing,
-  `tools/canary-timing.sh` (about 12 minutes). Both are destructive, run on the
-  server as root, and refuse any server not named `bossk`, so name the staging
-  server that.
+  trial, `tools/trial.sh --staging <name> <jump.conf>`, and the watchdogs under real
+  timing, `tools/canary-timing.sh --staging <name>` (about 12 minutes). Both are
+  destructive and run on the server as root. Each confirms twice: `<name>` must be
+  the server's own name, and it's asked for again before anything changes (`--yes`
+  instead, where there's no terminal).
 - Puck or router scripts: as well as the server, a puck linked to it
   (`tpk-ctl <puck>.<gateway> test`, all PASS) or the router (`wrt-ctl <router>
   check`).

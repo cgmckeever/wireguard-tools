@@ -70,7 +70,7 @@ appliances/               hardware you own and place (fleet/appliances/ in the s
                           scripts/openwrt-lib.sh, what anything on OpenWrt shares (tunnel-puck's
                           OpenWrt target too). Another router OS would be routers/<os>/
 tests/                    pytest: unit, golden files, FakeRunner commands, setup -> rollback
-tools/                    render-diff.sh (before a deploy), trial.sh (full cycle on a throwaway server)
+tools/                    render-diff.sh (before a deploy), trial.sh and canary-timing.sh (on a staging server; staging.sh their guard)
 test.sh, pyproject.toml   tests and lint (sets up .venv on first use); lint settings
 .githooks/pre-commit      runs ./test.sh all before each commit (./test.sh hooks turns it on)
 ```
@@ -183,7 +183,8 @@ depend on the routing rules and the config list.
 ./test.sh all              # lint, then the tests
 ./test.sh hooks            # once per clone: each commit runs ./test.sh all first (output only on failure)
 tools/render-diff.sh       # read-only: what this checkout would render differently on each server
-tools/trial.sh <jump.conf> # on a throwaway server: the full cycle, back to clean (a jump in Paris)
+tools/trial.sh --staging <name> <jump.conf>   # on a staging server: the full cycle, back to clean (a jump in Paris)
+tools/canary-timing.sh --staging <name>       # on a staging server: the watchdogs under real timing
 ```
 
 - **Golden files.** `tests/golden/<case>/` holds the configs, hooks and rules

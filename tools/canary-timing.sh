@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# canary-timing.sh — the watchdogs under real timing, on the throwaway server (bossk):
+# canary-timing.sh — the watchdogs under real timing, on a staging server:
 # what CI's pure tests (watchdog.decide, restore_wg0_rules with a fake clock) can't show.
 # Run on the server, as root, from the checkout (or streamed: WGT_DIR names the checkout):
-#   tools/canary-timing.sh [--dry-run] [warp] [jump] [networkd]    (none named: all three, ~12 min)
+#   tools/canary-timing.sh --staging <name> [--yes] [--dry-run] [warp] [jump] [networkd]
+#   (none named: all three, ~12 min). <name> must be this server's SERVER_NAME, and is
+#   asked for again before it starts (--yes for that where there's no terminal; staging.sh).
 #
 #   warp      WARP silent (its endpoint's UDP dropped here): after WATCHDOG_STALE and two
 #             watchdog runs, a new source port, and nothing restarted; handshakes again
@@ -19,14 +21,31 @@
 # the server reconnect. --dry-run says what each check would do and changes nothing.
 set -uo pipefail
 cd "${WGT_DIR:-$(dirname "$0")/..}" || exit 2
-DRY=0 checks=()
-for a in "$@"; do
-    case "$a" in --dry-run) DRY=1 ;; warp|jump|networkd) checks+=("$a") ;; *) echo "usage: $0 [--dry-run] [warp] [jump] [networkd]" >&2; exit 2 ;; esac
+usage() { echo "usage: $0 --staging <name> [--yes] [--dry-run] [warp] [jump] [networkd]" >&2; exit 2; }
+DRY=0 YES=0 NAME="" checks=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --staging) [ $# -ge 2 ] || usage; NAME="$2"; shift ;;
+        --yes) YES=1 ;;
+        --dry-run) DRY=1 ;;
+        warp|jump|networkd) checks+=("$1") ;;
+        *) usage ;;
+    esac
+    shift
 done
 [ ${#checks[@]} -gt 0 ] || checks=(warp jump networkd)
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 2; }
-was=$(sed -n 's/^SERVER_NAME=//p' /etc/wireguard/wg-tools.state 2>/dev/null | tail -n 1)
-[ "$was" = bossk ] || { echo "this server is '${was:-not set up}', not the throwaway (bossk): refusing" >&2; exit 2; }
+# Streamed ahead of this (cat tools/staging.sh tools/canary-timing.sh | ssh … bash -s), the
+# guard is already here; from the checkout, it's read from there.
+type staging_guard >/dev/null 2>&1 || . tools/staging.sh
+if [ "$DRY" = 1 ]; then
+    [ -n "$NAME" ] && [ "$(staging_name)" = "$NAME" ] || { echo "this server is '$(staging_name)', not '$NAME': refusing" >&2; exit 2; }
+else
+    staging_guard "$NAME" "$YES" 0 \
+        "WARP's endpoint dropped until the watchdog moves it: the server's WARP traffic stalls" \
+        "a provider jump started and left to the exit watchdog" \
+        "systemd-networkd restarted, wg0's rules taken away and wg0 restarted: devices on it drop"
+fi
 # The timings, from the code that keeps them (wgt/const.py).
 read -r STALE HOLD GAP < <(python3 -c 'from wgt.const import WATCHDOG_STALE as s, EXIT_HOLD as h, RULES_RESTART_GAP as g; print(s, h, g)')
 state() { sed -n "s/^$1=//p" /etc/wireguard/wg-tools.state | tail -n 1; }
