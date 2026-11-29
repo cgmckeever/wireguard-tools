@@ -474,6 +474,35 @@ def test_a_bad_config_stops_the_sync_with_the_tunnels_as_they_were(tmp_path):
         assert (b.show("network"), b.show("firewall")) == before
 
 
+# A plain config's comment has a ' ("this server's IP", render.py): only the settings and the
+# header line reach uci, so that comment is fine, and a ' in either is still refused, here
+# and in wrt-ctl's check before sending (found on glmini1, 2026-11-29).
+HOST_CONF = CONF.replace("# exit: this server -> Cloudflare WARP", "# exit: this server's IP (no WARP)")
+QUOTED = (CONF.replace("DNS = 1.1.1.1", "DNS = 1.1.1.1'"),
+          CONF.replace("client: warp.r1 on dengar", "client: warp.r1 on dengar's"))
+
+
+def test_a_quote_in_a_comment_syncs_one_in_a_setting_or_the_header_does_not(tmp_path):
+    b = fresh_router(tmp_path)
+    rc, _, err = b.router("sync", TUNNELS=f"@@@ wg_dengar dengar.r1\n{HOST_CONF}")
+    assert rc == 0, err
+    assert "wg_dengar" in b.show("network")
+    before = (b.show("network"), b.show("firewall"))
+    for bad in QUOTED:
+        rc, _, err = b.router("sync", TUNNELS=f"@@@ wg_dengar dengar.r1\n{bad}")
+        assert rc == 1 and "a ' in a setting or its header line" in err, err
+        assert (b.show("network"), b.show("firewall")) == before
+
+
+def test_wrt_ctl_checks_quotes_as_the_router_does():
+    import sys
+    sys.path.insert(0, str(REPO))
+    from wgt.wrt.core import config_problem
+    assert config_problem(HOST_CONF) == ""
+    for bad in QUOTED:
+        assert config_problem(bad) == "a ' in a setting or its header line (the router's uci can't take that)"
+
+
 # --- M13: a tunnel is known by its key ---
 
 def test_names_gives_each_tunnel_its_key_fingerprint(tmp_path):

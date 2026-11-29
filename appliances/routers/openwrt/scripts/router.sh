@@ -168,7 +168,9 @@ conf_problem() {
     v=$(val "$1" Endpoint)
     case "$v" in *:[0-9]*) [ "${v##*:}" -ge 1 ] 2>/dev/null && [ "${v##*:}" -le 65535 ] || { echo "Endpoint's port isn't 1-65535"; return; } ;;
                  *) echo "no Endpoint host:port"; return ;; esac
-    tr -d '\r' < "$1" | grep -q "'" && { echo "a ' in it (uci can't take that here)"; return; }
+    # What reaches uci: the settings and the header line (the description), not other comments.
+    tr -d '\r' < "$1" | grep -E "^# wireguard-tools client: |^[[:space:]]*[^#[:space:]]" | grep -q "'" &&
+        { echo "a ' in a setting or its header line (uci can't take that here)"; return; }
     return 0
 }
 

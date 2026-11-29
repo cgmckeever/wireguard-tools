@@ -70,14 +70,17 @@ def clean(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+HEADER = "# wireguard-tools client: "
+
+
 def description(f: str) -> str:
     """What the router notes a tunnel as (its peer's description, after "wrt: "): the
     config's header line, else its file name. router.sh writes the same."""
     try:
         with open(f, encoding="utf-8") as c:
             for line in c:
-                if line.startswith("# wireguard-tools client: "):
-                    return line[len("# wireguard-tools client: "):].strip()
+                if line.startswith(HEADER):
+                    return line[len(HEADER):].strip()
     except OSError:
         pass
     return os.path.basename(f)[:-len(".conf")]
@@ -151,8 +154,11 @@ def config_problem(text: str) -> str:
         if eq and not line.lstrip().startswith("#"):
             got.setdefault(k.strip(), []).append(v.strip())
     one = lambda k: (got.get(k) or [""])[0]  # noqa: E731
-    if "'" in text:
-        return "a ' in it (the router's uci can't take that)"
+    # What reaches uci: the settings, and the header line (the tunnel's description); a comment
+    # like "# exit: this server's IP" never does.
+    if any("'" in line for line in text.splitlines() if line.startswith(HEADER)
+           or (line.strip() and not line.lstrip().startswith("#"))):
+        return "a ' in a setting or its header line (the router's uci can't take that)"
     for k in ("PrivateKey", "PublicKey"):
         if not KEY_RE.fullmatch(one(k)):
             return f"no {k} (or not a WireGuard key)"
