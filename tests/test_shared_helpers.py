@@ -42,11 +42,12 @@ def test_die_is_the_same_apart_from_the_script_it_names():
     assert len(shapes) == 1, f"die() differs beyond its script name: {got}"
 
 
-def test_put_is_one_rule_on_openwrt():
-    """router.sh and puck-lib.sh both run on OpenWrt boxes (a router can also be a puck): their atomic
-    write (beside the target, then a rename hotplug's and init's lists skip) must not drift apart.
-    The puck's also sets CHANGED=1, which puck.sh reads (router.sh tracks its changes by other names:
-    FW_CHANGED, CHANGED_TUNNELS); apart from that, one rule. gateway.sh's put is its own (another host)."""
+def test_put_is_one_rule_in_every_stream():
+    """One atomic write everywhere: beside the target, then a rename (a dot file, which hotplug's and
+    init's lists skip). puck-lib.sh and gateway.sh also set CHANGED=1, which their callers read to
+    restart a link (router.sh tracks its changes by other names: FW_CHANGED, CHANGED_TUNNELS); apart
+    from that flag, the three are the same."""
     got = defs("put")
-    assert "CHANGED=1; " in got["puck-lib.sh"]
-    assert got["router.sh"] == got["puck-lib.sh"].replace("CHANGED=1; ", "", 1)
+    for k in ("puck-lib.sh", "gateway.sh"):
+        assert "CHANGED=1; " in got[k], f"{k}'s put no longer sets CHANGED"
+        assert got["router.sh"] == got[k].replace("CHANGED=1; ", "", 1), f"{k}'s put differs from router.sh's"

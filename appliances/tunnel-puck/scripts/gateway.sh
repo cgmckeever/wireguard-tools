@@ -77,10 +77,12 @@ need() { for v in "$@"; do eval "x=\${$v:-}"; [ -n "$x" ] || die "$v is not set"
 # link restarts.
 CHANGED=0
 put() {
-    tmp=$(mktemp); cat > "$tmp"
-    if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
     mkdir -p "$(dirname "$2")"
-    install -m "$1" "$tmp" "$2"; rm -f "$tmp"; CHANGED=1; log "wrote $2"
+    # Beside it, so the move is a rename; a dot file, which hotplug's and init's lists skip.
+    tmp=$(mktemp "$(dirname "$2")/.$(basename "$2").XXXXXX")
+    cat > "$tmp" || { rm -f "$tmp"; return 1; }
+    if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; chmod "$1" "$2"; return 0; fi
+    chmod "$1" "$tmp"; mv -f "$tmp" "$2"; CHANGED=1; log "wrote $2"
 }
 
 keypair() {
