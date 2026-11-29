@@ -9,7 +9,7 @@ box's state under $OWRT_ROOT/state/:
   up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
 wg genkey prints a new key, and wg pubkey its public key ("pub-" and a digest of it), so
 a key and its pair can be told apart and matched; nft -f -'s stdin is kept in
-$OWRT_ROOT/nft.in. Anything else succeeds and prints nothing."""
+$OWRT_ROOT/nft.in; sysctl reads and keeps state/sysctl/<key>. Anything else succeeds and prints nothing."""
 
 import os
 import sys
@@ -43,6 +43,16 @@ def main(me, args):
         return 0
     if me == "iwinfo":
         sys.stdout.write(read("iwinfo"))
+        return 0
+    if me == "sysctl":                  # -n <key>: state/sysctl/<key> (0 if none); -p <file>: its k=v kept
+        if args[:1] == ["-n"]:
+            print(read("sysctl", args[1]).strip() or "0")
+        elif args[:1] == ["-p"]:
+            os.makedirs(os.path.join(ST, "sysctl"), exist_ok=True)
+            for line in open(args[1]).read().splitlines():
+                k, _, v = line.partition("=")
+                with open(os.path.join(ST, "sysctl", k.strip()), "w") as f:
+                    f.write(v.strip())
         return 0
     if me == "nft" and args[:2] == ["-f", "-"]:
         with open(os.path.join(ROOT, "nft.in"), "a") as f:     # what each transaction said

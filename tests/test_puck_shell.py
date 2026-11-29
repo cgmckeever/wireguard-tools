@@ -30,7 +30,7 @@ class Puck(Box):
     """An OpenWrt puck: the box, with tunnel-puck's scripts and a tunnel-puck-exit that
     answers for the LAN (192.168.7.0/24) and logs each call."""
 
-    def __init__(self, tmp: Path):
+    def __init__(self, tmp: Path, zone: bool = True):
         super().__init__(tmp)
         (self.root / "etc/wireguard").mkdir(parents=True, exist_ok=True)
         (self.root / "run").mkdir(exist_ok=True)
@@ -41,7 +41,8 @@ class Puck(Box):
             (self.bin / name).chmod(0o755)
         self.write(EXIT[1:], '#!/bin/sh\necho "exit $*" >> "$OWRT_ROOT/calls.log"\n'
                              'case "$1" in lan) echo 192.168.7.0/24 ;; uplink) echo phy0-sta0 ;; esac\n', 0o755)
-        self.uci("set firewall.tpk_zone=zone", "set firewall.tpk_zone.name=tpk")   # made by link's setup
+        if zone:
+            self.uci("set firewall.tpk_zone=zone", "set firewall.tpk_zone.name=tpk")   # made by link's setup
 
     def env(self, extra=None):
         e = super().env(extra)
@@ -271,3 +272,90 @@ def test_openwrt_hotplug_refreshes_on_an_uplink_and_runs_a_jumps_own_exit(puck):
         assert rc == 0, err
     assert [c for c in puck.calls() if c.startswith("exit ")] == [
         "exit refresh", "exit up wgpka_bossk egress+lan 10.100.2.0/24", "exit down wgpka_bossk", "exit refresh"]
+
+
+# --- M2 (review 1795931347): one OpenWrt box that is a puck and a wrt router at once ---
+
+ROUTER_CONF = """# wireguard-tools client: warp.r1 on dengar
+[Interface]
+PrivateKey = cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA=
+Address = 10.77.1.5/32
+MTU = 1280
+
+[Peer]
+PublicKey = cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA=
+Endpoint = dengar.example:51820
+AllowedIPs = 0.0.0.0/0, ::/0
+"""
+WIFI_LIST = "Bespin::correct-horse\nCafe::"
+
+
+def dual_box(tmp_path: Path) -> Puck:
+    """A router as OpenWrt ships it (a LAN, a wan zone, two radios, Travelmate), with wrt's helper
+    installed and tunnel-puck's scripts: both roles' steps run on the one uci."""
+    b = Puck(tmp_path, zone=False)
+    b.uci("set network.lan=interface", "set network.lan.device=br-lan", "set network.wan=interface",
+          "add firewall zone", "set firewall.@zone[0].name=lan", "add firewall zone", "set firewall.@zone[1].name=wan",
+          "add_list firewall.@zone[1].network=wan", "add firewall forwarding", "set firewall.@forwarding[0].src=lan",
+          "set firewall.@forwarding[0].dest=wan",
+          "set wireless.radio0=wifi-device", "set wireless.radio0.band=2g",
+          "set wireless.radio1=wifi-device", "set wireless.radio1.band=5g", "set travelmate.global=travelmate")
+    b.state(route="default via 192.168.3.1 dev phy0-sta0\n", **{"addr_phy0-sta0": "192.168.3.2/24"})
+    b.install_helper()
+    return b
+
+
+def owned(b: Box, prefix: str) -> str:
+    """The sections one role owns (tpk_*, wr_*, owrt_*), as uci shows them, plus the entries it
+    adds to sections it doesn't own (the wan zone's networks, the tpk zone's interfaces)."""
+    lines = [x for pkg in ("network", "firewall", "wireless", "travelmate") for x in b.show(pkg).splitlines()
+             if re.match(rf"^\w+\.{prefix}", x)]
+    return "\n".join(lines)
+
+
+def test_both_roles_on_one_box_keep_each_others_zones(tmp_path):
+    """M2: a box that's a puck and a wrt router: each role's steps leave the other's firewall
+    zones, forwardings, networks and Wi-Fi as they were, and the box's own lan/wan as well.
+    Order as a person would: puck link and jump; router sync; Wi-Fi from both; exit base;
+    wrt use and the kill switch; then each role again, changing nothing."""
+    b = dual_box(tmp_path)
+    shipped = [x for x in b.show("firewall").splitlines() if ".@" in x]      # the box's own zones and forwarding
+    link = {"GATEWAY_PUBKEY": "pub-gateway", "GATEWAY_HOST": "bossk.example", "PUCK_PORT": "51900"}
+    rc, out, err = b.step("link", **link)
+    assert rc == 0, err
+    assert b.get("firewall.tpk_zone.name") == "tpk" and b.get("firewall.tpk_fwd_wan.dest") == "wan"
+    assert b.step("jump", "main")[0] == 0
+    puck = owned(b, "tpk_")
+    assert "wgpke_bossk" in (b.get("firewall.tpk_zone.network") or "").split()
+
+    rc, _, err = b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{ROUTER_CONF}")
+    assert rc == 0, err
+    router = owned(b, "wr_")
+    assert b.get("firewall.wr_tun_zone.network") == "wg_dengar_wp"
+    assert owned(b, "tpk_") == puck                                       # the router's sync kept the puck's
+
+    rc, _, err = b.step("wifi-sync", WIFI_LIST=WIFI_LIST)
+    assert rc == 0, err
+    wifi = owned(b, "owrt_")
+    assert "owrt_sta_1_radio0" in wifi
+    rc, _, err = b.router("wifi-sync", WIFI_LIST=WIFI_LIST)
+    assert rc == 0, err
+    assert owned(b, "owrt_") == wifi                                      # one list, one result, from either role
+
+    script = openwrt_exit(b)
+    assert b._run([*SHELL, str(script), "base"])[0] == 0
+    rc, _, err = b.wrt("use", "wg_dengar_wp")
+    assert rc == 0, err
+    rc, _, err = b.wrt("killswitch", "on")
+    assert rc == 0, err
+    assert b.get("firewall.wr_block.enabled") == "1"
+    assert owned(b, "tpk_") == puck and owned(b, "owrt_") == wifi         # the kill switch is wrt's alone
+    router = owned(b, "wr_")
+
+    assert b.step("jump", "main")[0] == 0 and b.step("link", **link)[0] == 0
+    assert owned(b, "wr_") == router                                      # the puck again kept the router's
+    assert b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{ROUTER_CONF}")[0] == 0
+    assert owned(b, "tpk_") == puck
+    # the box's own lan and wan zones and lan -> wan as shipped; wan gains only the Wi-Fi uplink
+    assert [x for x in b.show("firewall").splitlines() if ".@" in x] == [
+        x + " 'owrt_wwan'" if x == "firewall.@zone[1].network='wan'" else x for x in shipped]

@@ -223,6 +223,11 @@ LAN. They keep out of each other's way:
 - **One box, one folder:** its name (10 characters at most, a puck's limit), and its
   one Wi-Fi list, are the box's ([appliances](../../README.md)); every uplink is in the
   wan zone ([the shared code](#the-shared-code)), so either serves both.
+- **Either order:** `tpk-ctl <box> init` and `gateway add`, or `wrt-ctl <box> init` and
+  `sync`, first; each keeps to its own sections (`tpk_*`, `wr_*`), the Wi-Fi is the box's
+  (`owrt_*`, the same from either), and a step of one leaves the other's, and the box's own
+  lan and wan zones, as they were (`tests/test_puck_shell.py` runs both on one box). One
+  `init` is enough for WireGuard's network restart; do it before a tunnel carries anything.
 - **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
 - **Ethernet:** on a two-port router, `tpk-ctl <puck> port lan` makes the wan port a
   second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again; the Tunnel
