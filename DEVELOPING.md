@@ -72,7 +72,7 @@ appliances/               hardware you own and place (fleet/appliances/ in the s
 tests/                    pytest: unit, golden files, FakeRunner commands, setup -> rollback
 tools/                    render-diff.sh (before a deploy), trial.sh and canary-timing.sh (on a staging server; staging.sh their guard)
 test.sh, pyproject.toml   tests and lint (sets up .venv on first use); lint settings
-.githooks/pre-commit      runs ./test.sh all before each commit (./test.sh hooks turns it on)
+.githooks/pre-commit      runs ./test.sh all before each commit; a docs-only one, a whitespace check (./test.sh hooks turns it on)
 ```
 
 ## Naming
@@ -180,7 +180,7 @@ depend on the routing rules and the config list.
 ./test.sh                  # all tests (first run sets up .venv with pytest, ruff, mypy); CI runs them on push
 ./test.sh -k exit          # just the tests matching "exit" (any pytest option works)
 ./test.sh lint             # ruff and mypy (settings in pyproject.toml)
-./test.sh all              # lint, then the tests
+./test.sh all              # lint, then the tests in parallel (WGT_JOBS=<n> processes, default the CPUs; 1: one)
 ./test.sh hooks            # once per clone: each commit runs ./test.sh all first (output only on failure)
 tools/render-diff.sh       # read-only: what this checkout would render differently on each server
 tools/trial.sh --staging <name> <jump.conf>   # on a staging server: the full cycle, back to clean (a jump in Paris)
@@ -232,6 +232,13 @@ tools/canary-timing.sh --staging <name>       # on a staging server: the watchdo
 - **Before each commit.** `./test.sh hooks` points git at `.githooks/`, whose
   pre-commit runs `./test.sh all` and refuses the commit if it fails
   (`git commit --no-verify` skips it once). It tests the working tree, not just
-  what's staged.
-- CI (`.github/workflows/tests.yml`) runs `./test.sh all`, as the hook does, on
-  Python 3.8 and 3.12.
+  what's staged. **A docs-only commit** (every staged path a `*.md` outside `wgt/` and
+  `tests/`, which hold `.md` the code reads, a `LICENSE*`, or under `docs/`) runs only
+  `git diff --cached --check`; anything else, or anything it can't classify, runs the full
+  suite; `WGT_HOOK_FULL=1` always does.
+- **In parallel.** `./test.sh all` runs the suite as several pytest processes at once, each
+  taking every n-th test (`WGT_SHARD=<k>/<n>`, in `tests/conftest.py`) with its own
+  `--basetemp`, and sums them into one `N passed` line: about 4 minutes instead of 11 on
+  8 CPUs, the shell tests being most of it. `WGT_JOBS=1` runs one process.
+- CI (`.github/workflows/tests.yml`) runs `./test.sh all` on every push and pull request,
+  docs-only ones too, on Python 3.8 and 3.12: the hook's quick path never skips CI.
