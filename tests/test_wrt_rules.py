@@ -91,7 +91,8 @@ ODD = ("[Interface]\r\nPrivateKey = k1=  \r\nAddress=10.0.0.2/32 ,fd00::2/128,\r
 @pytest.mark.parametrize("key", ["PrivateKey", "Address", "MTU", "PublicKey", "PresharedKey", "Endpoint",
                                  "AllowedIPs", "PersistentKeepalive", "DNS"])
 def test_val_and_vals_read_a_config_as_router_sh_does(tmp_path, key):
-    (tmp_path / "t.conf").write_text(ODD, newline="")
+    with open(tmp_path / "t.conf", "w", newline="") as f:       # Path.write_text has no newline= before 3.10
+        f.write(ODD)
     r = sh(f"val t.conf {key}; echo '--'; vals t.conf {key} || true", *VALS, cwd=tmp_path)
     assert r.returncode == 0, r.stderr
     one, _, many = r.stdout.partition("--\n")
