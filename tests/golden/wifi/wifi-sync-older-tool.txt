@@ -1,0 +1,67 @@
+--- wireless
+wireless.radio0=wifi-device
+wireless.radio0.band='2g'
+wireless.radio1=wifi-device
+wireless.radio1.band='5g'
+wireless.owrt_sta_1_radio0=wifi-iface
+wireless.owrt_sta_1_radio0.device='radio0'
+wireless.owrt_sta_1_radio0.mode='sta'
+wireless.owrt_sta_1_radio0.network='owrt_wwan'
+wireless.owrt_sta_1_radio0.ssid='Bespin'
+wireless.owrt_sta_1_radio0.encryption='sae-mixed'
+wireless.owrt_sta_1_radio0.key='correct-horse'
+wireless.owrt_sta_1_radio0.disabled='1'
+wireless.owrt_sta_1_radio1=wifi-iface
+wireless.owrt_sta_1_radio1.device='radio1'
+wireless.owrt_sta_1_radio1.mode='sta'
+wireless.owrt_sta_1_radio1.network='owrt_wwan'
+wireless.owrt_sta_1_radio1.ssid='Bespin'
+wireless.owrt_sta_1_radio1.encryption='sae-mixed'
+wireless.owrt_sta_1_radio1.key='correct-horse'
+wireless.owrt_sta_1_radio1.disabled='1'
+wireless.owrt_sta_2_radio0=wifi-iface
+wireless.owrt_sta_2_radio0.device='radio0'
+wireless.owrt_sta_2_radio0.mode='sta'
+wireless.owrt_sta_2_radio0.network='owrt_wwan'
+wireless.owrt_sta_2_radio0.ssid='Cafe'
+wireless.owrt_sta_2_radio0.encryption='none'
+wireless.owrt_sta_2_radio0.disabled='1'
+wireless.owrt_sta_2_radio1=wifi-iface
+wireless.owrt_sta_2_radio1.device='radio1'
+wireless.owrt_sta_2_radio1.mode='sta'
+wireless.owrt_sta_2_radio1.network='owrt_wwan'
+wireless.owrt_sta_2_radio1.ssid='Cafe'
+wireless.owrt_sta_2_radio1.encryption='none'
+wireless.owrt_sta_2_radio1.disabled='1'
+--- travelmate
+travelmate.global=travelmate
+travelmate.global.trm_iface='owrt_wwan'
+travelmate.global.trm_enabled='1'
+travelmate.global.trm_captive='0'
+travelmate.owrt_up_1_radio0=uplink
+travelmate.owrt_up_1_radio0.device='radio0'
+travelmate.owrt_up_1_radio0.ssid='Bespin'
+travelmate.owrt_up_1_radio0.enabled='1'
+travelmate.owrt_up_1_radio1=uplink
+travelmate.owrt_up_1_radio1.device='radio1'
+travelmate.owrt_up_1_radio1.ssid='Bespin'
+travelmate.owrt_up_1_radio1.enabled='1'
+travelmate.owrt_up_2_radio0=uplink
+travelmate.owrt_up_2_radio0.device='radio0'
+travelmate.owrt_up_2_radio0.ssid='Cafe'
+travelmate.owrt_up_2_radio0.enabled='1'
+travelmate.owrt_up_2_radio1=uplink
+travelmate.owrt_up_2_radio1.device='radio1'
+travelmate.owrt_up_2_radio1.ssid='Cafe'
+travelmate.owrt_up_2_radio1.enabled='1'
+--- network
+network.lan=interface
+network.lan.device='br-lan'
+network.wan=interface
+network.owrt_wwan=interface
+network.owrt_wwan.proto='dhcp'
+--- service calls (the last step, but its detached restart)
+init.d/travelmate enable
+--- notes
+0o600 etc/owrt/stations-was
+0o600 etc/owrt/uplinks-was
