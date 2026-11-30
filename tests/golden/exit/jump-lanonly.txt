@@ -1,0 +1,27 @@
+--- stdout
+LAN=10.100.2.0/24
+PUCK_LAN=192.168.7.0/24
+JUMPFILE=<puck>/etc/wireguard/jump-for-gateway2-lanonly.conf
+--- 0o600 etc/wireguard/jump-for-gateway2-lanonly.conf
+[Interface]
+PrivateKey = <key>
+Address = 10.98.2.10/32
+
+[Peer]
+# tunnel-puck (wgpkl_bossk), reached over the link
+PublicKey = <key>
+Endpoint = 10.99.0.10:51830
+--- 0o600 etc/wireguard/wgpkl_bossk.conf
+# tunnel-puck: the reverse tunnel, the gateway's way in over wgpk_bossk; a wgt jump (written by puck.sh jump lanonly)
+[Interface]
+Address = 10.98.2.9/30
+ListenPort = 51830
+MTU = 1420
+PostUp = wg set %i private-key <puck>/etc/wireguard/wgpkl_bossk.key
+PostUp = <puck>/usr/local/sbin/tunnel-puck-exit up %i lan 10.100.2.0/24
+PostDown = <puck>/usr/local/sbin/tunnel-puck-exit down %i
+
+[Peer]
+# the gateway, as a jump client
+PublicKey = <key>
+AllowedIPs = 10.98.2.10/32
