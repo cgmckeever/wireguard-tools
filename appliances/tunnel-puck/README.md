@@ -134,7 +134,7 @@ Run it first on a gateway nobody else depends on.
 6. You can reach the puck remotely.
 
 [Phase 3](#phase-3-finalize-and-validate-connectivity) tests each of these, in the table of
-[3.2](#32-the-away-from-home-test-hands-then-computer-and-client): 1 is its
+[3.2](#32-the-away-from-home-simulated-test-hands-then-computer-and-client): 1 is its
 test 2 (test 4 also keeps IPv6 from leaking past it), 2 is test 3, 3 is tests
 5–8, 4 is test 9, 5 is test 10, and 6 is tests 1 and 6.
 
@@ -277,7 +277,7 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
   the steps below do, and `tpk-ctl` uses the only puck (and gateway) there is,
   or with several asks which (`TPK_PUCK=<puck>` and `TPK_GATEWAY=<gateway>` set the
   defaults). It always says which it chose. More than one: see
-  [More than one tunnel-puck endpoint](#more-than-one-tunnel-puck-endpoint) and
+  [One gateway serving several tunnel pucks](#one-gateway-serving-several-tunnel-pucks) and
   [One puck, several gateways](#one-puck-several-gateways).
 - **A setting's name stands for its value:** `ssh SSH_LAN` means
   `ssh pi@tunnel-puck.local` (on an OpenWrt puck, `ssh root@<its LAN address>`).
@@ -659,7 +659,7 @@ last number>`.
 Skip this with one puck and one gateway. Both directions combine: any number of
 pucks, each serving any of your gateways.
 
-### More Than One tunnel-puck Endpoint
+### One Gateway Serving Several Tunnel Pucks
 
 One gateway can serve several pucks, say one at a friend's and one at your mom's.
 Each puck gets its own settings files, and `gateway add` leaves `TPK_LINK` and
@@ -749,7 +749,7 @@ ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk_ig8
 - **OpenWrt:** nothing to do here: it runs from flash, procd runs the watchdog, and a new
   release is a reflash ([An OpenWrt Puck](#an-openwrt-puck)).
 
-## 3.2 The Away-from-Home Test **[Hands]**, then **[Computer]** and **[client]**
+## 3.2 The Away-from-Home Simulated Test **[Hands]**, then **[Computer]** and **[client]**
 
 Put the puck on a **phone hotspot**: like the friend's network, a NAT you don't
 control. Use a travel router on the hotspot with the puck's ethernet in it, a
@@ -831,25 +831,34 @@ it is (`wifi sync` refuses an empty list: `wifi remove all` is how to mean that)
 
 On an OpenWrt puck, Travelmate runs this Wi-Fi ([An OpenWrt Puck](#an-openwrt-puck)).
 
-**An OpenWrt puck's port (optional):** a one-port router's ethernet port is its LAN
-until you move it (a two-port router has a wan port for the friend's router already:
-there, `port lan` makes the wan port a second LAN port while the uplink is Wi-Fi, and
-`port wan` makes it the uplink again). To plug a one-port router into the friend's
-router, as a Pi is:
+**An OpenWrt puck's port (optional):** only if the puck will plug into the friend's
+router by cable. With no free port there, skip this: keep the port as the LAN and use
+Wi-Fi alone.
+
+- **One-port router:** its ethernet port is its LAN until you move it. To plug it into
+  the friend's router, as a Pi is, make the port the uplink:
+
+  ```sh
+  bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
+  ```
+
+  After `port wan`, what's plugged into the port is no longer on the router's LAN,
+  so `tpk-ctl` reaches it through the gateway's link: at home, check that
+  `bin/tpk-ctl test` passes `via the link to ...` before you unplug.
+- **Two-port router:** its wan port is already the uplink for the friend's router, so
+  there's nothing to do. `port lan` (below) only if you want it as a second LAN port
+  while the uplink is Wi-Fi.
+
+The port's commands, for reference:
 
 ```sh
 bin/tpk-ctl port          # which it is now
-bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
-bin/tpk-ctl port lan      # back in the router's LAN
+bin/tpk-ctl port lan      # back in the router's LAN (a two-port's wan port: a second LAN port)
+bin/tpk-ctl port wan      # the uplink again
 ```
 
 Or in LuCI, System > Startup: `tunnel-puck-port`'s **Start** (the uplink) and
 **Stop** (the LAN). The port keeps its role across reboots either way.
-
-After `port wan`, what's plugged into the port is no longer on the router's LAN,
-so `tpk-ctl` reaches it through the gateway's link: at home, check that
-`bin/tpk-ctl test` passes `via the link to ...` before you unplug. With no
-free port at the friend's, keep it the LAN and use Wi-Fi alone.
 
 **Check:** `bin/tpk-ctl test` shows `INFO  uplink: eth0. Saved Wi-Fi: ...`
 as you expect.
@@ -863,7 +872,7 @@ all.
 
 **Check [Computer], within a few minutes:** `bin/tpk-ctl test` passes
 and shows the friend's IP, and so does a puck-exit client's
-`curl https://ifconfig.me`. Tests 2–4 and 9–10 of [3.2 The Away-from-Home Test](#32-the-away-from-home-test-hands-then-computer-and-client) are worth repeating. Run 5–8 there only with the emergency door working, or another gateway's link up: they cut a link, and without another way in only a power cycle brings it back.
+`curl https://ifconfig.me`. Tests 2–4 and 9–10 of [3.2 The Away-from-Home Simulated Test](#32-the-away-from-home-simulated-test-hands-then-computer-and-client) are worth repeating. Run 5–8 there only with the emergency door working, or another gateway's link up: they cut a link, and without another way in only a power cycle brings it back.
 
 If it doesn't come up: ask the friend to check the ethernet lights, then to
 unplug the power and plug it back in. Still nothing usually means their
