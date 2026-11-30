@@ -50,6 +50,8 @@ Cloudflare WARP. The device picks one at a time.
   tunnel test                every way out (each exit, with and without WARP), traced
   warp rotate [host|<jump>|all]   new WARP account (keys, identity): this server's (default),
                              a jump's, or all; device configs don't change
+  gateway pick|link|test|clients|undo   tunnel-puck's gateway side: the link a puck dials
+                             (tpk-ctl runs it; its settings on stdin, KEY='value' lines)
 
 Options: --dry-run, --yes/-y, --purge, --qr/--no-qr
   --force             setup: reinstall wgcf, regenerate the WARP profile, take over
@@ -183,6 +185,7 @@ COMMANDS = {
     "jump": ("exits", "cmd_exit"), "exit": ("exits", "cmd_exit"),
     "tunnel": ("exits", "cmd_tunnel"), "warp": ("warp_rotate", "cmd_warp"),
     "watchdog": ("watchdog", "cmd_watchdog"), "debug": ("cli", "cmd_debug"),
+    "gateway": ("gateway", "run"),    # run by main without a Ctx: see there
 }
 
 
@@ -209,6 +212,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         env = settings_env(args, cmd, os.environ)
         if cmd == "watchdog":
             return run_watchdog(args, rest, out)
+        if cmd == "gateway":    # a puck's link: no server state (a gateway needn't be a set-up wgt server)
+            from . import gateway
+            return gateway.run(args, rest)
         if os.environ.get("WGT_SKIP_PREFLIGHT") != "1":
             host.preflight(Runner())
         ctx = load(args, env=env)
