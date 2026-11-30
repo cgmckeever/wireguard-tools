@@ -36,9 +36,7 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba ssh
-  on boba: /opt/wireguard-tools/bin/wgt gateway steps
-wgt-ctl boba ssh
-  on boba: gateway.sh link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=']
+  on boba: /opt/wireguard-tools/bin/wgt gateway link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=']
 ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh-keygen -R tunnel-puck-home -f
@@ -71,7 +69,7 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba ssh
-  on boba: gateway.sh test  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+  on boba: /opt/wireguard-tools/bin/wgt gateway test  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 ssh pi@home.local ()
   on pi@home.local: puck.sh lan  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba jump routes home-l

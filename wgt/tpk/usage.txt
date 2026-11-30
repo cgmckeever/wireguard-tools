@@ -3,7 +3,7 @@ puck's settings are ~/wg-tunnels/fleet/appliances/<puck>/puck/puck.conf ($WG_CON
 wgt-ctl), plus one fleet/appliances/<puck>/puck/gateways/<gateway>.conf for each gateway it
 serves (a WireGuard gateway: the server your clients connect to, which sends
 them on to the puck; the file holds the link, routing and jumps there). It
-runs puck.sh on the puck and gateway.sh on the gateways over ssh.
+runs puck.sh on the puck and `wgt gateway` on the gateways over ssh.
 <puck> can be left out while there's only one (else it asks; TPK_PUCK=<puck> is
 the default). <puck>.<gateway> names one gateway: commands about one gateway take
 the puck's only one without it, or ask (TPK_GATEWAY=<gateway> is the default); the

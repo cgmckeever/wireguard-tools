@@ -137,8 +137,8 @@ class Status(GatewayCmds):
                                             f"(tpk-ctl {self.puck_name}.{v} client <device>)"))
             else:
                 rtun = jump = "-"
-                grc, gout = self.run("gateway", "gateway.sh", "clients", capture=True, quiet_err=True)
-                configs = (f"  couldn't read {v}'s clients (gateway.sh exit {grc}): is {v} reachable?" if grc
+                grc, gout = self.run("gateway", "wgt gateway", "clients", capture=True, quiet_err=True)
+                configs = (f"  couldn't read {v}'s clients (wgt gateway exit {grc}): is {v} reachable?" if grc
                            else config_rows("CLIENT", self.client_lines(gout),
                                             f"  clients (CLIENT_IPS): {g['CLIENT_IPS'] or 'none'}"))
             out(row.format(v, self.gateway_state(), link, rtun, jump))

@@ -22,9 +22,7 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
 ssh root@vps.test ()
-  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway steps
-ssh root@vps.test ()
-  on root@vps.test: gateway.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=']
+  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=']
 ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh-keygen -R tunnel-puck-home -f

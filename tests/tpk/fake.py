@@ -4,11 +4,9 @@ sleep. Installed as links named for each; every call is logged to
 $FAKE_DIR/calls.log, and replies come from $FAKE_DIR/replies.json:
 
   {"probe": {"<ssh target>": rc},                 default 0
-   "script": {"<script> <step>": [stdout, rc]},  puck.sh/gateway.sh streamed over ssh
+   "script": {"<script> <step>": [stdout, rc]},  puck.sh streamed over ssh, or `wgt gateway <step>`
    "wgt": {"<args, space-joined, prefix>": [stdout, rc]},
    "cmd": {"<substring of a remote command>": [stdout, rc]}}
-
-`wgt gateway <step>` (a gateway whose wgt has it) is answered from "script" too, as gateway.sh.
 
 The log names what ran, never the streamed scripts' text: for a script, which one,
 its step, and the settings sent ahead of it."""
@@ -43,9 +41,9 @@ def lookup(table, key, prefix=False):
 
 
 def script_run(where, remote, data):
-    """A puck.sh or gateway.sh streamed in: log it, answer it."""
+    """A puck.sh or router.sh streamed in: log it, answer it."""
     step = " ".join(shlex.split(remote.split(" sh -s -- ", 1)[1])).strip()     # as sh reads it
-    name = next((n for n in ("puck.sh", "gateway.sh", "router.sh") if f"\n# {n} <step>" in data), "?")
+    name = next((n for n in ("puck.sh", "router.sh") if f"\n# {n} <step>" in data), "?")
     sent = []
     for line in data.splitlines():
         if line.startswith("#"):           # ids.sh starts: the settings are all before it
@@ -60,9 +58,9 @@ def script_run(where, remote, data):
 
 
 def wgt_gateway_run(where, remote, data):
-    """`wgt gateway <step>` with its settings on stdin: logged as a script is, and answered with
-    gateway.sh's replies (its printed lines are the same). Anything on stdin but settings (a
-    script streamed after them) is logged, so a test sees it."""
+    """`wgt gateway <step>` with its settings on stdin: logged as a script is, answered from
+    "script". Anything on stdin but settings (a script streamed after them) is logged, so a
+    test sees it."""
     step = " ".join(shlex.split(remote.split(" gateway ", 1)[1])).strip()
     wgt = re.search(r"(\S*/bin/wgt)'? gateway ", remote).group(1).lstrip("'")
     sent, other = [], 0
@@ -74,7 +72,7 @@ def wgt_gateway_run(where, remote, data):
             sent.append(line)
     log(f"{where}: {wgt} gateway {step}" + (f"  [{' '.join(sent)}]" if sent else "")
         + (f"  (+{other} lines that aren't settings)" if other else ""))
-    out, rc = lookup(replies()["script"], f"gateway.sh {step}", prefix=True)
+    out, rc = lookup(replies()["script"], f"wgt gateway {step}", prefix=True)
     sys.stdout.write(out)
     return rc
 
@@ -84,7 +82,7 @@ def remote_command(where, words):
     remote = " ".join(words)
     if " sh -s -- " in remote:
         return script_run(where, remote, sys.stdin.read())
-    if re.search(r"/bin/wgt'? gateway (?!steps)", remote):
+    if re.search(r"/bin/wgt'? gateway ", remote):
         return wgt_gateway_run(where, remote, sys.stdin.read())
     if "/usr/local/sbin/tunnel-puck-exit.new" in remote:
         data = sys.stdin.read()

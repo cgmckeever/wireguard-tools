@@ -11,11 +11,11 @@ $ TPK_DRY_RUN=1 tpk-ctl home undo all
 ==> [dry-run] bin/wgt-ctl boba jump remove home --yes
 ==> boba: wgt jump remove home-l
 ==> [dry-run] bin/wgt-ctl boba jump remove home-l --yes
-==> [dry-run] on root@boba.test: gateway.sh undo
+==> [dry-run] on root@boba.test: wgt gateway undo
 ==> [dry-run] on pi@home.local: puck.sh undo-link
 ==> gateway: vps (<T>/store/fleet/appliances/home/puck/gateways/vps.conf)
 ==> [dry-run] would remove the link wgpk_home and its kill switch
-==> [dry-run] on root@vps.test: gateway.sh undo
+==> [dry-run] on root@vps.test: wgt gateway undo
 ==> [dry-run] on pi@home.local: puck.sh undo all
 --- calls
 --- files

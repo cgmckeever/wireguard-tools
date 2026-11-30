@@ -8,7 +8,7 @@ $ TPK_YES=1 tpk-ctl home.vps disable
 ==> gateway: vps (<T>/store/fleet/appliances/home/puck/gateways/vps.conf)
 ==> puck: WireGuard and its key (wgpk_vps)
 ==> gateway: the link wgpk_home
-tpk-ctl: gateway.sh link on the gateway failed (exit 1)
+tpk-ctl: wgt gateway link on the gateway failed (exit 1)
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
@@ -18,7 +18,5 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
 ssh root@vps.test ()
-  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway steps
-ssh root@vps.test ()
-  on root@vps.test: gateway.sh link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=']
+  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway link  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' TPK_DISABLED='yes' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51' PUCK_PUBKEY='puck-public-key=']
 --- files

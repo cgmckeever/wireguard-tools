@@ -1,8 +1,7 @@
-"""`wgt gateway` (wgt/gateway.py), the Python port of tunnel-puck's gateway.sh: the same files,
-byte for byte, as tests/golden/gateway/ pins for the shell (tests/test_gateway_golden.py, whose
-cases these are), and each step's commands and printed lines, on a gateway under a temp root
-with a FakeRunner. The golden files are only read here: the shell made them, and
-UPDATE_GOLDEN=1 never rewrites the baseline from the port."""
+"""`wgt gateway` (wgt/gateway.py), what tpk-ctl runs on a gateway for a tunnel-puck link: the files it
+writes, byte for byte, as tests/golden/gateway/ pins them (made by gateway.sh, which this replaced, and
+kept as they were: a deliberate change edits them by hand and says why), and each step's commands and
+printed lines, on a gateway under a temp root with a FakeRunner."""
 
 from __future__ import annotations
 
@@ -12,13 +11,24 @@ from pathlib import Path
 
 import pytest
 from conftest import golden, temp_paths
-from test_gateway_golden import BASE, CASES
 
 from wgt import cli, gateway
 from wgt.ctl.applctl import q
 from wgt.ctx import Args
 from wgt.errors import WgtError
 from wgt.system import FakeRunner, Out
+
+# The golden cases: the settings tpk-ctl sends, and what each case adds to them.
+BASE = {"PUCK_NAME": "puck1", "GATEWAY_NAME": "bossk", "TPK_LINK": "10.99.0.8/30", "PUCK_PORT": "51825",
+        "PUCK_PUBKEY": "pk-of-the-puck=", "WG_IF": "wg0", "TPK_LINK_AVOID": "", "TPK_DISABLED": ""}
+CASES = {
+    "wgt": {"TPK_ROUTING": "wgt"},
+    "tpk": {"TPK_ROUTING": "tpk", "CLIENT_IPS": "10.20.30.5 10.20.30.9", "WG_SUBNET": "10.20.30.0/24"},
+    "tpk-ipv6": {"TPK_ROUTING": "tpk", "CLIENT_IPS": "10.20.30.5", "CLIENT_IP6S": "fd00:20:30::5",
+                     "WG_SUBNET": "10.20.30.0/24 10.20.31.0/24"},
+    "tpk-disabled": {"TPK_ROUTING": "tpk", "CLIENT_IPS": "10.20.30.5", "WG_SUBNET": "10.20.30.0/24",
+                     "TPK_DISABLED": "yes"},
+}
 
 NOW = 1_800_000_000
 WORLD = {                                   # keys, and every rule check finding nothing
@@ -407,12 +417,3 @@ def test_wgt_gateway_is_a_command_that_needs_root(capsys, monkeypatch):
     assert cli.main(["gateway", "pick"]) == 1
     assert "ERROR: must run as root" in capsys.readouterr().err
     assert "gateway pick|link|test|clients|undo" in cli.USAGE
-
-
-def test_steps_lists_them_without_root_settings_or_stdin(monkeypatch):
-    """tpk-ctl asks `wgt gateway steps` to tell a gateway with this command from one it streams
-    gateway.sh to: it needs no root and reads no stdin (a closed one, as tpk-ctl gives it)."""
-    monkeypatch.setattr(os, "geteuid", lambda: 1000)
-    out: list = []
-    assert gateway.run(Args(), ["steps"], stdin=io.StringIO(), emit=out.append) == 0
-    assert out == ["pick link test clients undo"]

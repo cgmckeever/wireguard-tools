@@ -39,7 +39,7 @@ class GatewayCmds(Reach):
             self.confirm_gateway(f"the link {ids['LINK_IF']}")
             avoid = f" (not {self.link_avoid_v}: the puck's other links)" if self.link_avoid_v else ""
             log(f"gateway: choosing the link's subnet and port{avoid}")
-            rc, got = self.run("gateway", "gateway.sh", "pick", capture=True)
+            rc, got = self.run("gateway", "wgt gateway", "pick", capture=True)
             self.must(rc)
             picked = result("LINK", got)
             if picked and picked != g["TPK_LINK"]:
@@ -66,7 +66,7 @@ class GatewayCmds(Reach):
                    if g["TPK_ROUTING"] == "tpk" and g["CLIENT_IPS"] else "")
         self.confirm_gateway(f"the link {ids['LINK_IF']}{routing}")
         log(f"gateway: the link {ids['LINK_IF']}")
-        rc, got = self.run("gateway", "gateway.sh", "link", capture=True)
+        rc, got = self.run("gateway", "wgt gateway", "link", capture=True)
         self.must(rc)
         self.gateway_pubkey = result("PUBKEY", got)
         if not self.gateway_pubkey and not self.dry:
@@ -361,7 +361,7 @@ class GatewayCmds(Reach):
         if self.run("puck", "puck.sh", "test-link")[0]:
             rc = 1
         log(f"gateway {self.gw_name} ({g['GATEWAY_SSH']})")
-        if self.run("gateway", "gateway.sh", "test")[0]:
+        if self.run("gateway", "wgt gateway", "test")[0]:
             rc = 1
         if not self.dry and g["TPK_ROUTING"] == "wgt" and g["JUMP_LANONLY_CODE"] and self.test_lan_routes():
             rc = 1
@@ -531,6 +531,6 @@ class GatewayCmds(Reach):
             log(f"{self.gw_name}: wgt jump remove {j}")
             if self.wgt_gateway("jump", "remove", j, "--yes")[0]:
                 die(f"wgt jump remove {j} failed; the link is still there")
-        self.must(self.run("gateway", "gateway.sh", "undo")[0])
+        self.must(self.run("gateway", "wgt gateway", "undo")[0])
         if ids["LINK_NET"]:
             self.must(self.run("puck", "puck.sh", "undo-link")[0])

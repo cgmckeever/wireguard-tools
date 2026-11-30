@@ -1,12 +1,12 @@
 # ids.sh: the names and numbers of one puck's link to one gateway. Sent ahead of
-# puck.sh and gateway.sh, and read by tpk-ctl, so all three agree.
+# puck.sh, and run by tpk-ctl and `wgt gateway`, so all three agree.
 #
 # The interfaces are named wgpk (tunnel-puck's) and then the machine at the other end:
 # on the gateway wgpk_<puck> (PUCK_NAME, its fleet/appliances/<name>/ folder); on the puck the
 # link wgpk_<gateway> (GATEWAY_NAME, its gateways/<gateway>.conf) and the jumps wgpke_
 # (egress), wgpka_ (egress+lan) and wgpkl_ (lan) <gateway>. Everything else comes from
 # the link's subnet (TPK_LINK, in that gateway file), a /30 in 10.99.0.0/24 that
-# gateway.sh pick chooses while it's empty, free on that gateway and among the puck's
+# `wgt gateway pick` chooses while it's empty, free on that gateway and among the puck's
 # other links. The n-th /30 gives the jumps' ports on the puck (51822+3n, 51823+3n and
 # 51824+3n), wgt jump addresses 10.98.n.x, the puck's LAN as the gateway reaches it,
 # 10.100.n.0/24 (LAN_MAP: the puck maps it onto whatever LAN it's on, so the gateway's

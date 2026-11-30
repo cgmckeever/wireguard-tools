@@ -139,7 +139,7 @@ def _glob_key(name: str) -> bytes:
 # --- ids.sh: the link's names and numbers (its one home, shared with the puck and gateway scripts) ---
 
 class Ids:
-    """Runs ids.sh's functions with sh, so tpk-ctl, puck.sh and gateway.sh agree."""
+    """Runs ids.sh's functions with sh, so tpk-ctl, puck.sh and `wgt gateway` agree."""
 
     def __init__(self, here: str):
         self.ids = os.path.join(here, "ids.sh")

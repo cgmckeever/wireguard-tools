@@ -2,8 +2,8 @@
 
 Each script tpk-ctl or wrt-ctl streams is self-contained: openwrt-lib.sh expects "the target's own
 script" to define log, die, need and put first (its header), puck-lib.sh also serves Debian pucks (no
-openwrt-lib.sh there), and gateway.sh runs on another host. So the helpers have three copies; these
-tests keep the copies the same rule, so a fix to one can't silently miss the others."""
+openwrt-lib.sh there). So the helpers have two copies; these tests keep them the same rule, so a fix
+to one can't silently miss the other."""
 
 import re
 import subprocess
@@ -15,7 +15,6 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPTS = {
     "router.sh": REPO / "appliances/routers/openwrt/scripts/router.sh",
     "puck-lib.sh": REPO / "appliances/tunnel-puck/scripts/puck-lib.sh",
-    "gateway.sh": REPO / "appliances/tunnel-puck/scripts/gateway.sh",
 }
 
 
@@ -47,19 +46,18 @@ def test_die_is_the_same_apart_from_the_script_it_names():
 
 def test_put_is_one_rule_in_every_stream():
     """One atomic write everywhere: beside the target, then a rename (a dot file, which hotplug's and
-    init's lists skip). puck-lib.sh and gateway.sh also set CHANGED=1, which their callers read to
-    restart a link (router.sh tracks its changes by other names: FW_CHANGED, CHANGED_TUNNELS); apart
-    from that flag, the three are the same."""
+    init's lists skip). puck-lib.sh's also sets CHANGED=1, which its callers read to restart a link
+    (router.sh tracks its changes by other names: FW_CHANGED, CHANGED_TUNNELS); apart from that flag,
+    the two are the same."""
     got = defs("put")
-    for k in ("puck-lib.sh", "gateway.sh"):
-        assert "CHANGED=1; " in got[k], f"{k}'s put no longer sets CHANGED"
-        assert got["router.sh"] == got[k].replace("CHANGED=1; ", "", 1), f"{k}'s put differs from router.sh's"
+    assert "CHANGED=1; " in got["puck-lib.sh"], "puck-lib.sh's put no longer sets CHANGED"
+    assert got["router.sh"] == got["puck-lib.sh"].replace("CHANGED=1; ", "", 1), "puck-lib.sh's put differs"
 
 
 def test_put_reports_a_change_when_fed_by_a_heredoc_not_a_pipe(tmp_path: Path):
     """Why the scripts never pipe into put: under sh the last command of a pipeline runs in a subshell,
     so its CHANGED=1 is lost and the unit isn't restarted onto the new file (seen on bossk, dash)."""
-    for name in ("puck-lib.sh", "gateway.sh"):
+    for name in ("puck-lib.sh",):
         put = "log() { :; }\nCHANGED=0\n" + definition("put", SCRIPTS[name].read_text(encoding="utf-8"))
         f = tmp_path / name / "x.conf"
         script = (f'{put}\nput 600 "{f}" <<EOF\none\nEOF\necho "heredoc $CHANGED"\n'

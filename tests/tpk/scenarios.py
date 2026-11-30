@@ -7,7 +7,6 @@ from __future__ import annotations
 from .harness import gateway, settings
 
 YES = {"TPK_YES": "1"}
-WGT_STEPS = "pick link test clients undo\n"      # `wgt gateway steps` on a gateway that has it
 DRY = {"TPK_DRY_RUN": "1"}
 
 
@@ -121,17 +120,9 @@ SCENARIOS = {
     "link-pick": (["home.vps", "link"], YES, "", None),
     "link-pick-dry": (["home.vps", "link"], DRY, "", None),
     "link-no-confirm": (["home.vps", "link"], {}, "", None),
-    # A gateway whose wgt has `wgt gateway` (it answers `wgt gateway steps`): that runs, with only
-    # the settings on stdin, rather than ids.sh and gateway.sh streamed in.
-    "link-wgt-gateway": (["home.boba", "link"], YES, "", _reply("cmd", "gateway steps", WGT_STEPS)),
-    "link-pick-wgt-gateway": (["home.vps", "link"], YES, "", _reply("cmd", "gateway steps", WGT_STEPS)),
-    "link-pick-wgt-gateway-dry": (["home.vps", "link"], DRY, "", _reply("cmd", "gateway steps", WGT_STEPS)),
-    "status-wgt-gateway": (["home.vps", "status"], {}, "", _both(
-        _vps_linked, _reply("cmd", "gateway steps", WGT_STEPS))),
-    "undo-wgt-gateway": (["home", "undo"], YES, "", _reply("cmd", "gateway steps", WGT_STEPS)),
-    "link-wgt-gateway-checkout": (["home.boba", "link"], YES, "", _both(
-        _login("boba", "root@boba.test /srv/wireguard-tools"), _reply("cmd", "gateway steps", WGT_STEPS))),
-    "test-old-wgt": (["home", "test"], {}, "", _reply("cmd", "gateway steps", "", 1)),
+    # `wgt gateway` runs from the checkout the gateway's login line names (else /opt/wireguard-tools).
+    "link-wgt-gateway-checkout": (["home.boba", "link"], YES, "",
+                                  _login("boba", "root@boba.test /srv/wireguard-tools")),
     "link-no-pubkey": (["home.boba", "link"], YES, "", _reply("script", "puck.sh link", "")),
     "exit-wgt": (["home.boba", "exit"], YES, "", None),
     "exit-wgt-exists": (["home.boba", "exit"], YES, "", _both(
@@ -175,7 +166,7 @@ SCENARIOS = {
     # tpk routing: the link is rebuilt without the clients' routing, and only then is it saved.
     "disable-tpk-linked": (["home.vps", "disable"], YES, "", _vps_linked),
     "disable-tpk-link-fails": (["home.vps", "disable"], YES, "", _both(
-        _vps_linked, _reply("script", "gateway.sh link", "", 1))),
+        _vps_linked, _reply("script", "wgt gateway link", "", 1))),
     "disable-device": (["home.boba", "disable", "iphone"], YES, "", None),
     "disable-tpk": (["home.vps", "disable"], YES, "", _boba()),
     "enable": (["home.boba", "enable"], YES, "", _boba(TPK_DISABLED="yes", TPK_DISABLED_CONFIGS="home.iphone")),

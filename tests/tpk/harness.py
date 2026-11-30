@@ -30,10 +30,10 @@ BASE_REPLIES = {
         "puck.sh lan": ["LAN=192.168.3.0/24\n", 0],
         "puck.sh mode": ["MODE=egress\n", 0],
         "puck.sh wifi-list": ["Bespin  (in use)\n", 0],
-        "gateway.sh pick": ["LINK=10.99.0.8/30\nPORT=51823\n", 0],
-        "gateway.sh link": ["PUBKEY=gateway-public-key=\n", 0],
-        "gateway.sh test": ["PASS  the gateway's end\n", 0],
-        "gateway.sh clients": ["CLIENT 10.20.30.50 30 1000 2048\nCLIENT 10.20.30.51 missing 0 0\n", 0],
+        "wgt gateway pick": ["LINK=10.99.0.8/30\nPORT=51823\n", 0],
+        "wgt gateway link": ["PUBKEY=gateway-public-key=\n", 0],
+        "wgt gateway test": ["PASS  the gateway's end\n", 0],
+        "wgt gateway clients": ["CLIENT 10.20.30.50 30 1000 2048\nCLIENT 10.20.30.51 missing 0 0\n", 0],
     },
     "wgt": {
         # As wgt prints it: CODE NAME STATE CLIENTS ENDPOINT (a name may say "up").

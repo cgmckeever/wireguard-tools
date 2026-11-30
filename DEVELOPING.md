@@ -23,11 +23,9 @@ wgt/                      the package (Python 3.8+, standard library only)
   tpk/                    tpk-ctl, tunnel-puck from your own machine: its names, the store's paths and ids.sh's numbers (core.py, which
                           re-exports ctl/applctl.py's shared pieces for its modules),
                           the run's state and settings checks (session.py), reaching the puck and gateways (reach.py:
-                          a gateway whose checkout answers `wgt gateway steps` runs `wgt gateway <step>` with only the
-                          settings on stdin, any other gets ids.sh and gateway.sh streamed after them),
+                          a gateway runs its checkout's `wgt gateway <step>` with only the settings on stdin),
                           the commands (gateway_cmds.py, puck_cmds.py, status.py). Pinned by tests/test_tpk_parity.py.
-                          What runs on the puck and the gateway stays shell (appliances/tunnel-puck/scripts/; gateway.sh
-                          for gateways not yet pulled, until every one has `wgt gateway`): ids.sh, the one
+                          What runs on the puck stays shell (appliances/tunnel-puck/scripts/): ids.sh, the one
                           home of a link's names and numbers (tpk-ctl and `wgt gateway` ask it with sh); puck.sh's steps, on
                           puck-lib.sh (shared) and one target per OS, puck-<target>.sh (the functions puck-lib.sh
                           lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own.
@@ -64,7 +62,7 @@ wgt/                      the package (Python 3.8+, standard library only)
   exits.py                `wgt jump` (alias `exit`) and `wgt tunnel test`: bringing a jump up/down, probing it
   checks.py               test, status, summary
   gateway.py              `wgt gateway`: tunnel-puck's gateway side (the link a puck dials, its routing and kill
-                          switch), settings on stdin; gateway.sh's port, pinned to its files by tests/golden/gateway/
+                          switch), settings on stdin; its files pinned by tests/golden/gateway/ (gateway.sh's, which it replaced)
   results.py              PASS/FAIL counts shared by `test` and `jump test`
   watchdog.py             the watchdogs (the jump watchdog's rule is the pure `decide`)
   ui.py                   ages, prompts, numbered menus, the clients table's columns
