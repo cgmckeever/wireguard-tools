@@ -75,35 +75,15 @@ ks_state() {
     else echo 0; fi
 }
 
-# kill_rules <state>: wr_tun_ok and wr_block, the firewall's first two rules, so no rule
-# or forwarding of the router's own lets the LAN out ahead of them.
-kill_rules() {
-    ! uci -q get firewall.wr_block_up >/dev/null || { uci delete firewall.wr_block_up; FW_CHANGED=1; }   # an older wrt's
-    if ! uci -q get firewall.wr_block >/dev/null || [ "$(uci -q get firewall.wr_block.dest)" != '*' ]; then
-        uci -q delete firewall.wr_block || true
-        uci set firewall.wr_block=rule
-        uci set "firewall.wr_block.name=wrt: kill switch, the LAN anywhere but a tunnel"
-        uci set firewall.wr_block.src=lan
-        uci set "firewall.wr_block.dest=*"
-        uci set firewall.wr_block.proto=all
-        uci set firewall.wr_block.target=REJECT
-        uci set "firewall.wr_block.enabled=$1"
-        FW_CHANGED=1
-    fi
-    if ! uci -q get firewall.wr_tun_ok >/dev/null; then
-        uci set firewall.wr_tun_ok=rule
-        uci set "firewall.wr_tun_ok.name=wrt: the LAN into a tunnel"
-        uci set firewall.wr_tun_ok.src=lan
-        uci set firewall.wr_tun_ok.dest=wr_tun
-        uci set firewall.wr_tun_ok.proto=all
-        uci set firewall.wr_tun_ok.target=ACCEPT
-        FW_CHANGED=1
-    fi
-    # First and second among the rules, put back there if anything moved ahead of them.
-    first=$(uci -q show firewall | awk -F'[.=]' '$3 == "rule" {print $2}' | head -n 2 | tr '\n' ' ')
-    if [ "$first" != "wr_tun_ok wr_block " ]; then
-        uci reorder firewall.wr_block=0; uci reorder firewall.wr_tun_ok=0; FW_CHANGED=1
-    fi
+# rules <state>: wrt-ctl's rules, rendered there as one uci batch (UCI_BATCH, from
+# wgt/wrt/rules.py): wr_tun_ok and wr_block, the firewall's first two rules, so no rule or
+# forwarding of the router's own lets the LAN out ahead of them; and the rules sending the
+# LAN's traffic and the router's own DNS to wrt's table (wr_lan, wr_lan6, wr_dns, wr_dns6).
+# Then the kill switch's state <state>, which is the box's: the helper switches it, under
+# the lock sync holds.
+rules() {
+    printf '%s\n' "$UCI_BATCH" | uci batch >/dev/null
+    uci set "firewall.wr_block.enabled=$1"
 }
 
 # bypass <section> <to zone> <state>: wrt's way straight out, off while the kill switch is on.
@@ -238,6 +218,7 @@ do_sync() {
     elif [ -z "${WRT_LOCKED:-}" ]; then
         log "WARN: no flock here: sync runs without the helper's lock (a use at the same time could race it)"
     fi
+    need UCI_BATCH                   # wrt-ctl's rules (rules)
     pkg_add wireguard-tools kmod-wireguard
     has_proto wireguard || die "netifd doesn't have WireGuard yet: run wrt-ctl init (it restarts the network once), then this again"
     mkdir -p "$DIR/tunnels"; chmod 700 "$DIR" "$DIR/tunnels"
@@ -280,13 +261,12 @@ do_sync() {
     uci set firewall.wr_tun_zone.masq=1
     uci set firewall.wr_tun_zone.mtu_fix=1
     fw_forward wr_fwd_lan lan wr_tun
-    kill_rules "$ks"
+    rules "$ks"
     bypass wr_bypass wan "$ks"
     owrt_uplink_migrate              # an older wrt's own uplink zone wr_up: into wan
     restore_lan_wan
-    lan_rule
     DNS_CHANGED=0
-    dns_rule
+    dns_mark
     CHANGED_TUNNELS=""
     for t in $wanted; do apply_tunnel "$t" "$DIR/tunnels/$t.conf"; done
     for t in $(tunnels); do
@@ -326,43 +306,15 @@ do_sync() {
     else log "no tunnels (no configs in the device's folder)"; fi
 }
 
-# lan_rule: what arrives from the LAN looks up wrt's table first (empty with no tunnel up:
-# then the main table, where the kill switch decides). By incoming interface, not source
-# address: the router's own replies to the LAN carry a LAN address too, and must stay home.
-# dns_rule: the router's own DNS (dnsmasq asking upstream for the LAN) goes through the
+# dns_mark: the router's own DNS (dnsmasq asking upstream for the LAN) goes through the
 # tunnel in use too: fw4 marks it (DNS_NFT, in its mangle_output chain), and the rules
-# wr_dns/wr_dns6 send marked traffic to wrt's table. With no tunnel up the table is empty
-# and DNS goes out the uplink as before (a hotel's login page needs that).
-dns_rule() {
+# wr_dns/wr_dns6 (rules) send marked traffic to wrt's table. With no tunnel up the table is
+# empty and DNS goes out the uplink as before (a hotel's login page needs that).
+dns_mark() {
     was=$(cat "$DNS_NFT" 2>/dev/null || true)
     printf 'meta l4proto { tcp, udp } th dport 53 meta mark set %s comment "wrt: the router'"'"'s DNS through the tunnel in use"\n' "$MARK" \
         | put 644 "$DNS_NFT"
     [ "$was" = "$(cat "$DNS_NFT")" ] || DNS_CHANGED=1
-    for r in wr_dns:rule wr_dns6:rule6; do
-        x=${r%:*} kind=${r#*:}
-        [ "$(uci -q get "network.$x")" = "$kind" ] && [ "$(uci -q get "network.$x.mark")" = "$MARK" ] && continue
-        uci -q delete "network.$x" || true
-        uci set "network.$x=$kind"
-        uci set "network.$x.mark=$MARK"
-        uci set "network.$x.lookup=$TABLE"
-        uci set "network.$x.priority=$((TABLE - 1))"
-        log "the router's own DNS looks up wrt's table $TABLE first ($kind)"
-    done
-}
-
-# IPv6 the same (wr_lan6), so it can't go around the tunnel.
-lan_rule() {
-    for r in wr_lan:rule wr_lan6:rule6; do
-        x=${r%:*} kind=${r#*:}
-        [ "$(uci -q get "network.$x")" = "$kind" ] && [ "$(uci -q get "network.$x.in")" = lan ] \
-            && [ -z "$(uci -q get "network.$x.src")" ] && continue
-        uci -q delete "network.$x" || true
-        uci set "network.$x=$kind"
-        uci set "network.$x.in=lan"
-        uci set "network.$x.lookup=$TABLE"
-        uci set "network.$x.priority=$TABLE"
-        log "what arrives from the LAN looks up wrt's table $TABLE first ($kind)"
-    done
 }
 
 # services: LuCI's System > Startup switches, and the hook that brings the tunnel in use
@@ -478,6 +430,7 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${AP_LIST:=}" "${AP_SSID:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
+    : "${UCI_BATCH:=}"
     FW_CHANGED=0
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in

@@ -35,7 +35,9 @@ wgt/                      the package (Python 3.8+, standard library only)
                           tunnel-puck-port and luci/ (the Tunnel Puck page) are installed there too.
                           tests/test_tpk_settings.py pins the settings files' reading
   wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing, laid out as tpk/ is: its names, the store's paths,
-                          the tunnels' names, key fingerprints and config checks (core.py), the run's router: settings, ssh,
+                          the tunnels' names, key fingerprints and config checks (core.py), a sync's firewall and routing
+                          rules as one uci batch that router.sh applies (rules.py; tests/golden/router/ pins what a box
+                          ends up with), the run's router: settings, ssh,
                           router.sh, installing (session.py), the commands (commands.py), status's table (status.py), usage
                           and dispatch (__init__.py). It imports nothing of tpk/: what they share is ctl/applctl.py and
                           ctl/applwifi.py. appliances/routers/openwrt/scripts/: router.sh (its steps, after openwrt-lib.sh), the wrt

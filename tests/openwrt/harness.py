@@ -172,7 +172,13 @@ class Box:
         return rooted(text, self.root)
 
     def router(self, step: str, *args: str, **settings: str) -> Tuple[int, str, str]:
-        """router.sh <step> as wrt-ctl runs it: the settings, openwrt-lib.sh, router.sh."""
+        """router.sh <step> as wrt-ctl runs it: the settings (a sync's rules rendered as wrt-ctl
+        renders them, unless given), openwrt-lib.sh, router.sh."""
+        if step == "sync" and "UCI_BATCH" not in settings:
+            import sys
+            sys.path.insert(0, str(REPO))
+            from wgt.wrt.rules import rules_batch
+            settings["UCI_BATCH"] = rules_batch(str(OPENWRT))
         text = self.script(settings, OPENWRT / "openwrt-lib.sh", OPENWRT / "router.sh")
         return self._run([*SHELL, "-s", "--", step, *args], stdin=text)
 

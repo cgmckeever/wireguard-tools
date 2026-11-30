@@ -28,7 +28,7 @@ LUCI_FILES = (
     ("luci/menu.json", "/usr/share/luci/menu.d/luci-app-wrt.json", "644"),
     ("luci/acl.json", "/usr/share/rpcd/acl.d/luci-app-wrt.json", "644"),
 )
-SENT = ["DEVICE", "WANT_WIFI", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST", "AP_LIST", "AP_SSID", "TUNNELS"]
+SENT = ["DEVICE", "WANT_WIFI", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST", "AP_LIST", "AP_SSID", "TUNNELS", "UCI_BATCH"]
 TEMPLATE = '''# wrt-ctl settings for one OpenWrt router: an OpenWrt router as a WireGuard client router.
 # The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
 # that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).

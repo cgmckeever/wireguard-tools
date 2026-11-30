@@ -17,6 +17,7 @@ from ..ctl.applctl import (
     write_private,
 )
 from ..errors import WgtError
+from . import rules
 from .core import COMMANDS, EMPTY_FLAG, PROG, TEMPLATE, config_problem, description, device_configs, store
 from .session import Wrt
 
@@ -75,8 +76,9 @@ class WrtCmds(Wrt):
             with open(f, encoding="utf-8") as c:
                 payload.append(f"@@@ {name} {description(f)}\n{c.read().rstrip()}\n")
         self.extra["TUNNELS"] = "".join(payload)       # over ssh's stdin, never a command line
+        self.extra["UCI_BATCH"] = rules.rules_batch(self.scripts)     # the firewall's and routing's rules
         self.must(self.run("sync")[0])
-        self.extra["TUNNELS"] = ""
+        self.extra["TUNNELS"] = self.extra["UCI_BATCH"] = ""
 
     def cmd_add(self, args: List[str]) -> None:
         """A config for the router on a wgt server, through wgt-ctl (which delivers it to the
