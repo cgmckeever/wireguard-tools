@@ -1,0 +1,23 @@
+--- network
+network.lan=interface
+network.lan.device='br-lan'
+network.wan=interface
+--- firewall
+firewall.@rule[0]=rule
+firewall.@rule[0].name='Allow-Ping'
+firewall.@zone[0]=zone
+firewall.@zone[0].name='lan'
+firewall.@zone[1]=zone
+firewall.@zone[1].name='wan'
+firewall.@zone[1].network='wan'
+firewall.@forwarding[0]=forwarding
+firewall.@forwarding[0].src='lan'
+firewall.@forwarding[0].dest='wan'
+--- service calls (the last step)
+init.d/firewall reload
+init.d/wrt-tunnel disable
+init.d/wrt-killswitch disable
+init.d/rpcd reload
+ubus call network reload
+--- files
+

@@ -1,0 +1,25 @@
+--- stdout
+JUMPFILE=<puck>/etc/wireguard/jump-for-gateway2.conf
+--- 0o600 etc/wireguard/jump-for-gateway2.conf
+[Interface]
+PrivateKey = <key>
+Address = 10.98.2.2/32
+
+[Peer]
+# tunnel-puck (wgpke_bossk), reached over the link
+PublicKey = <key>
+Endpoint = 10.99.0.10:51828
+--- 0o600 etc/wireguard/wgpke_bossk.conf
+# tunnel-puck: the reverse tunnel, the gateway's way in over wgpk_bossk; a wgt jump (written by puck.sh jump main)
+[Interface]
+Address = 10.98.2.1/30
+ListenPort = 51828
+MTU = 1420
+PostUp = wg set %i private-key <puck>/etc/wireguard/wgpke_bossk.key
+PostUp = <puck>/usr/local/sbin/tunnel-puck-exit up %i egress
+PostDown = <puck>/usr/local/sbin/tunnel-puck-exit down %i
+
+[Peer]
+# the gateway, as a jump client
+PublicKey = <key>
+AllowedIPs = 10.98.2.2/32

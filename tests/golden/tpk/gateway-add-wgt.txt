@@ -23,6 +23,8 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 wgt-ctl dengar ssh
+  on dengar: /opt/wireguard-tools/bin/wgt gateway steps
+wgt-ctl dengar ssh
   on dengar: gateway.sh pick  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']
 ssh pi@home.local ()
   on pi@home.local: puck.sh link  [PUCK_NAME='home' GATEWAY_NAME='dengar' TPK_LINK='10.99.0.8/30' TPK_LINK_AVOID='10.99.0.4/30' GATEWAY_HOST='dengar.test' PUCK_PORT='51823' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home']

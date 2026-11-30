@@ -215,11 +215,13 @@ class Runner:
 
     # --- changes ---
 
-    def run(self, args: Sequence[str], check: bool = True) -> Tuple[int, str]:
+    def run(self, args: Sequence[str], check: bool = True, quiet: bool = False) -> Tuple[int, str]:
+        """quiet: the command's output is kept (and its last error line shown if it fails), not
+        let through: where our own stdout is a result someone parses (`wgt gateway`)."""
         if self.dry_run:
             self.out.info("[dry-run] " + " ".join(args))
             return 0, ""
-        return self._exec(args, check=check)
+        return self._exec(args, check=check, capture=quiet)
 
     def sh(self, line: str) -> int:
         """A shell line (the rule lines are shell)."""
@@ -452,6 +454,22 @@ class Files:
             kept += 1
             if kept > KEEP_CHANGES:
                 os.remove(copy)
+
+    def put(self, path: str, mode: int, content: str) -> bool:
+        """Write <content> to <path> if it differs: beside it and renamed (atomic_write),
+        with no change copy or backup record, for files that aren't the server's own
+        (`wgt gateway`'s link to a puck), which rollback mustn't restore or remove. An
+        unchanged file still gets <mode>. True if it changed; a dry run only says so."""
+        if self.read(path) == content:
+            if not self.runner.dry_run:
+                os.chmod(path, mode)
+            return False
+        if self.runner.dry_run:
+            self.out.info(f"[dry-run] would write {path} (mode {mode:o})")
+            self.pending[path] = content
+            return True
+        atomic_write(path, content, mode)
+        return True
 
     def write_config(self, path: str, mode: int, content: str) -> bool:
         """Write a tunnel config; True only if its settings changed. A change in

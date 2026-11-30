@@ -1,0 +1,25 @@
+# status-wgt-gateway
+$ tpk-ctl home.vps status
+--- exit 0
+--- stdout
+home: via SSH_LAN
+  uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
+GATEWAY    STATE     LINK                     RTUN                      JUMP
+vps        serving   wgpk_vps missing         -                         -
+  CLIENT                       LAST HANDSHAKE RX      TX
+  10.20.30.50                  30s ago        1000B   2K
+  10.20.30.51                  no peer on wg0 with this address
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh status  [PUCK_NAME='home']
+ssh root@vps.test ()
+  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway steps
+ssh root@vps.test ()
+  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway clients  [PUCK_NAME='home' GATEWAY_NAME='vps' TPK_LINK='10.99.0.8/30' GATEWAY_HOST='vps.test' PUCK_PORT='51824' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
+--- files

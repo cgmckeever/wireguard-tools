@@ -1,0 +1,198 @@
+=== up
+nft list table inet tunnel_puck
+nft add map inet tunnel_puck exits { type ifname : verdict; }
+nft add map inet tunnel_puck inputs { type ifname : verdict; }
+nft add map inet tunnel_puck lanmaps { type ifname : verdict; }
+nft add chain inet tunnel_puck forward { type filter hook forward priority -5; policy accept; }
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname vmap @exits
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname wgpk* drop
+nft add chain inet tunnel_puck input { type filter hook input priority -5; policy accept; }
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname vmap @inputs
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpke_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpka_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
+nft list chain inet tunnel_puck prerouting
+nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
+nft list table inet tunnel_puck
+nft add map inet tunnel_puck exits { type ifname : verdict; }
+nft add map inet tunnel_puck inputs { type ifname : verdict; }
+nft add map inet tunnel_puck lanmaps { type ifname : verdict; }
+nft add chain inet tunnel_puck forward { type filter hook forward priority -5; policy accept; }
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname vmap @exits
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname wgpk* drop
+nft add chain inet tunnel_puck input { type filter hook input priority -5; policy accept; }
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname vmap @inputs
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpke_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpka_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
+nft list chain inet tunnel_puck prerouting
+nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
+nft add chain inet tunnel_puck x_wgpke_bossk
+nft -f -
+nft add element inet tunnel_puck exits { wgpke_bossk : jump x_wgpke_bossk }
+nft add chain inet tunnel_puck i_wgpke_bossk
+nft -f -
+nft add element inet tunnel_puck inputs { wgpke_bossk : jump i_wgpke_bossk }
+nft delete element inet tunnel_puck lanmaps { wgpke_bossk }
+nft delete chain inet tunnel_puck m_wgpke_bossk
+--- nft -f
+flush chain inet tunnel_puck x_wgpke_bossk
+add rule inet tunnel_puck x_wgpke_bossk ip daddr { 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 } drop
+add rule inet tunnel_puck x_wgpke_bossk oifname != "phy0-sta0" drop
+add rule inet tunnel_puck x_wgpke_bossk accept
+flush chain inet tunnel_puck i_wgpke_bossk
+add rule inet tunnel_puck i_wgpke_bossk ct state established,related accept
+add rule inet tunnel_puck i_wgpke_bossk drop
+--- state
+tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - -
+=== up again
+nft list table inet tunnel_puck
+nft add map inet tunnel_puck exits { type ifname : verdict; }
+nft add map inet tunnel_puck inputs { type ifname : verdict; }
+nft add map inet tunnel_puck lanmaps { type ifname : verdict; }
+nft add chain inet tunnel_puck forward { type filter hook forward priority -5; policy accept; }
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname vmap @exits
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname wgpk* drop
+nft add chain inet tunnel_puck input { type filter hook input priority -5; policy accept; }
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname vmap @inputs
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpke_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpka_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
+nft list chain inet tunnel_puck prerouting
+nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
+nft list table inet tunnel_puck
+nft add map inet tunnel_puck exits { type ifname : verdict; }
+nft add map inet tunnel_puck inputs { type ifname : verdict; }
+nft add map inet tunnel_puck lanmaps { type ifname : verdict; }
+nft add chain inet tunnel_puck forward { type filter hook forward priority -5; policy accept; }
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname vmap @exits
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname wgpk* drop
+nft add chain inet tunnel_puck input { type filter hook input priority -5; policy accept; }
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname vmap @inputs
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpke_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpka_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
+nft list chain inet tunnel_puck prerouting
+nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
+nft add chain inet tunnel_puck x_wgpke_bossk
+nft -f -
+nft add element inet tunnel_puck exits { wgpke_bossk : jump x_wgpke_bossk }
+nft add chain inet tunnel_puck i_wgpke_bossk
+nft -f -
+nft add element inet tunnel_puck inputs { wgpke_bossk : jump i_wgpke_bossk }
+nft delete element inet tunnel_puck lanmaps { wgpke_bossk }
+nft delete chain inet tunnel_puck m_wgpke_bossk
+--- nft -f
+flush chain inet tunnel_puck x_wgpke_bossk
+add rule inet tunnel_puck x_wgpke_bossk ip daddr { 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 } drop
+add rule inet tunnel_puck x_wgpke_bossk oifname != "phy0-sta0" drop
+add rule inet tunnel_puck x_wgpke_bossk accept
+flush chain inet tunnel_puck i_wgpke_bossk
+add rule inet tunnel_puck i_wgpke_bossk ct state established,related accept
+add rule inet tunnel_puck i_wgpke_bossk drop
+--- state
+tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - -
+=== refresh, on eth1 now
+nft delete element inet tunnel_puck inputs { wgpke_bossk }
+nft delete chain inet tunnel_puck i_wgpke_bossk
+nft delete element inet tunnel_puck lanmaps { wgpke_bossk }
+nft delete chain inet tunnel_puck m_wgpke_bossk
+nft delete element inet tunnel_puck exits { wgpke_bossk }
+nft delete chain inet tunnel_puck x_wgpke_bossk
+nft list table inet tunnel_puck
+nft add map inet tunnel_puck exits { type ifname : verdict; }
+nft add map inet tunnel_puck inputs { type ifname : verdict; }
+nft add map inet tunnel_puck lanmaps { type ifname : verdict; }
+nft add chain inet tunnel_puck forward { type filter hook forward priority -5; policy accept; }
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname vmap @exits
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname wgpk* drop
+nft add chain inet tunnel_puck input { type filter hook input priority -5; policy accept; }
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname vmap @inputs
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpke_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpka_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
+nft list chain inet tunnel_puck prerouting
+nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
+nft list table inet tunnel_puck
+nft add map inet tunnel_puck exits { type ifname : verdict; }
+nft add map inet tunnel_puck inputs { type ifname : verdict; }
+nft add map inet tunnel_puck lanmaps { type ifname : verdict; }
+nft add chain inet tunnel_puck forward { type filter hook forward priority -5; policy accept; }
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname vmap @exits
+nft list chain inet tunnel_puck forward
+nft add rule inet tunnel_puck forward iifname wgpk* drop
+nft add chain inet tunnel_puck input { type filter hook input priority -5; policy accept; }
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname vmap @inputs
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpke_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpka_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
+nft list chain inet tunnel_puck prerouting
+nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
+nft add chain inet tunnel_puck x_wgpke_bossk
+nft -f -
+nft add element inet tunnel_puck exits { wgpke_bossk : jump x_wgpke_bossk }
+nft add chain inet tunnel_puck i_wgpke_bossk
+nft -f -
+nft add element inet tunnel_puck inputs { wgpke_bossk : jump i_wgpke_bossk }
+nft delete element inet tunnel_puck lanmaps { wgpke_bossk }
+nft delete chain inet tunnel_puck m_wgpke_bossk
+--- nft -f
+flush chain inet tunnel_puck x_wgpke_bossk
+add rule inet tunnel_puck x_wgpke_bossk ip daddr { 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 } drop
+add rule inet tunnel_puck x_wgpke_bossk oifname != "eth1" drop
+add rule inet tunnel_puck x_wgpke_bossk accept
+flush chain inet tunnel_puck i_wgpke_bossk
+add rule inet tunnel_puck i_wgpke_bossk ct state established,related accept
+add rule inet tunnel_puck i_wgpke_bossk drop
+--- state
+tunnel-puck-exit.wgpke_bossk: eth1 - egress - -
+=== down
+nft delete element inet tunnel_puck inputs { wgpke_bossk }
+nft delete chain inet tunnel_puck i_wgpke_bossk
+nft delete element inet tunnel_puck lanmaps { wgpke_bossk }
+nft delete chain inet tunnel_puck m_wgpke_bossk
+nft delete element inet tunnel_puck exits { wgpke_bossk }
+nft delete chain inet tunnel_puck x_wgpke_bossk
+--- nft -f
+--- state

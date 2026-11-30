@@ -171,7 +171,7 @@ def test_refresh_moves_an_exit_to_a_new_uplink_and_its_lan(puck):
     rc, _, err = run("refresh")
     assert rc == 0, err
     after = json.dumps(rules(puck))
-    assert "phy0-sta0" not in after.replace('"-o phy0-sta0 -j MASQUERADE"', "")     # the shared NAT rule stays
+    assert "phy0-sta0" not in after             # its NAT rule too: no other exit was on that uplink
     assert "-i wgpka_bossk -o eth1 -d 192.168.50.7/24 -j ACCEPT" in after
     assert rules(puck)["nat"]["PREROUTING"] == ["-i wgpka_bossk -d 10.100.2.0/24 -j NETMAP --to 192.168.50.0/24"]
     assert puck.file("run/tunnel-puck-exit.wgpka_bossk").split() == ["eth1", "192.168.50.7/24", "egress+lan",

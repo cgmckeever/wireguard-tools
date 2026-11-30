@@ -1,0 +1,4 @@
+0o644 etc/systemd/system/tunnel-puck-killswitch-puck1.service
+0o644 etc/systemd/system/wg-quick@wgpk_puck1.service.d/tunnel-puck.conf
+0o600 etc/wireguard/wgpk_puck1.conf
+0o755 usr/local/sbin/tunnel-puck-killswitch-puck1

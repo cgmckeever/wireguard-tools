@@ -28,6 +28,8 @@ ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostnam
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
   on ssh.home.test: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
 wgt-ctl boba ssh
+  on boba: /opt/wireguard-tools/bin/wgt gateway steps
+wgt-ctl boba ssh
   on boba: gateway.sh test  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']
 ssh ssh.home.test (-o ProxyCommand=<T>/fake/bin/cloudflared access ssh --hostname %h -o User=pi)
   on ssh.home.test: puck.sh lan  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' SSH_CLOUDFLARE='ssh.home.test']

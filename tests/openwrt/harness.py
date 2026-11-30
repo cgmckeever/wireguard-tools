@@ -172,7 +172,16 @@ class Box:
         return rooted(text, self.root)
 
     def router(self, step: str, *args: str, **settings: str) -> Tuple[int, str, str]:
-        """router.sh <step> as wrt-ctl runs it: the settings, openwrt-lib.sh, router.sh."""
+        """router.sh <step> as wrt-ctl runs it: the settings (a sync's rules rendered as wrt-ctl
+        renders them, unless given), openwrt-lib.sh, router.sh."""
+        if step == "sync" and "UCI_BATCH" not in settings:
+            import sys
+            sys.path.insert(0, str(REPO))
+            from wgt.wrt.rules import rules_batch
+            settings["UCI_BATCH"] = rules_batch(str(OPENWRT))
+        if step == "sync" and "TUNNEL_BATCH" not in settings:
+            from wgt.wrt.rules import tunnel_batch
+            settings["TUNNEL_BATCH"] = tunnel_batch(payload_tunnels(settings.get("TUNNELS", "")), str(OPENWRT))
         text = self.script(settings, OPENWRT / "openwrt-lib.sh", OPENWRT / "router.sh")
         return self._run([*SHELL, "-s", "--", step, *args], stdin=text)
 
@@ -186,6 +195,21 @@ class Box:
     def wrt(self, *args: str) -> Tuple[int, str, str]:
         """The installed wrt helper (wrt status, use, killswitch ...), run with the box's shell."""
         return self._run([*SHELL, str(self.root / "usr/local/sbin/wrt"), *args])
+
+
+def payload_tunnels(payload: str) -> List[Tuple[str, str, str]]:
+    """TUNNELS as router.sh's sync splits it: "@@@ <tunnel> <description>" lines, each followed
+    by its config; (tunnel, description, config) for each, as wrt-ctl renders them from."""
+    out: List[Tuple[str, str, str]] = []
+    for line in payload.splitlines(True):
+        m = re.match(r"@@@ (wg_[a-z0-9_]+)(?: (.*))?$", line.rstrip("\n"))
+        if m:
+            out.append((m.group(1), m.group(2) or "", ""))
+        elif line.startswith("@@@ "):
+            out.append(("", "", ""))                 # a name the box ignores: so are its lines
+        elif out:
+            out[-1] = (out[-1][0], out[-1][1], out[-1][2] + line)
+    return [t for t in out if t[0]]
 
 
 def _q(v: str) -> str:

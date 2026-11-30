@@ -1,0 +1,27 @@
+--- wireless
+wireless.radio0=wifi-device
+wireless.radio0.band='2g'
+wireless.radio1=wifi-device
+wireless.radio1.band='5g'
+wireless.owrt_ap_1_radio1=wifi-iface
+wireless.owrt_ap_1_radio1.device='radio1'
+wireless.owrt_ap_1_radio1.mode='ap'
+wireless.owrt_ap_1_radio1.network='lan'
+wireless.owrt_ap_1_radio1.ssid='home'
+wireless.owrt_ap_1_radio1.encryption='psk2'
+wireless.owrt_ap_1_radio1.key='12345678'
+wireless.owrt_ap_2_radio1=wifi-iface
+wireless.owrt_ap_2_radio1.device='radio1'
+wireless.owrt_ap_2_radio1.mode='ap'
+wireless.owrt_ap_2_radio1.network='lan'
+wireless.owrt_ap_2_radio1.ssid='guest'
+wireless.owrt_ap_2_radio1.encryption='none'
+wireless.owrt_ap_2_radio1.disabled='1'
+--- travelmate
+travelmate.global=travelmate
+--- network
+network.lan=interface
+network.lan.device='br-lan'
+network.wan=interface
+--- service calls (the last step, but its detached restart)
+--- notes

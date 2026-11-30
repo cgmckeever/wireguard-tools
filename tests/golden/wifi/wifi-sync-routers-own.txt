@@ -1,0 +1,49 @@
+--- wireless
+wireless.radio0=wifi-device
+wireless.radio0.band='2g'
+wireless.radio1=wifi-device
+wireless.radio1.band='5g'
+wireless.trm_uplink4=wifi-iface
+wireless.trm_uplink4.device='radio0'
+wireless.trm_uplink4.mode='sta'
+wireless.trm_uplink4.ssid='Bespin'
+wireless.trm_uplink4.network='wwan'
+wireless.trm_uplink4.disabled='0'
+wireless.owrt_sta_1_radio1=wifi-iface
+wireless.owrt_sta_1_radio1.device='radio1'
+wireless.owrt_sta_1_radio1.mode='sta'
+wireless.owrt_sta_1_radio1.network='wwan'
+wireless.owrt_sta_1_radio1.ssid='Bespin'
+wireless.owrt_sta_1_radio1.encryption='sae-mixed'
+wireless.owrt_sta_1_radio1.key='correct-horse'
+wireless.owrt_sta_1_radio1.disabled='1'
+--- travelmate
+travelmate.global=travelmate
+travelmate.global.trm_enabled='1'
+travelmate.global.trm_iface='wwan'
+travelmate.global.trm_captive='0'
+travelmate.@uplink[0]=uplink
+travelmate.@uplink[0].device='radio0'
+travelmate.@uplink[0].ssid='Bespin'
+travelmate.@uplink[0].enabled='1'
+travelmate.@uplink[1]=uplink
+travelmate.@uplink[1].device='radio0'
+travelmate.@uplink[1].ssid='MedallionNet'
+travelmate.@uplink[1].enabled='0'
+travelmate.owrt_up_1_radio1=uplink
+travelmate.owrt_up_1_radio1.device='radio1'
+travelmate.owrt_up_1_radio1.ssid='Bespin'
+travelmate.owrt_up_1_radio1.enabled='1'
+--- network
+network.lan=interface
+network.lan.device='br-lan'
+network.wan=interface
+network.wwan=interface
+--- service calls (the last step, but its detached restart)
+init.d/travelmate enable
+--- notes
+0o600 etc/owrt/stations-was
+    trm_uplink4 0
+0o600 etc/owrt/uplinks-was
+    1 radio0 Bespin
+    1 radio0 MedallionNet

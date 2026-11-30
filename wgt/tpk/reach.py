@@ -1,16 +1,20 @@
 """Reaching the puck and the gateway: the puck the first way that answers
 (SSH_LAN, then each gateway's link, then SSH_CLOUDFLARE), the gateway over ssh or
-through wgt-ctl, and puck.sh / gateway.sh streamed to them with their settings."""
+through wgt-ctl, and puck.sh streamed to the puck with its settings; on the gateway its own
+`wgt gateway`, or gateway.sh streamed where its checkout doesn't have that yet."""
 
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 from typing import List, Optional, Tuple
 
+from ..ctl import remote as ctl_remote
 from ..ctl.applctl import step_failed
+from ..errors import WgtError
 from .core import Stop, die, log, private_dir, q
 from .session import Session
 
@@ -158,16 +162,50 @@ class Reach(Session):
         return subprocess.run(argv, stdin=stdin, input=input_text, text=True,
                               stdout=subprocess.PIPE if capture else None, stderr=_devnull(quiet_err))
 
+    def gateway_checkout(self) -> str:
+        """Where the gateway's wireguard-tools checkout would be: a wgt server's login line
+        says (wgt-ctl's own reading of it), anything else the default, /opt/wireguard-tools."""
+        name = self.g["WGT_SERVER"]
+        if name:
+            try:
+                found = [s for s in ctl_remote.servers() if s.name == name]
+            except WgtError:
+                found = []
+            if found:
+                return found[0].dir
+        return ctl_remote.DEF_DIR
+
+    def gateway_wgt(self) -> str:
+        """The gateway's bin/wgt if it has `wgt gateway`, else "" (gateway.sh is streamed, as
+        before: a gateway not yet pulled, or one without wgt). Asked once per run per gateway:
+        `wgt gateway steps` reads and changes nothing and needs no root, and an older wgt fails
+        it ("unknown command")."""
+        where = self.g["WGT_SERVER"] or self.g["GATEWAY_SSH"]
+        if where not in self.has_wgt_gateway:
+            wgt = shlex.quote(f"{self.gateway_checkout()}/bin/wgt")
+            r = self.to("gateway", f"{wgt} gateway steps", capture=True, quiet_err=True, stdin=subprocess.DEVNULL)
+            said = (r.stdout or "").split()
+            self.has_wgt_gateway[where] = wgt if r.returncode == 0 and "link" in said else ""
+        return self.has_wgt_gateway[where]
+
     def run(self, who: str, script: str, *args: str, capture=False, quiet_err=False,
             quiet_out=False) -> Tuple[int, str]:
         """<script> (puck.sh or gateway.sh) there as root, after its settings and ids.sh:
-        (its exit code, its stdout when captured)."""
+        (its exit code, its stdout when captured). On a gateway whose wgt has `wgt gateway`,
+        that instead, with only the settings on stdin: the same steps and printed lines."""
         joined = " ".join(args)
         if self.dry:
             where = self.puck if who == "puck" else self.g["GATEWAY_SSH"]
             if not quiet_err:
                 log(f"[dry-run] on {where}: {script} {joined}")
             return 0, ""
+        quoted = " ".join(q(a) for a in args)
+        wgt = self.gateway_wgt() if who == "gateway" else ""
+        if wgt:
+            r = self.to(who, f"{AS_ROOT} {wgt} gateway {quoted}", input_text=self.sent_vars(),
+                        capture=capture or quiet_out, quiet_err=quiet_err)
+            self.last_step = f"wgt gateway {args[0] if args else ''}".rstrip() + f" on the {who}"
+            return r.returncode, (r.stdout or "") if capture else ""
         parts = [os.path.join(self.here, "ids.sh")]
         if who == "puck":
             target = self.puck_target()
@@ -180,7 +218,6 @@ class Reach(Session):
         for part in parts:
             with open(part, encoding="utf-8") as f:
                 text += f.read()
-        quoted = " ".join(q(a) for a in args)
         r = self.to(who, f"{AS_ROOT} sh -s -- {quoted}", input_text=text, capture=capture or quiet_out,
                     quiet_err=quiet_err)
         self.last_step = f"{script} {args[0] if args else ''}".rstrip() + f" on the {who}"

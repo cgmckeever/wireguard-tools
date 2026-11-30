@@ -66,6 +66,7 @@ class Session:
         # How the puck is reached: set once per run by pick_puck.
         self.puck = self.puck_route = self.puck_hop = self.puck_gateway = self.puck_via = ""
         self.target = ""                          # what the puck runs (reach.puck_target)
+        self.has_wgt_gateway: Dict[str, str] = {}  # per gateway: its bin/wgt with `wgt gateway`, or "" (reach)
         self.reset_gateway_state()
 
     # --- state ---

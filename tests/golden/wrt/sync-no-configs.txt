@@ -19,5 +19,5 @@ ssh root@r1.lan ()
 ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c '[ -d /www/luci-static ] || exit 0; rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload'
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh sync  [DEVICE='r1']
+  on root@r1.lan: router.sh sync  [DEVICE='r1' UCI_BATCH='set firewall.wr_block_up=rule TUNNEL_BATCH='set firewall.wr_devnet_ssh=rule]
 --- files

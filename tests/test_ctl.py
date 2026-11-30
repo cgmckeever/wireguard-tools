@@ -642,7 +642,8 @@ def test_a_server_cant_be_named_after_a_command(name):
 
 def test_every_wgt_command_can_be_reached_from_ctl():
     from wgt import cli
-    assert set(remote.WGT_COMMANDS) == set(cli.COMMANDS) - {"watchdog", "debug"}
+    # gateway: tpk-ctl's, with its settings on stdin, not a command for a server word
+    assert set(remote.WGT_COMMANDS) == set(cli.COMMANDS) - {"watchdog", "debug", "gateway"}
 
 
 def test_the_reserved_command_names_match_the_commands():

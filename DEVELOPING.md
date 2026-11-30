@@ -22,17 +22,22 @@ wgt/                      the package (Python 3.8+, standard library only)
                           delivery (tunnels.py; plan() is its pure part)
   tpk/                    tpk-ctl, tunnel-puck from your own machine: its names, the store's paths and ids.sh's numbers (core.py, which
                           re-exports ctl/applctl.py's shared pieces for its modules),
-                          the run's state and settings checks (session.py), reaching the puck and gateways (reach.py),
+                          the run's state and settings checks (session.py), reaching the puck and gateways (reach.py:
+                          a gateway whose checkout answers `wgt gateway steps` runs `wgt gateway <step>` with only the
+                          settings on stdin, any other gets ids.sh and gateway.sh streamed after them),
                           the commands (gateway_cmds.py, puck_cmds.py, status.py). Pinned by tests/test_tpk_parity.py.
-                          What runs on the puck and the gateway stays shell (appliances/tunnel-puck/scripts/): ids.sh, the one
-                          home of a link's names and numbers (tpk-ctl asks it with sh); puck.sh's steps, on
+                          What runs on the puck and the gateway stays shell (appliances/tunnel-puck/scripts/; gateway.sh
+                          for gateways not yet pulled, until every one has `wgt gateway`): ids.sh, the one
+                          home of a link's names and numbers (tpk-ctl and `wgt gateway` ask it with sh); puck.sh's steps, on
                           puck-lib.sh (shared) and one target per OS, puck-<target>.sh (the functions puck-lib.sh
                           lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own.
                           On OpenWrt, appliances/routers/openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share;
                           tunnel-puck-port and luci/ (the Tunnel Puck page) are installed there too.
                           tests/test_tpk_settings.py pins the settings files' reading
   wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing, laid out as tpk/ is: its names, the store's paths,
-                          the tunnels' names, key fingerprints and config checks (core.py), the run's router: settings, ssh,
+                          the tunnels' names, key fingerprints and config checks (core.py), a sync's firewall and routing
+                          rules and its tunnels as uci batches that router.sh applies (rules.py; tests/golden/router/
+                          pins what a box ends up with), the run's router: settings, ssh,
                           router.sh, installing (session.py), the commands (commands.py), status's table (status.py), usage
                           and dispatch (__init__.py). It imports nothing of tpk/: what they share is ctl/applctl.py and
                           ctl/applwifi.py. appliances/routers/openwrt/scripts/: router.sh (its steps, after openwrt-lib.sh), the wrt
@@ -46,7 +51,7 @@ wgt/                      the package (Python 3.8+, standard library only)
   rules.py                routing, NAT and firewall lines (wg0 PostUp/PostDown, WARP, jumps, static addresses)
   render.py               wg0.conf, warp.conf, px/wx, client configs, templates
   system.py               Runner (commands, dry-run, journal and the history file), FakeRunner,
-                          Files (writes with backups), marker files
+                          Files (writes with backups; put, without: files not the server's), marker files
   live.py                 read-only queries: handshakes, rules, tables, units, Cloudflare's trace
   ops.py                  shared operations: lock, confirm, setup checks, state, endpoint, wg0.conf,
                           peers, the client/exit databases, subcommand dispatch
@@ -58,6 +63,8 @@ wgt/                      the package (Python 3.8+, standard library only)
   devices.py              static device addresses and groups: numbers, `wgt device`'s other verbs, the watchdog's rules
   exits.py                `wgt jump` (alias `exit`) and `wgt tunnel test`: bringing a jump up/down, probing it
   checks.py               test, status, summary
+  gateway.py              `wgt gateway`: tunnel-puck's gateway side (the link a puck dials, its routing and kill
+                          switch), settings on stdin; gateway.sh's port, pinned to its files by tests/golden/gateway/
   results.py              PASS/FAIL counts shared by `test` and `jump test`
   watchdog.py             the watchdogs (the jump watchdog's rule is the pure `decide`)
   ui.py                   ages, prompts, numbered menus, the clients table's columns
@@ -102,6 +109,8 @@ is per device, not per config, so it lives in `devices.db`.
   (`system.write_private`: no change copy on every write, only an explicit one
   before `--new-server-keys` replaces them; rollback reads the state rather
   than restoring it), and marker files in /run (`Files.write_marker`, which a dry run skips).
+  `wgt gateway`'s files (a puck's link) aren't the server's: `Files.put` writes them beside and
+  renames, with no change copy, so rollback neither restores nor removes them.
 - Changing commands hold the lock (`ops.take_lock`), which the jump and device
   watchdogs skip their runs for, so a person's answer never waits under it. A
   command that asks first calls `ops.lock_unless_asking` where it would have
