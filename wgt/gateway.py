@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from .ctx import Args
 
 STEPS = ("pick", "link", "test", "clients", "undo")
-USAGE = "wgt gateway pick|link|test|clients|undo  (settings on stdin: KEY='value' lines)"
+USAGE = "wgt gateway pick|link|test|clients|undo  (settings on stdin: KEY='value' lines) | steps"
 SCRIPTS = os.path.join(REPO_DIR, "appliances", "tunnel-puck", "scripts")
 WGT = os.path.join(REPO_DIR, "bin", "wgt")     # this checkout's: test asks it for the jumps
 FIRST_PORT = 51821
@@ -647,7 +647,13 @@ def run(args: Args, words: List[str], stdin: Optional[TextIO] = None, runner: Op
         paths: Optional[Paths] = None, emit: Optional[Callable[[str], None]] = None,
         clock: Callable[[], float] = time.time) -> int:
     """`wgt gateway <step>`, from cli.main: no server state loaded (a gateway needn't be set
-    up as a wgt server), stdout kept for the step's result. Tests pass the rest."""
+    up as a wgt server), stdout kept for the step's result. Tests pass the rest.
+    `wgt gateway steps` lists the steps, and needs neither root nor settings: tpk-ctl asks it
+    to tell a gateway whose wgt has this command from one it must stream gateway.sh to (an
+    older wgt says "unknown command" and fails), so it changes and reads nothing."""
+    if words == ["steps"]:
+        (emit or (lambda line: print(line, flush=True)))(" ".join(STEPS))
+        return 0
     if not words or words[0] not in STEPS:
         raise WgtError(f"usage: {USAGE}")
     if words[1:]:

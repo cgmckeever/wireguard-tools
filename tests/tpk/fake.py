@@ -8,6 +8,8 @@ $FAKE_DIR/calls.log, and replies come from $FAKE_DIR/replies.json:
    "wgt": {"<args, space-joined, prefix>": [stdout, rc]},
    "cmd": {"<substring of a remote command>": [stdout, rc]}}
 
+`wgt gateway <step>` (a gateway whose wgt has it) is answered from "script" too, as gateway.sh.
+
 The log names what ran, never the streamed scripts' text: for a script, which one,
 its step, and the settings sent ahead of it."""
 
@@ -57,11 +59,33 @@ def script_run(where, remote, data):
     return rc
 
 
+def wgt_gateway_run(where, remote, data):
+    """`wgt gateway <step>` with its settings on stdin: logged as a script is, and answered with
+    gateway.sh's replies (its printed lines are the same). Anything on stdin but settings (a
+    script streamed after them) is logged, so a test sees it."""
+    step = " ".join(shlex.split(remote.split(" gateway ", 1)[1])).strip()
+    wgt = re.search(r"(\S*/bin/wgt)'? gateway ", remote).group(1).lstrip("'")
+    sent, other = [], 0
+    for line in data.splitlines():
+        m = re.match(r"([A-Z_0-9]+)=(.*)$", line)
+        if not m:
+            other += 1
+        elif m.group(2) not in ("''", ""):
+            sent.append(line)
+    log(f"{where}: {wgt} gateway {step}" + (f"  [{' '.join(sent)}]" if sent else "")
+        + (f"  (+{other} lines that aren't settings)" if other else ""))
+    out, rc = lookup(replies()["script"], f"gateway.sh {step}", prefix=True)
+    sys.stdout.write(out)
+    return rc
+
+
 def remote_command(where, words):
     """A command run on the puck or the gateway (not a script)."""
     remote = " ".join(words)
     if " sh -s -- " in remote:
         return script_run(where, remote, sys.stdin.read())
+    if re.search(r"/bin/wgt'? gateway (?!steps)", remote):
+        return wgt_gateway_run(where, remote, sys.stdin.read())
     if "/usr/local/sbin/tunnel-puck-exit.new" in remote:
         data = sys.stdin.read()
         rules = "iptables" if "iptables -t" in data else "nft" if "nft add" in data else "?"

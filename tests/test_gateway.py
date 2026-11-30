@@ -407,3 +407,12 @@ def test_wgt_gateway_is_a_command_that_needs_root(capsys, monkeypatch):
     assert cli.main(["gateway", "pick"]) == 1
     assert "ERROR: must run as root" in capsys.readouterr().err
     assert "gateway pick|link|test|clients|undo" in cli.USAGE
+
+
+def test_steps_lists_them_without_root_settings_or_stdin(monkeypatch):
+    """tpk-ctl asks `wgt gateway steps` to tell a gateway with this command from one it streams
+    gateway.sh to: it needs no root and reads no stdin (a closed one, as tpk-ctl gives it)."""
+    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+    out: list = []
+    assert gateway.run(Args(), ["steps"], stdin=io.StringIO(), emit=out.append) == 0
+    assert out == ["pick link test clients undo"]

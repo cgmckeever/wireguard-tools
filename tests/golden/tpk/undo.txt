@@ -21,11 +21,15 @@ wgt-ctl boba client remove home-l.mac --yes
 wgt-ctl boba jump remove home --yes
 wgt-ctl boba jump remove home-l --yes
 wgt-ctl boba ssh
+  on boba: /opt/wireguard-tools/bin/wgt gateway steps
+wgt-ctl boba ssh
   on boba: gateway.sh undo  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 ssh pi@home.local ()
   on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
 ssh pi@home.local ()
   on pi@home.local: puck.sh undo-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+ssh root@vps.test ()
+  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway steps
 ssh root@vps.test ()
   on root@vps.test: gateway.sh undo  [PUCK_NAME='home' GATEWAY_NAME='vps' GATEWAY_HOST='vps.test' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
 ssh pi@home.local ()

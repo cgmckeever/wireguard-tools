@@ -266,7 +266,8 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
 
 - **One command does the work:** `bin/tpk-ctl`, run on your computer from the
   checkout's top folder (as every command here is written). It ssh-es to the puck and the
-  gateway and runs `puck.sh` and `gateway.sh` there. `bin/tpk-ctl` with no arguments lists
+  gateway and runs `puck.sh` there, and on the gateway `wgt gateway` (or `gateway.sh`, on a
+  gateway whose wireguard-tools checkout doesn't have that command yet). `bin/tpk-ctl` with no arguments lists
   its commands.
 - **Each puck has a name, `<puck>`:** it's an appliance, and its settings live outside
   this repo, in `~/wg-tunnels/fleet/appliances/<puck>/puck/` (`$WG_CONFIG_HOME`, the
@@ -1053,7 +1054,8 @@ and `appliances/tunnel-puck/scripts/` (on OpenWrt, also
 |---|---|
 | `bin/tpk-ctl` | on your computer: the management script, the one you run |
 | `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
-| `scripts/gateway.sh` | on the gateway, as root, sent by `tpk-ctl` after `ids.sh` (likewise) |
+| `bin/wgt gateway <step>` | on the gateway, as root, from its own wireguard-tools checkout (a wgt server's login line names it; else `/opt/wireguard-tools`): `tpk-ctl` sends only the settings, on stdin. It asks `wgt gateway steps` first, once a run |
+| `scripts/gateway.sh` | the same steps, for a gateway without `wgt gateway`: sent by `tpk-ctl` after `ids.sh` (the top says how to run it by hand) |
 | `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |
 | `scripts/tunnel-puck-port` | installed on an OpenWrt puck: the ethernet (one port: LAN or uplink; two: the wan port the uplink or a LAN port), and an uplink network into the wan zone |
 | `scripts/luci/` | installed on an OpenWrt puck with LuCI: the Tunnel Puck page |

@@ -10,6 +10,8 @@ $ TPK_YES=1 tpk-ctl home gateway remove vps
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh root@vps.test ()
+  on root@vps.test: /opt/wireguard-tools/bin/wgt gateway steps
+ssh root@vps.test ()
   on root@vps.test: gateway.sh undo  [PUCK_NAME='home' GATEWAY_NAME='vps' GATEWAY_HOST='vps.test' TPK_ROUTING='tpk' WG_IF='wg0' JUMP_CODE='home' CLIENT_IPS='10.20.30.50 10.20.30.51']
 --- files
 store/fleet/appliances/home/puck/gateways/vps.conf: removed
