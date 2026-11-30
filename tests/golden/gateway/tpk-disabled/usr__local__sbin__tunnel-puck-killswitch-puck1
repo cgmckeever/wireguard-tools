@@ -1,5 +1,5 @@
 #!/bin/sh
-# tunnel-puck-killswitch-puck1 up|down (written by gateway.sh link, for the puck puck1): puck-exit clients never
+# tunnel-puck-killswitch-puck1 up|down (written by wgt gateway link, for the puck puck1): puck-exit clients never
 # fall back to the gateway's own IP, and their IPv6 is blocked (the link is IPv4 only).
 case "$1" in
 up)

@@ -300,7 +300,7 @@ class Gateway:
 
     def wgt_conf(self) -> str:
         return f"""\
-# tunnel-puck: the link the puck dials (written by gateway.sh link; not wgt's)
+# tunnel-puck: the link the puck dials (written by wgt gateway link; not wgt's)
 [Interface]
 Address = {self.GATEWAY_LINK}/30
 ListenPort = {self.s['PUCK_PORT']}
@@ -332,7 +332,7 @@ AllowedIPs = {self.PUCK_LINK}/32
         wg, gw, pk, t, prio = self.wg_if, self.GATEWAY_LINK, self.PUCK_LINK, self.TABLE, self.PRIO_ROUTE
         routes = "".join(f"PostUp = ip route replace {n} dev {wg} table {t}\n" for n in nets)
         text = f"""\
-# tunnel-puck: the link the puck dials, and the clients routed through it (written by gateway.sh link)
+# tunnel-puck: the link the puck dials, and the clients routed through it (written by wgt gateway link)
 [Interface]
 Address = {gw}/30
 ListenPort = {self.s['PUCK_PORT']}
@@ -401,7 +401,7 @@ AllowedIPs = 0.0.0.0/0
                 down += f"{fam} rule del {rule} 2>/dev/null || true\n"
         script = f"""\
 #!/bin/sh
-# {self.KILL_NAME} up|down (written by gateway.sh link, for the puck {self.s['PUCK_NAME']}): puck-exit clients never
+# {self.KILL_NAME} up|down (written by wgt gateway link, for the puck {self.s['PUCK_NAME']}): puck-exit clients never
 # fall back to the gateway's own IP, and their IPv6 is blocked (the link is IPv4 only).
 case "$1" in
 up)
