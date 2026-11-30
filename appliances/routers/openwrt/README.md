@@ -110,19 +110,22 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
 
 ## In LuCI
 
-- **Services > WireGuard Routing:** each tunnel with its path (LAN → bossk → WARP, or
-  LAN → dengar → Proton Chicago, IL (chi-us) → WARP: the server, its jump by its label
-  and code, WARP, so a jump's [label](../../../README.md#jumps) is best its provider
-  then its place; a provider's own config by its file's name, LAN → proton
-  (chicago-US-IL-802); the config's name when you point at it), its state, last handshake and
-  traffic (received, sent, how long it's been up, its address, as Network > Interfaces
-  shows them),
-  one button for each: **Stop** on the one that's up (no tunnel up after), **Start** on the
-  others (it comes up, and the one up goes down), and the kill switch with its
-  button (on: all traffic required through WireGuard; off: traffic is not required
-  through WireGuard). Switch tunnels here, not under Network > Interfaces: starting one
-  there doesn't take the others down, and the router loses track of the one in use.
-  A command that fails stays on the page in red, with what the router said.
+- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch.
+  - **Each tunnel's row:** its path, state, last handshake and traffic (received, sent,
+    how long it's been up, its address, as Network > Interfaces shows them).
+  - **The path:** the server, its jump by its label and code, WARP, so a jump's
+    [label](../../../README.md#jumps) is best its provider then its place; a provider's
+    own config by its file's name; the config's name when you point at it:
+    - LAN → bossk → WARP
+    - LAN → dengar → Proton Chicago, IL (chi-us) → WARP
+    - LAN → proton (chicago-US-IL-802)
+  - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down.
+  - **Stop:** on the one that's up. No tunnel is up after.
+  - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
+    is not required through WireGuard.
+  - **Switch tunnels here, not under Network > Interfaces:** starting one there doesn't
+    take the others down, and the router loses track of the one in use.
+  - **Errors:** a command that fails stays on the page in red, with what the router said.
 - **The page's Stop and Startup's Stop differ.** The page's **Stop** (`use none`) forgets
   the tunnel: none comes up at boot, or with Startup's Start, until a **Start** on the page.
   Startup's **Stop** (`wrt down`) keeps it: the page then shows **Start** on it, and Startup's
