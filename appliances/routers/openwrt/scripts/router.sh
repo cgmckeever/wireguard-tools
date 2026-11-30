@@ -154,41 +154,8 @@ conf_problem() {
     return 0
 }
 
-apply_tunnel() {
-    i="$1" f="$2" p="$1_peer"
-    before=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
-    uci -q delete "network.$i" || true
-    uci -q delete "network.$p" || true
-    uci set "network.$i=interface"
-    uci set "network.$i.proto=wireguard"
-    uci set "network.$i.auto=0"                   # wrt use (and wrt-tunnel at boot) brings one up
-    # Keys through uci batch's stdin (printf is the shell's own), never a command line.
-    printf "set network.%s.private_key='%s'\n" "$i" "$(val "$f" PrivateKey)" | uci batch >/dev/null
-    for a in $(vals "$f" Address); do uci add_list "network.$i.addresses=$a"; done
-    for d in $(vals "$f" DNS); do uci add_list "network.$i.dns=$d"; done
-    v=$(val "$f" MTU); [ -z "$v" ] || uci set "network.$i.mtu=$v"
-    uci set "network.$p=wireguard_$i"
-    desc=$(cat "${f%.conf}.desc" 2>/dev/null || true)
-    uci set "network.$p.description=wrt: ${desc:-$i}"
-    uci set "network.$p.public_key=$(val "$f" PublicKey)"
-    v=$(val "$f" PresharedKey); [ -z "$v" ] || printf "set network.%s.preshared_key='%s'\n" "$p" "$v" | uci batch >/dev/null
-    v=$(val "$f" Endpoint)
-    if [ -n "$v" ]; then
-        h=${v%:*}; h=${h#[}; h=${h%]}                 # an IPv6 endpoint is [address]:port
-        uci set "network.$p.endpoint_host=$h"; uci set "network.$p.endpoint_port=${v##*:}"
-    fi
-    for a in $(vals "$f" AllowedIPs); do uci add_list "network.$p.allowed_ips=$a"; done
-    # Its routes go into wrt's own table, not the main one: the main table (the uplink's
-    # default route, the router's own traffic, the tunnel's way to its server) is never
-    # touched, and the LAN's rule (wr_lan) sends only the LAN's traffic into the table.
-    uci set "network.$p.route_allowed_ips=1"
-    uci set "network.$i.ip4table=$TABLE"
-    uci set "network.$i.ip6table=$TABLE"
-    v=$(val "$f" PersistentKeepalive); [ -z "$v" ] || uci set "network.$p.persistent_keepalive=$v"
-    after=$(uci -q show "network.$i" || true; uci -q show "network.$p" || true)
-    uci -q get firewall.wr_tun_zone.network | tr ' ' '\n' | grep -qx "$i" || { uci add_list "firewall.wr_tun_zone.network=$i"; FW_CHANGED=1; }
-    [ "$before" = "$after" ] || { log "tunnel $i: ${desc:-$i}"; CHANGED_TUNNELS="$CHANGED_TUNNELS $i"; }
-}
+# tunnel_now <tunnel>: its sections as uci has them (to tell whether the batch changed it).
+tunnel_now() { uci -q show "network.$1" || true; uci -q show "network.$1_peer" || true; }
 
 drop_tunnel() {
     # Up, or on its way (pending): as the helper's coming(), so one mid-ifup goes down too.
@@ -218,7 +185,7 @@ do_sync() {
     elif [ -z "${WRT_LOCKED:-}" ]; then
         log "WARN: no flock here: sync runs without the helper's lock (a use at the same time could race it)"
     fi
-    need UCI_BATCH                   # wrt-ctl's rules (rules)
+    need UCI_BATCH TUNNEL_BATCH      # wrt-ctl's rules (rules) and tunnels
     pkg_add wireguard-tools kmod-wireguard
     has_proto wireguard || die "netifd doesn't have WireGuard yet: run wrt-ctl init (it restarts the network once), then this again"
     mkdir -p "$DIR/tunnels"; chmod 700 "$DIR" "$DIR/tunnels"
@@ -245,6 +212,8 @@ do_sync() {
     for t in $wanted; do
         why=$(conf_problem "$DIR/tunnels/$t.conf.new")
         [ -z "$why" ] || { rm -f "$DIR"/tunnels/*.new; die "the config for $t won't do: $why (nothing was changed)"; }
+        printf '%s\n' "$TUNNEL_BATCH" | grep -qx "set network.$t=interface" \
+            || { rm -f "$DIR"/tunnels/*.new; die "wrt-ctl's tunnels don't include $t (nothing was changed)"; }
     done
     # From here, a stop before the commits takes back what uci has staged (network, firewall):
     # a working tunnel isn't left half rebuilt.
@@ -267,25 +236,21 @@ do_sync() {
     restore_lan_wan
     DNS_CHANGED=0
     dns_mark
+    # The tunnels as wrt-ctl rendered them (TUNNEL_BATCH, wgt/wrt/rules.py: each one's sections
+    # written whole, keys and all, its place in wr_tun, the device network's ssh and ping).
+    # What stays here is what the router has now: which tunnel changed (the one in use comes
+    # up again), and which of its tunnels go (drop_tunnel: one that's up goes down first).
     CHANGED_TUNNELS=""
-    for t in $wanted; do apply_tunnel "$t" "$DIR/tunnels/$t.conf"; done
+    for t in $wanted; do eval "was_$t=\$(tunnel_now $t)"; done
+    printf '%s\n' "$TUNNEL_BATCH" | uci batch >/dev/null
+    for t in $wanted; do
+        eval "was=\$was_$t"
+        [ "$was" = "$(tunnel_now "$t")" ] && continue
+        desc=$(cat "$DIR/tunnels/$t.desc" 2>/dev/null || true)
+        log "tunnel $t: ${desc:-$t}"; CHANGED_TUNNELS="$CHANGED_TUNNELS $t"
+    done
     for t in $(tunnels); do
         case " $wanted " in *" $t "*) ;; *) drop_tunnel "$t" ;; esac
-    done
-    # The device network (# device-network: in the configs): ssh and ping into the router
-    # through a tunnel, as wgt's other devices reach each other.
-    net=$(sed -n 's/^# device-network: //p' "$DIR"/tunnels/*.conf 2>/dev/null | head -n 1)
-    for r in "wr_devnet_ssh tcp 22" "wr_devnet_ping icmp -"; do
-        set -- $r
-        uci -q delete "firewall.$1" || true
-        [ -n "$net" ] || continue
-        uci set "firewall.$1=rule"
-        uci set "firewall.$1.name=wrt: $2 from the device network"
-        uci set "firewall.$1.src=wr_tun"
-        uci set "firewall.$1.src_ip=$net"
-        uci set "firewall.$1.proto=$2"
-        if [ "$3" = - ]; then uci set "firewall.$1.icmp_type=echo-request"; else uci set "firewall.$1.dest_port=$3"; fi
-        uci set "firewall.$1.target=ACCEPT"
     done
     if [ "$fw_was" = "$(uci -q show firewall || true)" ]; then uci revert firewall; FW_CHANGED=0
     else FW_CHANGED=1; fi
@@ -430,7 +395,7 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${AP_LIST:=}" "${AP_SSID:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
-    : "${UCI_BATCH:=}"
+    : "${UCI_BATCH:=}" "${TUNNEL_BATCH:=}"
     FW_CHANGED=0
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in

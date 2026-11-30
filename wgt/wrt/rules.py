@@ -1,12 +1,15 @@
-"""The firewall and routing rules a router's sync gives it, rendered here as one `uci batch`
-script (UCI_BATCH) that router.sh applies as it is: the kill switch's two rules (wr_tun_ok,
-wr_block, the firewall's first two), and the rules that send the LAN's traffic and the
-router's own DNS to wrt's table (wr_lan, wr_lan6, wr_dns, wr_dns6).
+"""What a router's sync gives it, rendered here as two `uci batch` scripts that router.sh
+applies as they are. UCI_BATCH: the kill switch's two rules (wr_tun_ok, wr_block, the
+firewall's first two), and the rules that send the LAN's traffic and the router's own DNS to
+wrt's table (wr_lan, wr_lan6, wr_dns, wr_dns6). TUNNEL_BATCH: each tunnel's interface and
+peer, written whole from its config (keys too: the batch goes over ssh's stdin, as the
+configs do), its place in the zone wr_tun, and the device network's ssh and ping rules.
 
-Deterministic and state-free: the same script for every router, so it's golden-tested
-(tests/golden/router/batch.txt), and what the box ends up with is pinned by
-tests/golden/router/. Every delete is preceded by a set of the same thing, so no line can
-fail whatever the box has (uci batch's handling of a failed line isn't relied on).
+Deterministic: UCI_BATCH is the same for every router and TUNNEL_BATCH follows from the
+configs alone, so both are golden-tested (tests/golden/router/batch.txt, tunnel-batch.txt),
+and what the box ends up with is pinned by tests/golden/router/. Every delete is preceded by
+a set of the same thing, so no line can fail whatever the box has (uci batch's handling of a
+failed line isn't relied on).
 
 What stays on the box, and why:
 - the kill switch's state (wr_block's `enabled`): the wrt helper switches it under its own
@@ -14,8 +17,11 @@ What stays on the box, and why:
   batch; rendered here it could be stale by the time it lands;
 - the comparison of the firewall before and after (no change: no commit, no reload) and the
   DNS mark's nftables file, which fw4 includes itself;
-- the tunnels (apply_tunnel, drop_tunnel): what the router has now (ifdown of one that's up,
-  the tunnel in use) is the box's to see.
+- which of the router's tunnels go (drop_tunnel: one that's up goes down first, and the
+  tunnel in use becomes none) and whether a tunnel changed (the one in use comes up again):
+  what the router has now is the box's to see;
+- its guards, which stop a sync before anything is touched: a wg_* that isn't wrt's, a
+  config that won't do, a tunnel sent without its sections.
 
 wrt's table and DNS mark are router.sh's TABLE and MARK, read from it: one home for each."""
 
@@ -84,4 +90,85 @@ def rules_batch(scripts: str) -> str:
         lines += [f"set {ref}.{k}={_q(v)}" for k, v in opts]
         for k in unwanted:
             lines += [f"set {ref}.{k}=x", f"delete {ref}.{k}"]
+    return "".join(x + "\n" for x in lines)
+
+
+# --- the tunnels (TUNNEL_BATCH) ---
+
+def val(text: str, key: str) -> str:
+    """router.sh's val: <key>'s first value (`key = value` at a line's start), trailing space trimmed."""
+    for line in text.replace("\r", "").splitlines():
+        m = re.match(rf"{re.escape(key)} *= *(.*)$", line)
+        if m:
+            return m.group(1).rstrip()
+    return ""
+
+
+def vals(text: str, key: str) -> List[str]:
+    """router.sh's vals: every value of every <key> line, comma lists split."""
+    out: List[str] = []
+    for line in text.replace("\r", "").splitlines():
+        m = re.match(rf"{re.escape(key)} *= *(.*)$", line)
+        if m:
+            out += [x.strip(" ") for x in m.group(1).split(",") if x.strip(" ")]
+    return out
+
+
+DEVNET = (("wr_devnet_ssh", "tcp", "22"), ("wr_devnet_ping", "icmp", "-"))
+
+
+def tunnel_lines(name: str, desc: str, conf: str, table: str) -> List[str]:
+    """One tunnel's interface and peer, written whole (in the order uci then keeps), and its
+    place in the zone wr_tun. Its routes go into wrt's own table, never the main one."""
+    i, p = f"network.{name}", f"network.{name}_peer"
+    out = _gone(i, "interface") + _gone(p, f"wireguard_{name}")
+    out += [f"set {i}=interface", f"set {i}.proto=wireguard",
+            f"set {i}.auto=0",                       # wrt use (and wrt-tunnel at boot) brings one up
+            f"set {i}.private_key={_q(val(conf, 'PrivateKey'))}"]
+    out += [f"add_list {i}.addresses={_q(a)}" for a in vals(conf, "Address")]
+    out += [f"add_list {i}.dns={_q(d)}" for d in vals(conf, "DNS")]
+    if val(conf, "MTU"):
+        out.append(f"set {i}.mtu={_q(val(conf, 'MTU'))}")
+    out += [f"set {p}=wireguard_{name}", f"set {p}.description={_q('wrt: ' + (desc or name))}",
+            f"set {p}.public_key={_q(val(conf, 'PublicKey'))}"]
+    if val(conf, "PresharedKey"):
+        out.append(f"set {p}.preshared_key={_q(val(conf, 'PresharedKey'))}")
+    endpoint = val(conf, "Endpoint")
+    if endpoint:
+        host = endpoint.rsplit(":", 1)[0] if ":" in endpoint else endpoint
+        host = host[1:] if host.startswith("[") else host           # an IPv6 endpoint is [address]:port
+        host = host[:-1] if host.endswith("]") else host
+        out += [f"set {p}.endpoint_host={_q(host)}", f"set {p}.endpoint_port={_q(endpoint.rsplit(':', 1)[-1])}"]
+    out += [f"add_list {p}.allowed_ips={_q(a)}" for a in vals(conf, "AllowedIPs")]
+    out += [f"set {p}.route_allowed_ips=1", f"set {i}.ip4table={table}", f"set {i}.ip6table={table}"]
+    if val(conf, "PersistentKeepalive"):
+        out.append(f"set {p}.persistent_keepalive={_q(val(conf, 'PersistentKeepalive'))}")
+    # Once in the zone's list, at its end: added, then every copy taken out, then added (no
+    # line can fail, and a second sync leaves the list as it was).
+    zone = "firewall.wr_tun_zone.network"
+    out += [f"add_list {zone}={name}", f"del_list {zone}={name}", f"add_list {zone}={name}"]
+    return out
+
+
+def tunnel_batch(tunnels: List[Tuple[str, str, str]], scripts: str) -> str:
+    """The uci batch for a sync's tunnels (name, description, config), in name order as the
+    router lists its copies, and the device network's way in: ssh and ping into the router
+    through a tunnel (the first config's `# device-network:`), as wgt's devices reach each other.
+    Which of the router's own tunnels go is the box's (drop_tunnel): what it has now is live."""
+    table = router_constant(scripts, "TABLE")
+    lines: List[str] = []
+    ordered = sorted(tunnels, key=lambda t: t[0].encode())
+    for name, desc, conf in ordered:
+        lines += tunnel_lines(name, desc, conf, table)
+    net = next((m.group(1) for _, _, conf in ordered
+                for m in [re.search(r"^# device-network: (.*)$", conf, re.M)] if m), "")
+    for sec, proto, port in DEVNET:
+        ref = f"firewall.{sec}"
+        lines += _gone(ref, "rule")
+        if not net:
+            continue
+        lines += [f"set {ref}=rule", f"set {ref}.name={_q(f'wrt: {proto} from the device network')}",
+                  f"set {ref}.src=wr_tun", f"set {ref}.src_ip={_q(net)}", f"set {ref}.proto={proto}"]
+        lines.append(f"set {ref}.icmp_type=echo-request" if port == "-" else f"set {ref}.dest_port={port}")
+        lines.append(f"set {ref}.target=ACCEPT")
     return "".join(x + "\n" for x in lines)

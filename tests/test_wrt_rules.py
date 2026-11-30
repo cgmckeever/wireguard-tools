@@ -68,3 +68,54 @@ def test_sync_refuses_without_the_batch(tmp_path):
     rc, _, err = b.router("sync", TUNNELS="", UCI_BATCH="")
     assert rc == 1 and "UCI_BATCH is not set" in err
     assert b.get("firewall.wr_block") is None
+
+
+# --- the tunnels (TUNNEL_BATCH) ---
+
+from openwrt.harness import payload_tunnels  # noqa: E402
+from test_box_helpers import VALS, sh  # noqa: E402
+from test_router_golden import TWO  # noqa: E402
+
+from wgt.wrt.rules import tunnel_batch, val, vals  # noqa: E402
+
+
+def test_the_tunnel_batch_is_what_the_golden_says():
+    assert_golden("router", "tunnel-batch.txt", tunnel_batch(payload_tunnels(TWO), str(OPENWRT)))
+
+
+ODD = ("[Interface]\r\nPrivateKey = k1=  \r\nAddress=10.0.0.2/32 ,fd00::2/128,\r\nAddress = 10.0.0.3/32\r\n"
+       "MTU = 1420\t\r\n[Peer]\r\nPublicKey = pk=\r\nPresharedKey = psk=\r\nEndpoint = [2001:db8::1]:51820\r\n"
+       "AllowedIPs=0.0.0.0/0\r\nPersistentKeepaliveX = 9\r\n")
+
+
+@pytest.mark.parametrize("key", ["PrivateKey", "Address", "MTU", "PublicKey", "PresharedKey", "Endpoint",
+                                 "AllowedIPs", "PersistentKeepalive", "DNS"])
+def test_val_and_vals_read_a_config_as_router_sh_does(tmp_path, key):
+    (tmp_path / "t.conf").write_text(ODD, newline="")
+    r = sh(f"val t.conf {key}; echo '--'; vals t.conf {key} || true", *VALS, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    one, _, many = r.stdout.partition("--\n")
+    assert (one.rstrip("\n"), many.splitlines()) == (val(ODD, key), vals(ODD, key))
+
+
+def test_an_ipv6_endpoint_a_preshared_key_and_no_device_network(tmp_path):
+    batch = tunnel_batch([("wg_x", "", ODD)], str(OPENWRT))
+    assert "set network.wg_x_peer.endpoint_host='2001:db8::1'" in batch
+    assert "set network.wg_x_peer.endpoint_port='51820'" in batch
+    assert "set network.wg_x_peer.preshared_key='psk='" in batch
+    assert "set network.wg_x_peer.description='wrt: wg_x'" in batch          # no description: its name
+    assert "persistent_keepalive" not in batch and "src_ip" not in batch     # neither in that config
+    b = fresh_router(tmp_path)
+    b.uci("add firewall zone", "rename firewall.@zone[2]=wr_tun_zone")
+    for _ in range(2):
+        rc, _, err = b._run(["uci", "batch"], stdin=batch)
+        assert rc == 0, err
+    assert b.get("firewall.wr_tun_zone.network") == "wg_x" and b.get("firewall.wr_devnet_ssh") is None
+
+
+def test_sync_refuses_a_tunnel_batch_without_a_tunnel_it_was_sent(tmp_path):
+    b = fresh_router(tmp_path)
+    rc, _, err = b.router("sync", TUNNELS=TWO, TUNNEL_BATCH=tunnel_batch(payload_tunnels(TWO)[:1], str(OPENWRT)))
+    assert rc == 1 and "wrt-ctl's tunnels don't include wg_boba (nothing was changed)" in err
+    assert b.get("network.wg_dengar_wp") is None and b.get("firewall.wr_block") is None
+    assert not list((b.root / "etc/wrt/tunnels").iterdir())                # no config of it kept

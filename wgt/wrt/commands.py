@@ -71,14 +71,19 @@ class WrtCmds(Wrt):
             log(f"no configs in {shown(home.config_dir(self.name))} yet: installing WireGuard Routing "
                 f"without tunnels ({PROG} {self.name} add <server> makes one)")
         self.install()
-        payload = []
+        payload, sent = [], []
         for name, f in tunnels:
             with open(f, encoding="utf-8") as c:
-                payload.append(f"@@@ {name} {description(f)}\n{c.read().rstrip()}\n")
-        self.extra["TUNNELS"] = "".join(payload)       # over ssh's stdin, never a command line
-        self.extra["UCI_BATCH"] = rules.rules_batch(self.scripts)     # the firewall's and routing's rules
+                text = f"{c.read().rstrip()}\n"
+            payload.append(f"@@@ {name} {description(f)}\n{text}")
+            sent.append((name, description(f), text))
+        # Over ssh's stdin, never a command line (keys and all): the configs, the firewall's and
+        # routing's rules, and the tunnels as uci sections.
+        self.extra["TUNNELS"] = "".join(payload)
+        self.extra["UCI_BATCH"] = rules.rules_batch(self.scripts)
+        self.extra["TUNNEL_BATCH"] = rules.tunnel_batch(sent, self.scripts)
         self.must(self.run("sync")[0])
-        self.extra["TUNNELS"] = self.extra["UCI_BATCH"] = ""
+        self.extra["TUNNELS"] = self.extra["UCI_BATCH"] = self.extra["TUNNEL_BATCH"] = ""
 
     def cmd_add(self, args: List[str]) -> None:
         """A config for the router on a wgt server, through wgt-ctl (which delivers it to the
