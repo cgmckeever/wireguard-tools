@@ -1,0 +1,90 @@
+--- network
+network.lan=interface
+network.lan.device='br-lan'
+network.wan=interface
+network.wr_lan=rule
+network.wr_lan.in='lan'
+network.wr_lan.lookup='2600'
+network.wr_lan.priority='2600'
+network.wr_lan6=rule6
+network.wr_lan6.in='lan'
+network.wr_lan6.lookup='2600'
+network.wr_lan6.priority='2600'
+network.wr_dns=rule
+network.wr_dns.mark='0x2600'
+network.wr_dns.lookup='2600'
+network.wr_dns.priority='2599'
+network.wr_dns6=rule6
+network.wr_dns6.mark='0x2600'
+network.wr_dns6.lookup='2600'
+network.wr_dns6.priority='2599'
+network.wg_dengar_wp=interface
+network.wg_dengar_wp.proto='wireguard'
+network.wg_dengar_wp.auto='0'
+network.wg_dengar_wp.private_key='cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA='
+network.wg_dengar_wp.addresses='10.77.1.5/32' 'fd00::5/128'
+network.wg_dengar_wp.dns='1.1.1.1'
+network.wg_dengar_wp.mtu='1280'
+network.wg_dengar_wp.ip4table='2600'
+network.wg_dengar_wp.ip6table='2600'
+network.wg_dengar_wp_peer=wireguard_wg_dengar_wp
+network.wg_dengar_wp_peer.description='wrt: dengar.warp.r1'
+network.wg_dengar_wp_peer.public_key='cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA='
+network.wg_dengar_wp_peer.endpoint_host='dengar.example'
+network.wg_dengar_wp_peer.endpoint_port='51820'
+network.wg_dengar_wp_peer.allowed_ips='0.0.0.0/0' '::/0'
+network.wg_dengar_wp_peer.route_allowed_ips='1'
+network.wg_dengar_wp_peer.persistent_keepalive='25'
+--- firewall
+firewall.wr_tun_ok=rule
+firewall.wr_tun_ok.name='wrt: the LAN into a tunnel'
+firewall.wr_tun_ok.src='lan'
+firewall.wr_tun_ok.dest='wr_tun'
+firewall.wr_tun_ok.proto='all'
+firewall.wr_tun_ok.target='ACCEPT'
+firewall.wr_block=rule
+firewall.wr_block.name='wrt: kill switch, the LAN anywhere but a tunnel'
+firewall.wr_block.src='lan'
+firewall.wr_block.dest='*'
+firewall.wr_block.proto='all'
+firewall.wr_block.target='REJECT'
+firewall.wr_block.enabled='1'
+firewall.@zone[0]=zone
+firewall.@zone[0].name='lan'
+firewall.@zone[1]=zone
+firewall.@zone[1].name='wan'
+firewall.@zone[1].network='wan'
+firewall.@rule[2]=rule
+firewall.@rule[2].name='Allow-Ping'
+firewall.wr_tun_zone=zone
+firewall.wr_tun_zone.name='wr_tun'
+firewall.wr_tun_zone.input='REJECT'
+firewall.wr_tun_zone.output='ACCEPT'
+firewall.wr_tun_zone.forward='REJECT'
+firewall.wr_tun_zone.masq='1'
+firewall.wr_tun_zone.mtu_fix='1'
+firewall.wr_tun_zone.network='wg_dengar_wp'
+firewall.wr_fwd_lan=forwarding
+firewall.wr_fwd_lan.src='lan'
+firewall.wr_fwd_lan.dest='wr_tun'
+firewall.wr_bypass=forwarding
+firewall.wr_bypass.src='lan'
+firewall.wr_bypass.dest='wan'
+firewall.wr_bypass.enabled='0'
+--- service calls (the last step)
+ubus call network reload
+init.d/wrt-tunnel enabled
+init.d/wrt-killswitch enable
+--- files
+0o755 etc/hotplug.d/iface/91-wrt
+0o755 etc/init.d/wrt-killswitch
+0o755 etc/init.d/wrt-tunnel
+enabled etc/rc.d/wrt-killswitch
+enabled etc/rc.d/wrt-tunnel
+0o600 etc/wrt/killswitch
+    on
+0o600 etc/wrt/tunnels/wg_dengar_wp.conf
+0o600 etc/wrt/tunnels/wg_dengar_wp.desc
+    dengar.warp.r1
+0o644 usr/share/nftables.d/chain-pre/mangle_output/91-wrt-dns.nft
+    meta l4proto { tcp, udp } th dport 53 meta mark set 0x2600 comment "wrt: the router's DNS through the tunnel in use"
