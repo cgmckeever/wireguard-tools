@@ -114,7 +114,8 @@ def debian_exit(tmp_path: Path, *calls: str) -> dict:
     (bin_ / "iptables").write_text(IPTABLES_FAKE)
     (bin_ / "iptables").chmod(0o755)
     state = tmp_path / "ipt.json"
-    script = ("set -eu\nPRIVATE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16\n" + EXIT_DEBIAN + "\n"
+    script = (f"set -eu\nPRIVATE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16\nSTATE={tmp_path}/tunnel-puck-exit\n"
+              + EXIT_DEBIAN + "\n"
               + "\n".join(calls) + "\n")
     env = dict(os.environ, PATH=f"{bin_}:{os.environ['PATH']}", IPT_STATE=str(state))
     r = subprocess.run([*SHELL, "-c", script], capture_output=True, text=True, env=env)
@@ -167,13 +168,19 @@ def test_debian_lan_only_exit_reaches_only_its_lan_through_the_map(tmp_path: Pat
 
 def test_debian_exit_up_twice_adds_nothing_and_down_takes_it_all_away_twice(tmp_path: Path):
     """rules_up again is a no-op (each rule checked first); rules_down removes every rule it
-    added, and a second rules_down (or one for an exit that never came up) is no error."""
+    added (the uplink's MASQUERADE too: no other exit's state names eth0), and a second
+    rules_down (or one for an exit that never came up) is no error."""
     once = debian_exit(tmp_path, LAN_ONLY)
     assert debian_exit(tmp_path, LAN_ONLY) == once                       # same state file: no duplicates
     down = LAN_ONLY.replace("rules_up", "rules_down")
     after = debian_exit(tmp_path, down, down)
-    assert all(not rules for table in after.values() for chain, rules in table.items()
-               if chain != "POSTROUTING"), after                           # MASQUERADE is shared: it stays
+    assert all(not rules for table in after.values() for rules in table.values()), after
+
+
+def test_debian_exit_down_keeps_the_masquerade_another_exits_state_names(tmp_path: Path):
+    (tmp_path / "tunnel-puck-exit.wgpke_bossk").write_text("eth0 - egress - -\n")
+    after = debian_exit(tmp_path, LAN_ONLY, LAN_ONLY.replace("rules_up", "rules_down"))
+    assert after["nat"]["POSTROUTING"] == ["-o eth0 -j MASQUERADE"]
 
 
 # A stand-in ip: rules kept in a JSON file ("rule add" / "rule del", -6 apart; a del that

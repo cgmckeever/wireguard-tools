@@ -18,7 +18,7 @@
 #             what's addressed to the link's own IP (the gateway's ssh, the jumps'
 #             WireGuard, tpk's DNS) and replies. Its ssh and LuCI on other addresses
 #             (its LAN's) stay out of the jumps' and link clients' reach.
-#   down      remove what up added (the shared NAT rule stays)
+#   down      remove what up added (the uplink's NAT rule too, once no other exit is on it)
 #   refresh   for every exit that's up: if the uplink, or its subnet with egress+lan
 #             or lan, changed, move the rules to the new one. The network-change
 #             hook runs this when a network comes or goes.

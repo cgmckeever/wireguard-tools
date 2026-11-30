@@ -22,11 +22,8 @@ filter FORWARD: -i wgpke_bossk -o eth1 -j ACCEPT
 filter FORWARD: -i eth1 -o wgpke_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 filter INPUT: -i wgpke_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 filter INPUT: -i wgpke_bossk -j DROP
-nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
 nat POSTROUTING: -o eth1 -j MASQUERADE
 --- state
 tunnel-puck-exit.wgpke_bossk: eth1 - egress - -
 === down
-nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
-nat POSTROUTING: -o eth1 -j MASQUERADE
 --- state

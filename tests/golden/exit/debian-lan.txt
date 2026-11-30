@@ -24,12 +24,9 @@ filter FORWARD: -i wgpkl_bossk -j DROP
 filter FORWARD: -i eth1 -o wgpkl_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 filter INPUT: -i wgpkl_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 filter INPUT: -i wgpkl_bossk -j DROP
-nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
 nat POSTROUTING: -o eth1 -j MASQUERADE
 nat PREROUTING: -i wgpkl_bossk -d 10.100.2.0/24 -j NETMAP --to 192.168.50.0/24
 --- state
 tunnel-puck-exit.wgpkl_bossk: eth1 192.168.50.7/24 lan 10.100.2.0/24 -
 === down
-nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
-nat POSTROUTING: -o eth1 -j MASQUERADE
 --- state

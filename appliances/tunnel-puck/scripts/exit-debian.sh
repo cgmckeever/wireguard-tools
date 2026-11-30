@@ -56,4 +56,12 @@ rules_down() {
         # shellcheck disable=SC2086
         iptables -D $rule || true
     done
+    # The uplink's NAT goes with the last exit on it: no other exit's state names that uplink.
+    for f in "$STATE".*; do
+        case "$f" in "$STATE.$1"|"$STATE.lock") continue ;; esac
+        [ -r "$f" ] || continue
+        read -r other _ < "$f" || true
+        [ "$other" != "$2" ] || return 0
+    done
+    iptables -t nat -D POSTROUTING -o "$2" -j MASQUERADE 2>/dev/null || true
 }
