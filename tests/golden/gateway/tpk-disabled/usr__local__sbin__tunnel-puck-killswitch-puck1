@@ -1,0 +1,12 @@
+#!/bin/sh
+# tunnel-puck-killswitch-puck1 up|down (written by gateway.sh link, for the puck puck1): puck-exit clients never
+# fall back to the gateway's own IP, and their IPv6 is blocked (the link is IPv4 only).
+case "$1" in
+up)
+ip rule del iif wg0 from 10.20.30.5 unreachable priority 905 2>/dev/null || true
+ip rule add iif wg0 from 10.20.30.5 unreachable priority 905
+;;
+down)
+ip rule del iif wg0 from 10.20.30.5 unreachable priority 905 2>/dev/null || true
+;;
+esac

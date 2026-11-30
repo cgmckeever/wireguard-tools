@@ -1,0 +1,13 @@
+[Unit]
+Description=tunnel-puck: puck-exit clients never fall back to the gateway's IP
+After=network-online.target
+Before=wg-quick@wg0.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/tunnel-puck-killswitch-puck1 up
+ExecStop=/usr/local/sbin/tunnel-puck-killswitch-puck1 down
+
+[Install]
+WantedBy=multi-user.target
