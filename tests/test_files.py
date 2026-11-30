@@ -34,6 +34,28 @@ def test_write_unchanged_changed_and_mode(files):
     assert store.backup_orig(store.read_text(f.paths.backup_map), p) == "NEW"
 
 
+def test_put_writes_beside_and_renames_with_no_copy_and_keeps_the_mode(files, monkeypatch):
+    """Files.put (wgt gateway's files, not the server's): only when the text differs, through
+    a dot file in the target's own folder renamed over it; no change copy or backup record;
+    an unchanged file still gets the mode it should have. A dry run writes nothing."""
+    f = files()
+    p = f.paths.wg("sub", "link.conf")
+    seen = []
+    real = os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (seen.append((a, b)), real(a, b)))
+    assert f.put(p, 0o600, "a\n") is True
+    assert len(seen) == 1 and seen[0][1] == p and os.path.dirname(seen[0][0]) == os.path.dirname(p)
+    assert os.path.basename(seen[0][0]).startswith(".")
+    os.chmod(p, 0o644)
+    assert f.put(p, 0o600, "a\n") is False and len(seen) == 1
+    assert oct(os.stat(p).st_mode & 0o777) == "0o600"
+    assert f.put(p, 0o755, "b\n") is True and oct(os.stat(p).st_mode & 0o777) == "0o755"
+    assert not os.path.exists(f.paths.backup_map) and not os.path.exists(f.change_dir(p))
+    assert sorted(os.listdir(os.path.dirname(p))) == ["link.conf"]           # no temp file left
+    dry = files(dry_run=True)
+    assert dry.put(p, 0o600, "c\n") is True and Path(p).read_text() == "b\n"
+
+
 def test_hand_made_bak_survives(files):
     f = files()
     p = f.paths.wg("wg0.conf")
