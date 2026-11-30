@@ -1,4 +1,4 @@
-"""The shell helpers each appliance stream defines for itself stay one rule (ENGINEERING-STANDARDS §3).
+"""The shell helpers each appliance stream defines for itself stay one rule (CLAUDE.md, rule 1).
 
 Each script tpk-ctl or wrt-ctl streams is self-contained: openwrt-lib.sh expects "the target's own
 script" to define log, die, need and put first (its header), puck-lib.sh also serves Debian pucks (no
