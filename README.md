@@ -1,6 +1,6 @@
 # wireguard-tools
 
-*Run your own WireGuard VPN servers, with each device choosing how its traffic leaves*
+*Manage your own WireGuard VPN servers, and choose how each tunnel exits*
 
 **wireguard-tools** turns a plain Debian or Ubuntu VPS into a WireGuard VPN server, and runs one or
 many of them from your own machine. Each device gets configs that choose how its traffic leaves:
