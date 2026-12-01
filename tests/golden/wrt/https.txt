@@ -1,0 +1,10 @@
+# https
+$ wrt-ctl r1 https
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh https-show  [DEVICE='r1']
+--- files

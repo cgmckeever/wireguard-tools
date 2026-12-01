@@ -1,5 +1,5 @@
-"""The Wi-Fi and access-point commands both appliance tools run (tpk-ctl and wrt-ctl:
-wifi, ap), one implementation. A tool hands over its box (Box): its name, what it is
+"""The Wi-Fi, access-point and web-page commands both appliance tools run (tpk-ctl and
+wrt-ctl: wifi, ap, https), one implementation. A tool hands over its box (Box): its name, what it is
 (puck, router), how it runs one of the box's own steps (puck.sh or router.sh: wifi-list,
 ap-sync, ...) with the values it sends (extra), and whether Travelmate takes the
 stations over there. What the steps do on the box is openwrt-lib.sh's (or a Pi's
@@ -94,3 +94,11 @@ def cmd_ap(box: Box, args: List[str]) -> None:
         box.must(box.box_step("ap-use")[0])
     else:
         die(f"{prog()} ap [list] | sync | use <name>")
+
+
+def cmd_https(box: Box, args: List[str]) -> None:
+    """HTTPS for the box's web page (LuCI's uhttpd, OpenWrt): on (HTTP is sent to HTTPS) or
+    off (plain HTTP only); no argument shows which."""
+    if len(args) > 1 or (args and args[0] not in ("on", "off")):
+        die(f"{prog()} https [on|off]")
+    box.must(box.box_step(f"https-{args[0] if args else 'show'}")[0])

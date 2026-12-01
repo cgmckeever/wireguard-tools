@@ -572,3 +572,78 @@ def test_use_says_when_it_runs_without_its_lock(tmp_path):
     assert rc == 0, err
     has_flock = bool(shutil.which("flock")) or SHELL[0] == "busybox"
     assert ("no flock here" in err) == (not has_flock)
+
+
+# --- https on|off: the web page (uhttpd.main, the router's own, only when asked) ---
+
+def web_router(tmp_path: Path, tls: bool = True) -> Box:
+    """A router with LuCI's web server as OpenWrt 25.12 ships it: HTTP and HTTPS both listening,
+    HTTP not sent to HTTPS; a TLS library for uhttpd (unless tls=False)."""
+    b = fresh_router(tmp_path)
+    b.write("etc/init.d/uhttpd", INIT_STUB, 0o755)
+    b.uci("set network.lan.ipaddr=10.11.12.13/24", "set uhttpd.main=uhttpd",
+          "add_list uhttpd.main.listen_http=0.0.0.0:80", "add_list uhttpd.main.listen_http=[::]:80",
+          "add_list uhttpd.main.listen_https=0.0.0.0:443", "add_list uhttpd.main.listen_https=[::]:443",
+          "set uhttpd.main.redirect_https=0", "set uhttpd.main.cert=/etc/uhttpd.crt",
+          "set uhttpd.main.key=/etc/uhttpd.key")
+    b.write("etc/uhttpd.crt", "cert")
+    if tls:
+        b.write("lib/libustream-ssl.so", "")
+    return b
+
+
+def https(b: Box, step: str):
+    return b.router(f"https-{step}", USTREAM_SSL=str(b.root / "lib" / "libustream-ssl.so"))
+
+
+INIT_STUB = """#!/bin/sh
+echo "init.d/$(basename "$0") $*" >> "$OWRT_ROOT/calls.log"
+"""
+
+
+def test_https_show_says_on_not_forced_as_openwrt_ships_it(tmp_path):
+    b = web_router(tmp_path)
+    rc, out, err = https(b, "show")
+    assert rc == 0, err
+    assert out.startswith("https: on, not forced (both http://10.11.12.13/ and https://10.11.12.13/")
+    assert "init.d/uhttpd restart" not in b.calls()
+
+
+def test_https_off_is_plain_http_only_and_restarts_uhttpd(tmp_path):
+    b = web_router(tmp_path)
+    rc, _, err = https(b, "off")
+    assert rc == 0, err
+    assert b.get("uhttpd.main.listen_https") is None and b.get("uhttpd.main.redirect_https") == "0"
+    assert b.get("uhttpd.main.listen_http") == "0.0.0.0:80 [::]:80"             # untouched
+    assert "init.d/uhttpd restart" in b.calls() and "http://10.11.12.13/" in err
+    assert https(b, "show")[1] == "https: off (plain HTTP only: http://10.11.12.13/)\n"
+    rc, _, err = https(b, "off")                                                # again: nothing to delete
+    assert rc == 0, err
+
+
+def test_https_on_listens_on_443_and_sends_http_there(tmp_path):
+    b = web_router(tmp_path)
+    https(b, "off")
+    rc, _, err = https(b, "on")
+    assert rc == 0, err
+    assert b.get("uhttpd.main.listen_https") == "0.0.0.0:443 [::]:443"
+    assert b.get("uhttpd.main.redirect_https") == "1"
+    assert https(b, "show")[1].startswith("https: on (https://10.11.12.13/; plain HTTP is sent there)")
+    https(b, "on")                                                             # again: the same
+    assert b.get("uhttpd.main.listen_https") == "0.0.0.0:443 [::]:443"
+
+
+def test_https_on_without_a_tls_library_changes_nothing(tmp_path):
+    b = web_router(tmp_path, tls=False)
+    https(b, "off")
+    before = b.show("uhttpd")
+    rc, _, err = https(b, "on")
+    assert rc == 1 and "install luci-ssl" in err
+    assert b.show("uhttpd") == before
+
+
+def test_https_without_luci_says_so(tmp_path):
+    b = fresh_router(tmp_path)
+    for step in ("show", "on", "off"):
+        rc, _, err = https(b, step)
+        assert rc == 1 and "LuCI isn't installed" in err, err

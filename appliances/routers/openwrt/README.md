@@ -154,6 +154,7 @@ and back in: a new page shows from the next login.
 | `status` | the tunnels, the one in use, the kill switch, the uplink |
 | `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` asks for the password (or reads one line of stdin); an open network takes `--open`. `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
+| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. The one setting of the router's own (`uhttpd.main`) wrt changes, and only when asked; no argument shows which it is |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
 

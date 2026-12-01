@@ -211,6 +211,10 @@ class PuckCmds(Status):
         """The Wi-Fi the puck broadcasts (OpenWrt; a Pi's step says it can't)."""
         applwifi.cmd_ap(self, args)
 
+    def cmd_https(self, args: List[str]) -> None:
+        """HTTPS for the puck's web page (OpenWrt; a Pi's step says it has none)."""
+        applwifi.cmd_https(self, args)
+
     def cmd_check(self) -> int:
         """What's on the puck, and what would clash with tunnel-puck: the puck's own step."""
         rc = self.run("puck", "puck.sh", "check")[0]

@@ -20,7 +20,7 @@ from ..errors import WgtError
 
 PROG = "wrt-ctl"
 COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ap",
-            "ssh", "reboot", "undo"]
+            "https", "ssh", "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 HELPER = "/usr/local/sbin/wrt"
 LUCI_FILES = (

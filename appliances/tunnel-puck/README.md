@@ -1022,6 +1022,7 @@ asks):
 | `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only; `add` asks for the password, `--open` for none; `remove` refuses the uplink, `all` too) |
 | `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
+| `https [on\|off]` | OpenWrt: LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. The one setting of the router's own (`uhttpd.main`) tunnel-puck changes, and only when asked; no argument shows which it is |
 | `test` | PASS/FAIL: the puck, then each gateway (or the one named) on both ends; with `wgt`, the LAN-only jump's routes (the link's `10.100.n.0/24`), then a client's way out end to end (`wgt jump test`: the IP must be the puck's) |
 | `ssh [<command>]` | a shell (or one command) on the puck, the first way that answers |
 | `reboot` | restart the puck, and wait until it answers again |

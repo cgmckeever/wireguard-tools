@@ -16,12 +16,14 @@
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
+#   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked)
 #   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
 #                         older wrt switched off of the router's, as it was); Wi-Fi stays
 #
 # wrt changes only what's its own: its tunnels (interfaces wg_* whose peer it described,
 # "wrt: ..."), uci sections named wr_*, and /etc/wrt. Everything else is read, never
-# written: the kill switch is wrt's own rules, put ahead of the router's.
+# written: the kill switch is wrt's own rules, put ahead of the router's. The one exception
+# is asked for by name: https on|off sets the router's web server (uhttpd.main).
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'router.sh: %s\n' "$*" >&2; exit 1; }
@@ -420,6 +422,9 @@ main() {
         ap-list) owrt_ap_list ;;
         ap-sync) owrt_ap_sync ;;
         ap-use) owrt_ap_use ;;
+        https-show) owrt_https_show ;;
+        https-on) owrt_https_on ;;
+        https-off) owrt_https_off ;;
         undo) do_undo ;;
         *) die "unknown step '$step' (see the top of router.sh)" ;;
     esac

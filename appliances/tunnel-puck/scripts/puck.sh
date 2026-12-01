@@ -31,6 +31,7 @@
 #   wifi-foreign         the Wi-Fi stations a wifi-add or wifi-sync would switch off (OpenWrt:
 #                        Travelmate takes every station over), one a line
 #   ap-list | ap-sync | ap-use   OpenWrt: the access points the puck broadcasts (AP_LIST, AP_SSID)
+#   https-show | https-on | https-off   OpenWrt: the web page's HTTPS (uhttpd.main, the router's own: only when asked)
 #   check                what's on the puck, and anything that clashes with tunnel-puck
 #                        (PASS/INFO/WARN/CLASH; reads only, changes nothing)
 #   port [wan|lan]       the ethernet port: PORT=wan (the uplink) or lan; or move it (OpenWrt:
@@ -74,6 +75,9 @@ main() {
         ap-list) target_ap list ;;
         ap-sync) target_ap sync ;;
         ap-use) target_ap use ;;
+        https-show) target_https show ;;
+        https-on) target_https on ;;
+        https-off) target_https off ;;
         port) target_port "${1:-}" ;;
         check) target_check ;;
         status) do_status ;;

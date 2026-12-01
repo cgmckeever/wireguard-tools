@@ -21,6 +21,7 @@
 #   target_wifi_list|add|sync|remove   the wifi-* steps
 #   target_wifi_foreign          stations a wifi add or sync would switch off (asked first)
 #   target_ap <list|sync|use>    the access points it broadcasts (OpenWrt; a Pi says it can't)
+#   target_https <show|on|off>   the web page's HTTPS (OpenWrt; a Pi says it has none)
 #   target_check                 what's here and what would clash (reads only)
 #   target_port [wan|lan]        the ethernet port: PORT=wan|lan, or move it (OpenWrt; Phase 4)
 #   target_test_cloudflared      PASS/FAIL/INFO for the emergency door

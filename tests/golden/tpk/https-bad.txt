@@ -1,0 +1,11 @@
+# https-bad
+$ tpk-ctl home https maybe
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: tpk-ctl https [on|off]
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

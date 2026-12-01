@@ -359,3 +359,14 @@ def test_both_roles_on_one_box_keep_each_others_zones(tmp_path):
     # the box's own lan and wan zones and lan -> wan as shipped; wan gains only the Wi-Fi uplink
     assert [x for x in b.show("firewall").splitlines() if ".@" in x] == [
         x + " 'owrt_wwan'" if x == "firewall.@zone[1].network='wan'" else x for x in shipped]
+
+
+def test_openwrt_puck_has_the_https_steps(puck):
+    """The puck's steps reach openwrt-lib.sh's (tested with router.sh in test_openwrt_shell.py)."""
+    puck.write("etc/init.d/uhttpd", "#!/bin/sh\n", 0o755)
+    puck.uci("set uhttpd.main=uhttpd", "add_list uhttpd.main.listen_https=0.0.0.0:443",
+             "set uhttpd.main.redirect_https=1")
+    rc, out, err = puck.step("https-show")
+    assert rc == 0 and out.startswith("https: on ("), err
+    rc, _, err = puck.step("https-off")
+    assert rc == 0 and puck.get("uhttpd.main.listen_https") is None, err

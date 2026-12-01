@@ -813,3 +813,58 @@ owrt_ap_list() {
         echo "  $(uci -q get "wireless.$a.ssid")  $(uci -q get "wireless.$a.device") ($(radio_band "$(uci -q get "wireless.$a.device")")), $s$who"
     done
 }
+
+# --- the web page: HTTPS (LuCI's web server, uhttpd) ---
+#
+# The one setting of the router's own that both tools change, and only when asked
+# (https on|off): uhttpd.main, a named section (so uci never renames it). On: HTTPS on
+# 443, and plain HTTP sent there. Off: plain HTTP only, nothing on 443. A small router
+# does TLS in software (0.3-1 s a connection on a 580 MHz MIPS), so off is much quicker.
+
+: "${USTREAM_SSL:=/lib/libustream-ssl.so}"     # uhttpd's TLS, when a TLS library is installed
+
+https_need() { uci -q get uhttpd.main >/dev/null || die "no web server here (uhttpd.main): LuCI isn't installed"; }
+https_url() {
+    a=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
+    echo "$1://${a:-<the LAN address>}/"
+}
+https_forced() { case "$(uci -q get uhttpd.main.redirect_https)" in 1|on|true|yes|enabled) return 0 ;; esac; return 1; }
+
+# https_restart: uhttpd anew. A session in the page drops, and comes back at the new address.
+https_restart() { uci commit uhttpd; /etc/init.d/uhttpd restart >/dev/null 2>&1 || die "uhttpd didn't restart"; }
+
+owrt_https_show() {
+    https_need
+    if [ -z "$(uci -q get uhttpd.main.listen_https)" ]; then
+        echo "https: off (plain HTTP only: $(https_url http))"
+    elif https_forced; then
+        echo "https: on ($(https_url https); plain HTTP is sent there)"
+    else
+        echo "https: on, not forced (both $(https_url http) and $(https_url https): ${CTL} https on|off picks one)"
+    fi
+}
+
+owrt_https_on() {
+    https_need
+    [ -e "$USTREAM_SSL" ] || die "uhttpd has no TLS library here: install luci-ssl first (apk add luci-ssl, or opkg install luci-ssl)"
+    # The certificate: the router's own, or uhttpd's init makes one (px5g or openssl) when it's missing.
+    cert=$(uci -q get uhttpd.main.cert || echo /etc/uhttpd.crt)
+    [ -s "$cert" ] || command -v px5g >/dev/null || command -v openssl >/dev/null \
+        || die "no certificate ($cert) and nothing to make one: install luci-ssl first"
+    uci -q get uhttpd.main.cert >/dev/null || uci set uhttpd.main.cert=/etc/uhttpd.crt
+    uci -q get uhttpd.main.key >/dev/null || uci set uhttpd.main.key=/etc/uhttpd.key
+    uci -q delete uhttpd.main.listen_https || true      # gone already: off before
+    uci add_list uhttpd.main.listen_https='0.0.0.0:443'
+    uci add_list uhttpd.main.listen_https='[::]:443'
+    uci set uhttpd.main.redirect_https=1
+    https_restart
+    log "HTTPS on: $(https_url https) (plain HTTP is sent there; the browser warns once about the router's own certificate)"
+}
+
+owrt_https_off() {
+    https_need
+    uci -q delete uhttpd.main.listen_https || true      # gone already: off again
+    uci set uhttpd.main.redirect_https=0
+    https_restart
+    log "HTTPS off: $(https_url http) (a browser that remembers https:// gets no answer there: type http://)"
+}

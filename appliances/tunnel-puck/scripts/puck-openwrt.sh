@@ -6,7 +6,8 @@
 # (wgpk_<gateway>, wgpke_<gateway>, ...) and their peers (<interface>_peer), and uci sections
 # named tpk_* (firewall tpk_zone, tpk_fwd_wan; network tpk_wan), the box's Wi-Fi (owrt_*,
 # shared with wrt: openwrt-lib.sh), and the uplink networks it makes put in the router's wan zone (and taken out
-# again). Everything else is read, never written. Each interface's
+# again). Everything else is read, never written, except the web server (uhttpd.main) when
+# asked by name (https on|off). Each interface's
 # /etc/wireguard/<interface>.conf stays the description of it (as on Debian);
 # target_wg_apply turns it into netifd's settings.
 
@@ -199,6 +200,7 @@ target_wifi_sync() { owrt_wifi_sync; }
 target_wifi_remove() { owrt_wifi_remove; }
 target_wifi_foreign() { owrt_wifi_foreign; }
 target_ap() { "owrt_ap_$1"; }
+target_https() { "owrt_https_$1"; }
 
 # --- the ethernet port: the router's LAN, or the uplink (Phase 4) ---
 #
