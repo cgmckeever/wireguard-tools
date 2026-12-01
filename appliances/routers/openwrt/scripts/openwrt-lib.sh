@@ -828,20 +828,27 @@ https_url() {
     a=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
     echo "$1://${a:-<the LAN address>}/"
 }
-https_forced() { case "$(uci -q get uhttpd.main.redirect_https)" in 1|on|true|yes|enabled) return 0 ;; esac; return 1; }
+
+# owrt_https_state: the web page's HTTPS, one word: on (HTTP sent to HTTPS), off (plain HTTP
+# only), both (HTTPS too, HTTP not sent there: OpenWrt's default), none (no uhttpd). Its one
+# home: https shows it, and the wrt helper's status reports it (put in there, as
+# owrt_takes_default is).
+owrt_https_state() {
+    uci -q get uhttpd.main >/dev/null || { echo none; return 0; }
+    [ -n "$(uci -q get uhttpd.main.listen_https)" ] || { echo off; return 0; }
+    case "$(uci -q get uhttpd.main.redirect_https)" in 1|on|true|yes|enabled) echo on ;; *) echo both ;; esac
+}
 
 # https_restart: uhttpd anew. A session in the page drops, and comes back at the new address.
 https_restart() { uci commit uhttpd; /etc/init.d/uhttpd restart >/dev/null 2>&1 || die "uhttpd didn't restart"; }
 
 owrt_https_show() {
     https_need
-    if [ -z "$(uci -q get uhttpd.main.listen_https)" ]; then
-        echo "https: off (plain HTTP only: $(https_url http))"
-    elif https_forced; then
-        echo "https: on ($(https_url https); plain HTTP is sent there)"
-    else
-        echo "https: on, not forced (both $(https_url http) and $(https_url https): ${CTL} https on|off picks one)"
-    fi
+    case "$(owrt_https_state)" in
+        off) echo "https: off (plain HTTP only: $(https_url http))" ;;
+        on) echo "https: on ($(https_url https); plain HTTP is sent there)" ;;
+        *) echo "https: on, not forced (both $(https_url http) and $(https_url https): ${CTL} <name> https on|off picks one)" ;;
+    esac
 }
 
 owrt_https_on() {

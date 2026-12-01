@@ -42,6 +42,20 @@ def status_text(text: str) -> str:
         ks = "off (set on: held off while there are no tunnels)"
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
                      f"uplink: {keys.get('UPLINK') or 'none'}")
+    up = [(name, age) for name, state, age, _ in rows if state.strip("'") == "up"]
+    out_lines.append("tunnel up: " + (", ".join(f"{n} ({paths.get(n, '')}, handshake {ago(a)})" if paths.get(n)
+                                                 else f"{n} (handshake {ago(a)})" for n, a in up) or "none"))
+    out_lines.append("web page: " + WEB.get(keys.get("HTTPS", ""), WEB[""]))
     return "\n".join(out_lines)
+
+
+# The helper's HTTPS= word (owrt_https_state), as status says it.
+WEB = {
+    "on": "HTTPS (plain HTTP is sent there)",
+    "off": "plain HTTP only (https on turns HTTPS on)",
+    "both": "HTTP and HTTPS, not forced (https on|off picks one)",
+    "none": "none (no LuCI here)",
+    "": "? (the router's wrt helper is older: sync updates it)",
+}
 
 

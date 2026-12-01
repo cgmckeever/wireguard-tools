@@ -75,7 +75,7 @@ def _only_one(b):
 
 
 STATUS = ("TUNNEL wg_dengar 'up' 30 active wrt: dengar.r1 on dengar\nACTIVE=wg_dengar\nKILLSWITCH=on\n"
-          "UPLINK=wwan\n")
+          "HTTPS=off\nUPLINK=wwan\n")
 
 # name: (args, env, stdin, setup)
 SCENARIOS = {
@@ -110,6 +110,8 @@ SCENARIOS = {
     "killswitch": (["r1", "killswitch"], {}, "", _reply("script", "router.sh killswitch", "KILLSWITCH=on\n")),
     "killswitch-on": (["r1", "killswitch", "on"], {}, "", None),
     "status": (["r1", "status"], {}, "", _reply("script", "router.sh status", STATUS)),
+    "status-bad": (["r1", "status", "--now"], {}, "", None),
+    "status-watch-bad": (["r1", "status", "--watch", "0"], {}, "", None),
     "add": (["r1", "add", "dengar", "--exit", "chi-us"], YES, "", None),
     "add-no-server": (["r1", "add"], YES, "", None),
     "remove": (["r1", "remove", "dengar", "warp.chi-us.r1"], YES, "", None),
@@ -213,3 +215,16 @@ def test_a_renamed_config_keeps_its_tunnel_by_its_key(tmp_path):
     have = {"warp.r1 on dengar": "wg_dengar_wp", f"fp:{fingerprint(str(old))}": "wg_dengar_wp"}
     assert tunnel_names([str(new)], "r1", have) == [("wg_dengar_wp", str(new))]
     assert len(fingerprint(str(new))) == 16 and key not in fingerprint(str(new))
+
+
+def test_status_says_which_tunnel_is_up_and_the_web_pages_https():
+    from wgt.wrt import status_text
+    lines = ("TUNNEL wg_a up 59 active wrt: a\nPATH wg_a LAN -> ig88 -> WARP\nTUNNEL wg_b down - - wrt: b\n"
+             "ACTIVE=wg_a\nKILLSWITCH=on\n")
+    got = status_text(lines + "HTTPS=both\n")
+    assert "tunnel up: wg_a (LAN → ig88 → WARP, handshake 59s ago)" in got
+    assert "web page: HTTP and HTTPS, not forced" in got
+    assert "tunnel up: none" in status_text("TUNNEL wg_b down - - wrt: b\nACTIVE=none\n")
+    assert "web page: plain HTTP only" in status_text("HTTPS=off\n")
+    assert "web page: HTTPS (plain HTTP is sent there)" in status_text("HTTPS=on\n")
+    assert "the router's wrt helper is older" in status_text(lines)      # a helper from before HTTPS=

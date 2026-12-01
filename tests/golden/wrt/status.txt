@@ -5,6 +5,8 @@ $ wrt-ctl r1 status
 TUNNEL           STATE   HANDSHAKE   TRAFFIC (rx/tx)   PATH
 wg_dengar *      'up'    30s ago     -                 
 in use: wg_dengar (*)   kill switch: on   uplink: wwan
+tunnel up: wg_dengar (handshake 30s ago)
+web page: plain HTTP only (https on turns HTTPS on)
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls

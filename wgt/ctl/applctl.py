@@ -345,3 +345,31 @@ def result(key: str, text: Optional[str]) -> str:
         if line.startswith(key + "="):
             found = line[len(key) + 1:]
     return found
+
+
+def watch(draw, title: str, args: List[str]) -> None:
+    """draw() (what one status prints, as text), redrawn every <seconds> (args[0], default 5)
+    on the terminal's other screen until Ctrl-C; a round that fails shows what it said."""
+    import signal
+    import time
+    every = args[0] if args else "5"
+    if len(args) > 1 or not re.fullmatch(r"[0-9]+", every) or int(every) == 0:
+        die("status --watch [seconds]: a whole number of seconds")
+
+    def leave(*_):
+        os.write(1, b"\033[?1049l")
+        os._exit(0)
+    signal.signal(signal.SIGINT, leave)
+    signal.signal(signal.SIGTERM, leave)
+    sys.stdout.write("\033[?1049h")
+    while True:
+        try:
+            text = draw()
+        except Stop as e:
+            text = e.text
+        except Exception as e:                      # noqa: BLE001 (a round that fails still draws)
+            text = str(e)
+        sys.stdout.write(f"\033[H\033[2J{text.rstrip()}\n\033[2m{title}, {time.strftime('%H:%M:%S')}: "
+                         f"every {every}s  Ctrl-C quits\033[0m\n")
+        sys.stdout.flush()
+        time.sleep(int(every))

@@ -16,7 +16,7 @@ import sys
 from typing import List, Optional
 
 from ..ctl import applwifi, home
-from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, private_dir, set_prog
+from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, private_dir, set_prog, watch
 from ..errors import WgtError
 from .commands import WrtCmds, cmd_new
 from .core import AS_ROOT, COMMANDS, EMPTY_FLAG, PROG, config_problem, fingerprint, routers, store, tunnel_names  # noqa: F401 (tests import them from here)
@@ -37,7 +37,8 @@ def usage() -> str:
 {PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
                                           (with no tunnels it's held off; on comes back with the first)
-{PROG} [<router>] status                  the tunnels (path, traffic), the one in use, the kill switch, the uplink
+{PROG} [<router>] status [--watch [s]]   the tunnels (path, traffic), the one in use and up, the kill switch,
+                                          the uplink, the web page's HTTPS; --watch: redrawn every 5s (or s)
 {PROG} [<router>] wifi [list] | add <name> [--open] | remove <name>|all | sync   its Wi-Fi, through Travelmate
 {PROG} [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 {PROG} [<router>] https [on|off]           the web page over HTTPS (on: HTTP sent there) or plain HTTP only
@@ -102,6 +103,13 @@ def dispatch(args: List[str], repo: str) -> int:
     elif cmd == "killswitch":
         w.must(w.run("killswitch", *rest[:1])[0])
     elif cmd == "status":
+        if rest[:1] == ["--watch"]:
+            def draw() -> str:
+                rc, text = w.run("status", capture=True)
+                return status_text(text) + (f"\n(router.sh status exit {rc})" if rc else "")
+            watch(draw, f"{PROG} {w.name} status", rest[1:])
+        if rest:
+            die(f"{PROG} {w.name} status [--watch [seconds]]")
         rc, text = w.run("status", capture=True)
         out(status_text(text))
         w.must(rc)

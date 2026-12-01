@@ -649,3 +649,15 @@ def test_https_without_luci_says_so(tmp_path):
     for step in ("show", "on", "off"):
         rc, _, err = https(b, step)
         assert rc == 1 and "LuCI isn't installed" in err, err
+
+
+def test_the_helpers_status_says_the_web_pages_https(tmp_path):
+    """The installed helper reports owrt_https_state (openwrt-lib.sh's, put in by helper_text)."""
+    b = web_router(tmp_path)
+    b.install_helper()
+    assert "HTTPS=both" in b.wrt("status")[1]
+    https(b, "off")
+    assert "HTTPS=off" in b.wrt("status")[1]
+    https(b, "on")
+    assert "HTTPS=on" in b.wrt("status")[1]
+    assert "HTTPS=none" in router_with(tmp_path / "bare").wrt("status")[1]

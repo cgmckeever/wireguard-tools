@@ -42,14 +42,19 @@ SSH="root@{address}"           # how ssh reaches it: root, with your key
 
 def helper_text(scripts: str) -> str:
     """The wrt helper as it's installed: scripts/wrt, with openwrt-lib.sh's owrt_takes_default
-    (that rule's one home) put in at its @takes_default@ line, since the helper runs without
-    openwrt-lib.sh."""
+    and owrt_https_state (those rules' one home) put in at their @takes_default@ and
+    @https_state@ lines, since the helper runs without openwrt-lib.sh."""
     with open(os.path.join(scripts, "openwrt-lib.sh"), encoding="utf-8") as f:
         lib = f.read()
-    start = lib.index("owrt_takes_default() {")
-    body = lib[start:lib.index("\n}\n", start) + 3]
+
+    def body(name: str) -> str:
+        start = lib.index(f"{name}() {{")
+        return lib[start:lib.index("\n}\n", start) + 3]
     with open(os.path.join(scripts, "wrt"), encoding="utf-8") as f:
-        return f.read().replace("# @takes_default@\n", body, 1)
+        text = f.read()
+    for marker, name in (("takes_default", "owrt_takes_default"), ("https_state", "owrt_https_state")):
+        text = text.replace(f"# @{marker}@\n", body(name), 1)
+    return text
 
 
 def store(fn, *args) -> str:

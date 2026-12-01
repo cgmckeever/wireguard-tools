@@ -1,0 +1,9 @@
+# status-watch-bad
+$ wrt-ctl r1 status --watch 0
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: status --watch [seconds]: a whole number of seconds
+--- calls
+--- files
