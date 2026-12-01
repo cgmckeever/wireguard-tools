@@ -588,12 +588,14 @@ def web_router(tmp_path: Path, tls: bool = True) -> Box:
           "set uhttpd.main.key=/etc/uhttpd.key")
     b.write("etc/uhttpd.crt", "cert")
     if tls:
-        b.write("lib/libustream-ssl.so", "")
+        b.write("usr/lib/libustream-ssl.so", "")
     return b
 
 
 def https(b: Box, step: str):
-    return b.router(f"https-{step}", USTREAM_SSL=str(b.root / "lib" / "libustream-ssl.so"))
+    # A path as on the box: the harness roots it (a test's own tmp path would be rooted twice
+    # where that is under /tmp, as on Linux).
+    return b.router(f"https-{step}", USTREAM_SSL="/usr/lib/libustream-ssl.so")
 
 
 INIT_STUB = """#!/bin/sh
