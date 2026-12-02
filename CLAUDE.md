@@ -107,7 +107,7 @@ server, bossk too.
    writer of the same files, formats or server state, in both repos when the store
    is involved.
 3. **Commits:** one concern each, saying why.
-4. **Verify, don't assume.** `./test.sh all` (the pre-commit hook runs it;
+4. **Verify, don't assume.** `./test.sh all` (CI runs it; the pre-commit hook too when a commit touches the box scripts, else `./test.sh quick`, without the shell tests;
    `./test.sh hooks` turns it on), plus FakeRunner, fakehost and `--dry-run`
    where they apply; a new test is seen to fail without its change. Say what
    tests can't cover: real `ip`/`iptables`, timing, signals and systemd need bossk.

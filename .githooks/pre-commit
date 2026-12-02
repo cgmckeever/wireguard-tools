@@ -8,7 +8,9 @@
 # tests/, which hold .md the code reads; LICENSE*; anything under docs/). Then only
 # `git diff --cached --check` (whitespace errors) runs, not the suite: no code changed, and CI still
 # runs ./test.sh all on every push. Anything else, or anything that can't be read, runs the full suite.
-# WGT_HOOK_FULL=1 always runs the full suite.
+# A commit that touches nothing the shell tests test (SHELL_PATHS) runs ./test.sh quick: the suite
+# without them (they are most of its time; CI runs them on every push). Anything that does, the
+# full ./test.sh all. WGT_HOOK_FULL=1 always runs the full suite.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 docs_only() {    # true only when there are staged paths and every one is documentation
@@ -34,12 +36,30 @@ if docs_only; then
     exit 1
 fi
 
+# What the shell tests (tests/conftest.py, SHELL_TESTS) test: the box scripts, the fakes, those
+# tests and their goldens, and wgt/wrt/ (it renders what the router's script runs).
+shell_touched() {
+    local f
+    [ "${WGT_HOOK_FULL:-}" = 1 ] && return 0
+    while IFS= read -r -d '' f; do
+        case "$f" in
+            appliances/*|tests/openwrt/*|tests/conftest.py|wgt/wrt/*) return 0 ;;
+            tests/test_openwrt_shell.py|tests/test_wifi_golden.py|tests/test_router_golden.py) return 0 ;;
+            tests/test_puck_shell.py|tests/test_exit_golden.py|tests/test_gateway_shell.py) return 0 ;;
+            tests/golden/wifi/*|tests/golden/router/*|tests/golden/exit/*|tests/golden/gateway/*) return 0 ;;
+        esac
+    done < <(git diff --cached --name-only -z) || return 0
+    return 1
+}
+run=all
+shell_touched || run=quick
+
 log=$(mktemp "${TMPDIR:-/tmp}/wgt-pre-commit.XXXXXX") || exit 1
 trap 'rm -f "$log"' EXIT
-if ./test.sh all > "$log" 2>&1; then
-    echo "pre-commit: ./test.sh all passed ($(grep -Eo '[0-9]+ passed' "$log" | tail -1))" >&2
+if ./test.sh "$run" > "$log" 2>&1; then
+    echo "pre-commit: ./test.sh $run passed ($(grep -Eo '[0-9]+ passed' "$log" | tail -1))" >&2
 else
     cat "$log" >&2
-    echo "pre-commit: ./test.sh all failed, nothing committed (fix it, or git commit --no-verify)" >&2
+    echo "pre-commit: ./test.sh $run failed, nothing committed (fix it, or git commit --no-verify)" >&2
     exit 1
 fi

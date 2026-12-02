@@ -5,7 +5,9 @@
 #   ./test.sh -k exit    only tests whose name matches "exit" (any pytest option works)
 #   ./test.sh lint       ruff and mypy (settings in pyproject.toml)
 #   ./test.sh all        lint, then the tests in parallel (WGT_JOBS=<n>; 1: one process).
-#                        The pre-commit hook and CI run this.
+#                        CI runs this, and the pre-commit hook when a commit touches the box scripts.
+#   ./test.sh quick      all, without the shell tests (marked "shell", tests/conftest.py): the
+#                        pre-commit hook's run for anything else.
 #   ./test.sh hooks      use .githooks/ (the pre-commit hook) in this clone
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -54,5 +56,6 @@ parallel() {
 case "${1:-}" in
     lint) lint ;;
     all)  shift; lint; parallel "$@" ;;
+    quick) shift; lint; parallel -m "not shell" "$@" ;;
     *)    exec .venv/bin/python -m pytest -q tests "$@" ;;
 esac

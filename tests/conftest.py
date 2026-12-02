@@ -109,9 +109,25 @@ def make_ctx(tmp_path):
     return make
 
 
+# The tests that run the OpenWrt, puck and gateway scripts against the fakes (tests/openwrt/):
+# most of the suite's time, each fake call being a new process. Marked "shell": ./test.sh quick
+# leaves them out, and the pre-commit hook runs them only when a commit touches what they test
+# (.githooks/pre-commit, SHELL_PATHS: keep the two in step).
+SHELL_TESTS = ("test_openwrt_shell.py", "test_wifi_golden.py", "test_router_golden.py", "test_puck_shell.py",
+               "test_exit_golden.py", "test_gateway_shell.py")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "shell: runs the box scripts against the fakes (./test.sh quick skips them)")
+
+
 def pytest_collection_modifyitems(config, items):
-    """WGT_SHARD=<k>/<n>: keep every n-th test from the k-th (0-based), so ./test.sh all can run n
-    pytest processes side by side. Round-robin, so one slow file (the shell tests) spreads over all."""
+    """Marks the shell tests (SHELL_TESTS). WGT_SHARD=<k>/<n>: keep every n-th test from the k-th
+    (0-based), so ./test.sh all can run n pytest processes side by side. Round-robin, so one slow
+    file (the shell tests) spreads over all."""
+    for it in items:
+        if it.path.name in SHELL_TESTS:
+            it.add_marker(pytest.mark.shell)
     shard = os.environ.get("WGT_SHARD", "")
     if not shard:
         return
