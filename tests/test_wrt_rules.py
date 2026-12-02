@@ -38,7 +38,7 @@ def test_no_line_puts_a_key_or_a_setting_of_the_routers_own():
 
 def applied(b: Box, times: int = 1) -> str:
     for _ in range(times):
-        rc, _, err = b._run(["uci", "batch"], stdin=BATCH)
+        rc, _, err = b._uci(["batch"], stdin=BATCH)
         assert rc == 0, err                       # the fake stops at a failed line: none may fail
     return b.show("network") + b.show("firewall")
 
@@ -109,7 +109,7 @@ def test_an_ipv6_endpoint_a_preshared_key_and_no_device_network(tmp_path):
     b = fresh_router(tmp_path)
     b.uci("add firewall zone", "rename firewall.@zone[2]=wr_tun_zone")
     for _ in range(2):
-        rc, _, err = b._run(["uci", "batch"], stdin=batch)
+        rc, _, err = b._uci(["batch"], stdin=batch)
         assert rc == 0, err
     assert b.get("firewall.wr_tun_zone.network") == "wg_x" and b.get("firewall.wr_devnet_ssh") is None
 

@@ -6,11 +6,16 @@ are pointed into its own root, so nothing outside a test's tmp dir is touched.""
 
 from __future__ import annotations
 
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -81,7 +86,9 @@ def rooted(text: str, root: Path) -> str:
     BusyBox sh runs its own applets (ip, ifup, ifdown, sleep ...) ahead of PATH, so a fake
     on PATH alone would be passed over (and BusyBox's ip read the real host's routes); a
     function comes before both."""
-    prelude = "".join(f'{f.name}() {{ "{f}" "$@"; }}\n' for f in sorted(FAKES.iterdir()) if f.name != "fake")
+    # Each fake through this Python directly: not /usr/bin/env, one process start less a call.
+    prelude = "".join(f'{f.name}() {{ "{sys.executable}" "{f}" "$@"; }}\n' for f in sorted(FAKES.iterdir())
+                      if f.name != "fake")
     body = _ABS.sub(lambda m: f"{root}/{m.group(1)}/", text)
     if body.startswith("#!"):
         first, _, rest = body.partition("\n")
@@ -113,8 +120,23 @@ class Box:
     def uci(self, *commands: str) -> None:
         """Run uci commands (as on the box), then commit: the box's settings before a test."""
         for c in commands:
-            self._run(["uci", *_split(c)])
-        self._run(["uci", "commit"])
+            self._uci([*_split(c)])
+        self._uci(["commit"])
+
+    def _uci(self, argv: List[str], stdin: str = "") -> Tuple[int, str, str]:
+        """The fake uci (fakes/uci), run in this process: the same code and files as the
+        scripts' calls, without a new Python for each of the test's own (a process start is
+        most of a call's time)."""
+        mod = _uci_module()
+        mod.ROOT, mod.D = str(self.root), str(self.root / "uci")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            was, sys.stdin = sys.stdin, io.StringIO(stdin)
+            try:
+                rc = mod.main(list(argv))
+            finally:
+                sys.stdin = was
+        return rc, out.getvalue(), err.getvalue()
 
     def state(self, **files: str) -> None:
         """The fakes' answers: route="default via ... dev phy0-sta0", iwinfo=..., addr_<if>=..."""
@@ -135,11 +157,11 @@ class Box:
 
     def get(self, ref: str) -> Optional[str]:
         """uci -q get <ref> on the box (None: not there)."""
-        rc, out, _ = self._run(["uci", "-q", "get", ref])
+        rc, out, _ = self._uci(["-q", "get", ref])
         return out.strip() if rc == 0 else None
 
     def show(self, pkg: str) -> str:
-        return self._run(["uci", "-q", "show", pkg])[1]
+        return self._uci(["-q", "show", pkg])[1]
 
     def committed(self, pkg: str) -> list:
         p = self.root / "uci" / f"{pkg}.committed.json"
@@ -195,6 +217,21 @@ class Box:
     def wrt(self, *args: str) -> Tuple[int, str, str]:
         """The installed wrt helper (wrt status, use, killswitch ...), run with the box's shell."""
         return self._run([*SHELL, str(self.root / "usr/local/sbin/wrt"), *args])
+
+
+_UCI = None
+
+
+def _uci_module():
+    """fakes/uci as a module, loaded once (it has no .py name)."""
+    global _UCI
+    if _UCI is None:
+        os.environ.setdefault("OWRT_ROOT", "")      # read when it loads; each call sets its own root
+        loader = importlib.machinery.SourceFileLoader("fake_uci", str(FAKES / "uci"))
+        spec = importlib.util.spec_from_loader("fake_uci", loader)
+        _UCI = importlib.util.module_from_spec(spec)
+        loader.exec_module(_UCI)
+    return _UCI
 
 
 def payload_tunnels(payload: str) -> List[Tuple[str, str, str]]:

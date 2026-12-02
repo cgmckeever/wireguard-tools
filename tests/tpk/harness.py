@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -90,6 +91,10 @@ class Bench:
         (self.fake / "bin").mkdir(parents=True)
         for name in ("ssh", "ssh-keygen", "sleep", "cloudflared", "osascript"):
             (self.fake / "bin" / name).symlink_to(FAKE)
+        # python3 (tpk-ctl's, wrt-ctl's and the fakes' #!/usr/bin/env python3): the one running the
+        # tests, so CI's matrix Python runs them, and a Mac's /usr/bin/python3 (Xcode's stub, slow
+        # to start each time) is never reached.
+        (self.fake / "bin" / "python3").symlink_to(sys.executable)
         (self.repo / "bin" / "wgt-ctl").symlink_to(FAKE)
         self.home.mkdir()
         self.replies = json.loads(json.dumps(BASE_REPLIES))
