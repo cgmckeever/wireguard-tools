@@ -81,6 +81,7 @@ def older_tool(b: Box) -> None:
 # (box: connected to, setup), then the steps: (step, ok, settings)
 SCENARIOS = {
     "wifi-sync": ("", None, [("wifi-sync", True, {"WIFI_LIST": TWO})]),
+    "wifi-sync-captive-off": ("", None, [("wifi-sync", True, {"WIFI_LIST": TWO, "WIFI_CAPTIVE": "0"})]),
     "wifi-sync-again": ("Bespin", None, [("wifi-sync", True, {"WIFI_LIST": TWO})] * 2),
     "wifi-sync-renumbered": ("", None, [("wifi-sync", True, {"WIFI_LIST": TWO}),
                                         ("wifi-sync", True, {"WIFI_LIST": "Cafe::\nBespin::correct-horse"})]),

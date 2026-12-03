@@ -173,6 +173,54 @@ def test_ap_conf_lines(tmp_path):
         read_list(str(f), "none")          # wifi.conf has no ap_radios
 
 
+def test_wifi_conf_captive_line(tmp_path):
+    """wifi.conf: a captive=on|off line sets Travelmate's captive-portal handling (on by
+    default, with no line or no file); it's checked, and never sent as a network."""
+    from wgt.ctl.applctl import wifi_captive
+    from wgt.tpk.core import Stop, read_list
+    f = tmp_path / "wifi.conf"
+    assert wifi_captive(str(f)) == "1"
+    f.write_text("home::12345678\nguest::\n")
+    assert wifi_captive(str(f)) == "1"
+    f.write_text("home::12345678\ncaptive=off\nguest::\n")
+    assert read_list(str(f), "none") == "home::12345678\nguest::"
+    assert wifi_captive(str(f)) == "0"
+    f.write_text("captive=off\ncaptive=on\n")
+    assert wifi_captive(str(f)) == "1"
+    f.write_text("captive=no\n")
+    with pytest.raises(Stop, match="captive=on or captive=off"):
+        read_list(str(f), "none")
+    f.write_text("captive=off\n")
+    with pytest.raises(Stop):
+        read_list(str(f), "none", bands=True)     # ap.conf has no captive line
+
+
+def test_wifi_steps_send_the_captive_setting(store):
+    """wifi sync and wifi add send WIFI_CAPTIVE from the box's wifi.conf (both tools'
+    steps go through applwifi)."""
+    from wgt.ctl import applwifi
+
+    class FakeBox:
+        extra, dry, sent = {}, True, []
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False):
+            self.sent.append((step, self.extra.get("WIFI_CAPTIVE"), self.extra.get("WIFI_LIST")))
+            return 0, ""
+        def box_takes_over(self): return True
+        def must(self, rc): assert rc == 0
+        def example(self, name): return name
+
+    box = FakeBox()
+    put(store / "fleet" / "appliances" / "b1" / "wifi.conf", "home::12345678\n")
+    applwifi.cmd_wifi(box, ["sync"])
+    applwifi.cmd_wifi(box, ["add", "cafe", "--open"])
+    put(store / "fleet" / "appliances" / "b1" / "wifi.conf", "home::12345678\ncaptive=off\n")
+    applwifi.cmd_wifi(box, ["sync"])
+    assert box.sent == [("wifi-sync", "1", "home::12345678"), ("wifi-add", "1", ""),
+                        ("wifi-sync", "0", "home::12345678")]      # the line itself isn't sent
+
+
 def test_an_examples_sample_line_with_a_password_is_refused(tmp_path):
     """M11: a list copied from the example, its sample left in, would use a published password."""
     from wgt.tpk.core import Stop, read_list

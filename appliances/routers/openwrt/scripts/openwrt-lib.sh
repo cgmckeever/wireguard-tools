@@ -336,7 +336,10 @@ wifi_base() {
     done
     uci set travelmate.global.trm_enabled=1
     uci set "travelmate.global.trm_iface=$UPNET"
-    uci set travelmate.global.trm_captive=0
+    # Captive portals (a hotel's sign-in page): Travelmate's handling, on unless wifi.conf
+    # says captive=off (WIFI_CAPTIVE 0): it finds the portal and lets its name past dnsmasq's
+    # rebind protection, so the sign-in page loads on a LAN device.
+    uci set "travelmate.global.trm_captive=${WIFI_CAPTIVE:-1}"
     uci commit travelmate
     [ "$UPNET" = ${W}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
     [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # the box's own, not needed now

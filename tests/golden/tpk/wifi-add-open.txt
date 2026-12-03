@@ -10,5 +10,5 @@ probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
   on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
 ssh pi@home.local ()
-  on pi@home.local: puck.sh wifi-add  [PUCK_NAME='home' WIFI_SSID='Cafe']
+  on pi@home.local: puck.sh wifi-add  [PUCK_NAME='home' WIFI_SSID='Cafe' WIFI_CAPTIVE='1']
 --- files

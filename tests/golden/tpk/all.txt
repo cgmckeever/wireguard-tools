@@ -63,7 +63,7 @@ PrivateKey = jumpkey
 ssh pi@home.local ()
   on pi@home.local: puck.sh jump-done lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh pi@home.local ()
-  on pi@home.local: puck.sh wifi-sync  [PUCK_NAME='home' WIFI_LIST='Bespin::correct-horse']
+  on pi@home.local: puck.sh wifi-sync  [PUCK_NAME='home' WIFI_LIST='Bespin::correct-horse' WIFI_CAPTIVE='1']
 ssh pi@home.local ()
   on pi@home.local: puck.sh test  [PUCK_NAME='home']
 ssh pi@home.local ()

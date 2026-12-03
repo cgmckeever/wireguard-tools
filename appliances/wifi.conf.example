@@ -13,6 +13,12 @@
 # network by itself. On a Pi, sync removes networks it saved that aren't on the list
 # (except the one in use); others, like Imager's, are left alone.
 #
+# On OpenWrt, Travelmate also handles captive portals (a hotel's sign-in page): it spots
+# one and lets its name past dnsmasq's rebind protection, so the page loads on a LAN
+# device. On unless a line says captive=off (wifi sync or wifi add sets it; a Pi ignores it).
+#
+# captive=off
+#
 # MomsHouse::hunter2hunter2
 # MomsHouse-5G::hunter2hunter2
 # CafeGuest::

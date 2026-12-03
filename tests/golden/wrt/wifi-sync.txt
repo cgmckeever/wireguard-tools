@@ -6,7 +6,7 @@ $ WRT_YES=1 wrt-ctl r1 wifi sync
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WANT_WIFI='1' WIFI_LIST='Bespin::correct-horse]
+  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WANT_WIFI='1' WIFI_LIST='Bespin::correct-horse WIFI_CAPTIVE='1']
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh wifi-sync  [DEVICE='r1' WANT_WIFI='1' WIFI_LIST='Bespin::correct-horse]
+  on root@r1.lan: router.sh wifi-sync  [DEVICE='r1' WANT_WIFI='1' WIFI_LIST='Bespin::correct-horse WIFI_CAPTIVE='1']
 --- files

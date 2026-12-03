@@ -268,8 +268,12 @@ def wifi_password(name: str, open_net: bool) -> str:
     return pw
 
 
+CAPTIVE_LINES = ("captive=on", "captive=off")    # wifi.conf: Travelmate's captive-portal handling
+
+
 def read_list(file: str, missing: str, bands: bool = False) -> str:
-    """A box's Wi-Fi list (wifi.conf) or access points (ap.conf, <bands>: a line may end in
+    """A box's Wi-Fi list (wifi.conf: a captive=on|off line too, read by wifi_captive and
+    not sent in the list) or access points (ap.conf, <bands>: a line may end in
     @2g/@5g/@6g, and an ap_radios= line says which radios), checked: "name::password"
     lines (password empty: an open network); # starts a comment. The lines kept, as sent
     to the box. Kept mode 600: it holds passwords.
@@ -288,6 +292,10 @@ def read_list(file: str, missing: str, bands: bool = False) -> str:
                     die(f"{where}: want ap_radios=<radio>[,<radio>] (0,1 or radio0,radio1)")
                 kept.append(line)
                 continue
+            if not bands and line.startswith("captive="):
+                if line not in CAPTIVE_LINES:
+                    die(f"{where}: want captive=on or captive=off")
+                continue
             if line in EXAMPLE_LINES:
                 die(f"{where}: '{line}' is the example's sample line (its password is published): "
                     "put your own networks in")
@@ -301,6 +309,16 @@ def read_list(file: str, missing: str, bands: bool = False) -> str:
                 die(f"{where}: {problem}")
             kept.append(line)
     return "\n".join(kept)
+
+
+def wifi_captive(file: str) -> str:
+    """Travelmate's captive-portal handling for a box, from its wifi.conf's captive= line
+    (the last one): "1" (on: also with no such line or no file) or "0" (captive=off)."""
+    if not os.access(file, os.R_OK):
+        return "1"
+    with open(file, encoding="utf-8") as f:
+        said = [line for line in f.read().splitlines() if line.startswith("captive=")]
+    return "0" if said and said[-1] == "captive=off" else "1"
 
 
 def ago(seconds: str) -> str:

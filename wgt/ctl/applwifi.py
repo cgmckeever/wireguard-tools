@@ -12,7 +12,7 @@ import os
 from typing import Dict, List, Protocol, Tuple
 
 from . import home
-from .applctl import OPEN_FLAG, ask_yes, die, prog, read_list, shown, wifi_list_or_stop, wifi_password
+from .applctl import OPEN_FLAG, ask_yes, die, prog, read_list, shown, wifi_captive, wifi_list_or_stop, wifi_password
 
 
 class Box(Protocol):
@@ -60,9 +60,10 @@ def cmd_wifi(box: Box, args: List[str]) -> None:
         box.must(box.box_step("wifi-list")[0])
     elif sub == "sync" and len(args) == 1:
         box.extra["WIFI_LIST"] = wifi_list_or_stop(wifi_list(box), home.appliance_wifi(box.box_name()), prog())
+        box.extra["WIFI_CAPTIVE"] = wifi_captive(home.appliance_wifi(box.box_name()))   # Travelmate's
         confirm_takeover(box)
         box.must(box.box_step("wifi-sync")[0])
-        box.extra["WIFI_LIST"] = ""
+        box.extra["WIFI_LIST"] = box.extra["WIFI_CAPTIVE"] = ""
     elif sub == "add":
         names = [a for a in args[1:] if a != OPEN_FLAG]
         if len(names) != 1:
@@ -70,9 +71,10 @@ def cmd_wifi(box: Box, args: List[str]) -> None:
         box.extra["WIFI_SSID"] = names[0]
         if not box.dry:
             box.extra["WIFI_PSK"] = wifi_password(names[0], OPEN_FLAG in args)
+        box.extra["WIFI_CAPTIVE"] = wifi_captive(home.appliance_wifi(box.box_name()))
         confirm_takeover(box)
         box.must(box.box_step("wifi-add")[0])
-        box.extra["WIFI_PSK"] = ""
+        box.extra["WIFI_PSK"] = box.extra["WIFI_CAPTIVE"] = ""
     elif sub == "remove" and len(args) == 2:
         box.extra["WIFI_SSID"] = args[1]
         box.must(box.box_step("wifi-remove")[0])
