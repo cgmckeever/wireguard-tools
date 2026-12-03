@@ -30,8 +30,8 @@ if [ -f /etc/openwrt_release ]; then
         else
             echo "PORTS=2: one LAN, and the wan port ($d) for a wired uplink"
         fi
-    elif [ -f /etc/tunnel-puck/port-lan ]; then
-        echo "PORTS=1: the uplink now (tunnel-puck's port step)"
+    elif [ -f /etc/owrt/port-lan ]; then
+        echo "PORTS=1: the uplink now (port wan)"
     else
         echo "PORTS=1: the LAN"
     fi

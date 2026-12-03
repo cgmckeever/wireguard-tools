@@ -21,9 +21,10 @@ from ..errors import WgtError
 
 PROG = "wrt-ctl"
 COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ap",
-            "https", "ssh", "reboot", "undo"]
+            "port", "https", "ssh", "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 HELPER = "/usr/local/sbin/wrt"
+PORT_HELPER = "/usr/local/sbin/owrt-port"      # the box's (scripts/owrt-port), tpk-ctl places the same
 LUCI_FILES = (
     ("luci/wrt.js", "/www/luci-static/resources/view/wrt.js", "644"),
     ("luci/menu.json", "/usr/share/luci/menu.d/luci-app-wrt.json", "644"),

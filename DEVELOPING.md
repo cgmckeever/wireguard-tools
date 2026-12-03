@@ -30,7 +30,8 @@ wgt/                      the package (Python 3.8+, standard library only)
                           puck-lib.sh (shared) and one target per OS, puck-<target>.sh (the functions puck-lib.sh
                           lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own.
                           On OpenWrt, appliances/routers/openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share;
-                          tunnel-puck-port and luci/ (the Tunnel Puck page) are installed there too.
+                          its owrt-port (the box's ethernet port, wrt-ctl's too) and luci/ (the Tunnel Puck page)
+                          are installed there too.
                           tests/test_tpk_settings.py pins the settings files' reading
   wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing, laid out as tpk/ is: its names, the store's paths,
                           the tunnels' names, key fingerprints and config checks (core.py), a sync's firewall and routing

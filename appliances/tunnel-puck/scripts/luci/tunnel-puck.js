@@ -5,11 +5,11 @@
 
 // tunnel-puck's page in LuCI (Services > Tunnel Puck): its state, on and off, at boot or
 // not, and the ethernet port's role. Installed by bin/tpk-ctl; it runs only what its ACL
-// allows: tunnel-puck-status, /etc/init.d/tunnel-puck and tunnel-puck-port.
+// allows: tunnel-puck-status, /etc/init.d/tunnel-puck and owrt-port (the box's port).
 
 var STATUS = '/usr/local/sbin/tunnel-puck-status',
     SERVICE = '/etc/init.d/tunnel-puck',
-    PORT = '/usr/local/sbin/tunnel-puck-port';
+    PORT = '/usr/local/sbin/owrt-port';
 
 function readStatus() {
 	return fs.exec(STATUS).then(function(r) {

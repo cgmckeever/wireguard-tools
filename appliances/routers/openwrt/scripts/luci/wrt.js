@@ -4,10 +4,12 @@
 'require ui';
 
 // WireGuard Routing (Services > WireGuard Routing): which tunnel this router's LAN goes
-// out through, and the kill switch. Installed by bin/wrt-ctl; its ACL lets it run only
-// /usr/local/sbin/wrt. The tunnels come from wrt-ctl sync.
+// out through, the kill switch, and the box's ethernet port. Installed by bin/wrt-ctl; its
+// ACL lets it run only /usr/local/sbin/wrt and owrt-port (the box's port, tunnel-puck's page
+// moves it the same way). The tunnels come from wrt-ctl sync.
 
-var WRT = '/usr/local/sbin/wrt';
+var WRT = '/usr/local/sbin/wrt',
+    PORT = '/usr/local/sbin/owrt-port';
 
 function readStatus() {
 	return fs.exec(WRT, [ 'status' ]).then(function(r) {
@@ -76,8 +78,8 @@ return view.extend({
 	load: readStatus,
 
 	// What wrt said; a failure stays on the page (danger, no reload) so it can be read.
-	run: function(args, wait) {
-		return fs.exec(WRT, args).then(function(r) {
+	run: function(args, wait, cmd) {
+		return fs.exec(cmd || WRT, args).then(function(r) {
 			var said = ((r.stderr || '') + (r.stdout || '')).trim();
 			if (r.code !== 0) {
 				ui.addNotification(null, E('p', said || _('wrt %s failed (exit %d)').format(args.join(' '), r.code)), 'danger');
@@ -92,6 +94,31 @@ return view.extend({
 
 	render: function(s) {
 		var self = this, on = s.KILLSWITCH == 'on', set = (s.KILLSWITCH_SET || s.KILLSWITCH) == 'on';
+		// The ethernet port, as tunnel-puck.js shows and moves it (keep the two in step).
+		var uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', wanlan = s.PORT == 'wanlan';
+		var portRow = !s.PORT ? '' : E('tr', { 'class': 'tr' }, [
+			E('td', { 'class': 'td left' }, _('Ethernet ports')),
+			E('td', { 'class': 'td left' }, [
+				wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
+					: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
+					: uplink ? _('the uplink') : _('the router\'s LAN'), ' ',
+				(wanport || wanlan) ? E('button', {
+					'class': 'btn cbi-button',
+					'click': function() {
+						if (wanport && !confirm(_('The wan port (%s) becomes a second LAN port, and the uplink is Wi-Fi only. Continue?').format(s.WANPORT)))
+							return;
+						return self.run([ wanport ? 'lan' : 'wan' ], 6000, PORT);
+					}
+				}, wanport ? _('Wan port: make it a LAN port') : _('Wan port: back to the uplink')) : E('button', {
+					'class': 'btn cbi-button',
+					'click': function() {
+						if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through its Wi-Fi afterwards. Continue?')))
+							return;
+						return self.run([ uplink ? 'lan' : 'wan' ], 6000, PORT);
+					}
+				}, uplink ? _('Ethernet: back to the LAN') : _('Ethernet: make it the uplink'))
+			])
+		]);
 
 		var rows = s.tunnels.map(function(t) {
 			return E('tr', { 'class': 'tr' }, [
@@ -133,6 +160,7 @@ return view.extend({
 							}, set ? _('Turn off') : _('Turn on'))
 						])
 					]),
+					portRow,
 					E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Uplink now')), E('td', { 'class': 'td left' }, s.UPLINK || _('none')) ]),
 					s.TRM_STATE !== undefined ? E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Wi-Fi uplink')), E('td', { 'class': 'td left' }, wifiUplink(s)) ]) : ''
 				])

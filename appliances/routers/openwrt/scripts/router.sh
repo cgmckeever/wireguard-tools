@@ -17,11 +17,14 @@
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
 #   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked)
+#   port [wan|lan]        the box's ethernet port: which it is (PORT=, WANPORT=), or move it (owrt-port)
 #   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
-#                         older wrt switched off of the router's, as it was); Wi-Fi stays
+#                         older wrt switched off of the router's, as it was); the box's
+#                         Wi-Fi and port stay
 #
 # wrt changes only what's its own: its tunnels (interfaces wg_* whose peer it described,
-# "wrt: ..."), uci sections named wr_*, and /etc/wrt. Everything else is read, never
+# "wrt: ..."), uci sections named wr_*, and /etc/wrt; and the box's, shared with tunnel-puck
+# (openwrt-lib.sh): its Wi-Fi and its port (owrt_*, owrt-port). Everything else is read, never
 # written: the kill switch is wrt's own rules, put ahead of the router's. The one exception
 # is asked for by name: https on|off sets the router's web server (uhttpd.main).
 
@@ -284,9 +287,10 @@ dns_mark() {
     [ "$was" = "$(cat "$DNS_NFT")" ] || DNS_CHANGED=1
 }
 
-# services: LuCI's System > Startup switches, and the hook that brings the tunnel in use
-# back when the uplink comes up.
+# services: LuCI's System > Startup switches (the box's port's too: owrt-port, placed by
+# wrt-ctl), and the hook that brings the tunnel in use back when the uplink comes up.
 services() {
+    owrt_port_service
     put 755 /etc/init.d/wrt-tunnel <<'EOF'
 #!/bin/sh /etc/rc.common
 # wrt: the tunnel the LAN goes out through. LuCI's System > Startup: Start brings it up,
@@ -360,6 +364,7 @@ do_check() {
     done
     others=$(owrt_wifi_foreign | awk '{printf "%s%s", s, $0; s = ", "}')
     [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (once the box's wifi.conf is synced, Travelmate switches them on and off)"
+    info "$(owrt_port_info)"
     [ "$CLASHES" = 0 ] && pass "nothing clashes with wrt"
     return "$CLASHES"
 }
@@ -385,6 +390,7 @@ do_undo() {
     for x in wrt-tunnel wrt-killswitch; do [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }; done
     rm -f "${HOTPLUG:?}" "${HELPER:?}" /usr/local/sbin/wrt-status /www/luci-static/resources/view/wrt.js \
           /usr/share/luci/menu.d/luci-app-wrt.json /usr/share/rpcd/acl.d/luci-app-wrt.json
+    owrt_port_undo /usr/local/sbin/tunnel-puck-exit    # the box's port: as it's set (its helper too, unless unused)
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active" "$DIR/killswitch"
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload
     ubus call network reload
@@ -425,6 +431,7 @@ main() {
         https-show) owrt_https_show ;;
         https-on) owrt_https_on ;;
         https-off) owrt_https_off ;;
+        port) owrt_port "${1:-}" ;;
         undo) do_undo ;;
         *) die "unknown step '$step' (see the top of router.sh)" ;;
     esac

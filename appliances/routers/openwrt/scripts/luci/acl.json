@@ -1,6 +1,6 @@
 {
 	"luci-app-wrt": {
-		"description": "wrt: WireGuard routing: the tunnel in use and the kill switch",
+		"description": "wrt: WireGuard routing: the tunnel in use, the kill switch, and the ethernet port",
 		"read": {
 			"ubus": { "file": [ "exec" ] },
 			"file": {
@@ -12,7 +12,9 @@
 			"file": {
 				"/usr/local/sbin/wrt use *": [ "exec" ],
 				"/usr/local/sbin/wrt killswitch on": [ "exec" ],
-				"/usr/local/sbin/wrt killswitch off": [ "exec" ]
+				"/usr/local/sbin/wrt killswitch off": [ "exec" ],
+				"/usr/local/sbin/owrt-port wan": [ "exec" ],
+				"/usr/local/sbin/owrt-port lan": [ "exec" ]
 			}
 		}
 	}

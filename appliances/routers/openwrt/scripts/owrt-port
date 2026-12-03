@@ -1,26 +1,28 @@
 #!/bin/sh
-# tunnel-puck-port [wan|lan] | zone <network>: an OpenWrt puck's ethernet port, and its
-# uplinks' firewall zone. Installed as /usr/local/sbin/tunnel-puck-port by bin/tpk-ctl;
-# run by puck.sh (tpk-ctl port), and by LuCI's System > Startup: tunnel-puck-port's
-# Start makes the port the uplink, Stop puts it back in the LAN.
+# owrt-port [wan|lan] | zone <network>: an OpenWrt box's ethernet port, and its uplinks'
+# firewall zone. The box's, not a tool's (as its Wi-Fi is): installed as
+# /usr/local/sbin/owrt-port by tpk-ctl (link) and wrt-ctl (sync), the same file; run by
+# openwrt-lib.sh's owrt_port (tpk-ctl port, wrt-ctl port), LuCI's Tunnel Puck and
+# WireGuard Routing pages, and System > Startup: owrt-port's Start makes the port the
+# uplink, Stop puts it back in the LAN.
 #   (none)    a one-port router: PORT=wan or PORT=lan. A two-port one (its own wan port):
 #             PORT=wanport (the wan port is the uplink, as shipped) or PORT=wanlan (it's a
 #             second LAN port), and WANPORT=<device>
 #   wan       a two-port router: the wan port back to the uplink, as it was. A one-port
 #             router: take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
-#             tunnel-puck's uplink tpk_wan: DHCP, in the wan zone, metric 100 (ahead of Wi-Fi's 600)
+#             the box's uplink owrt_wan: DHCP, in the wan zone, metric 100 (ahead of Wi-Fi's 600)
 #   lan       a two-port router: the wan port into the LAN bridge (the uplink is then Wi-Fi
 #             only; wan and wan6 noted in WAN_SAVED, then off). A one-port router: the
 #             bridge back as it was
 #   zone <n>  network <n> in the router's wan zone, where every uplink is
 # Changes apply two seconds later, detached: the cable may be the session running this.
 set -e
-SAVED=/etc/tunnel-puck/port-lan
-WAN_SAVED=/etc/tunnel-puck/wan-port      # a two-port router's wan port in the LAN: "<bridge> <device> <wan's disabled> <wan6's>"
-say() { echo "tunnel-puck-port: $*" >&2; logger -t tunnel-puck-port "$*" 2>/dev/null || true; }
+SAVED=/etc/owrt/port-lan
+WAN_SAVED=/etc/owrt/wan-port      # a two-port router's wan port in the LAN: "<bridge> <device> <wan's disabled> <wan6's>"
+say() { echo "owrt-port: $*" >&2; logger -t owrt-port "$*" 2>/dev/null || true; }
 
 # zone <network>: <network> in the router's wan zone, where every uplink is (as Travelmate
-# puts its own), so tunnel-puck's links reach it like any other uplink.
+# puts its own), so every tool's traffic reaches it like any other uplink.
 # (A copy of openwrt-lib.sh's wan_zone: this helper is installed on its own, run by LuCI.)
 wan_zone() {
     for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)=zone$/\1/p"); do
@@ -99,7 +101,7 @@ case "${1:-}" in
             done
             rm -f "$WAN_SAVED"
             apply
-            say "the wan port ($d) is the uplink again; Stop (or tpk-ctl port lan) makes it a LAN port"
+            say "the wan port ($d) is the uplink again; Stop (or port lan) makes it a LAN port"
             exit 0
         fi
         w=$(wan_port)
@@ -112,13 +114,13 @@ case "${1:-}" in
         mkdir -p "${SAVED%/*}"
         echo "$b $1" > "$SAVED"
         uci del_list "network.$b.ports=$1"
-        uci set network.tpk_wan=interface
-        uci set network.tpk_wan.proto=dhcp
-        uci set "network.tpk_wan.device=$1"
-        uci set network.tpk_wan.metric=100
-        zone tpk_wan
+        uci set network.owrt_wan=interface
+        uci set network.owrt_wan.proto=dhcp
+        uci set "network.owrt_wan.device=$1"
+        uci set network.owrt_wan.metric=100
+        zone owrt_wan
         apply
-        say "the port ($1) is the uplink now, by DHCP; Stop (or tpk-ctl port lan) puts it back in the LAN" ;;
+        say "the port ($1) is the uplink now, by DHCP; Stop (or port lan) puts it back in the LAN" ;;
     lan)
         w=$(wan_port)
         if [ ! -f "$SAVED" ] && [ -n "$w" ]; then
@@ -131,7 +133,7 @@ case "${1:-}" in
             for n in wan wan6; do ! uci -q get "network.$n" >/dev/null || uci set "network.$n.disabled=1"; done
             uci add_list "network.$b.ports=$w" || { say "couldn't add $w to $b's ports (not a list?): nothing applied"; uci revert network; rm -f "$WAN_SAVED"; exit 1; }
             apply
-            say "the wan port ($w) is a LAN port now (the uplink is Wi-Fi only); Start (or tpk-ctl port wan) makes it the uplink again"
+            say "the wan port ($w) is a LAN port now (the uplink is Wi-Fi only); Start (or port wan) makes it the uplink again"
             exit 0
         fi
         if [ ! -f "$SAVED" ]; then say "the port is the LAN's already"; exit 0; fi
@@ -139,10 +141,10 @@ case "${1:-}" in
         for p in $ports; do               # back as a list entry, as the router had it
             uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$p" || uci add_list "network.$b.ports=$p"
         done
-        uci -q delete network.tpk_wan || true
+        uci -q delete network.owrt_wan || true
         z=$(wan_zone)
-        if [ -n "$z" ] && uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx tpk_wan; then
-            uci del_list "firewall.$z.network=tpk_wan"; uci commit firewall
+        if [ -n "$z" ] && uci -q get "firewall.$z.network" | tr ' ' '\n' | grep -qx owrt_wan; then
+            uci del_list "firewall.$z.network=owrt_wan"; uci commit firewall
         fi
         rm -f "$SAVED"
         apply

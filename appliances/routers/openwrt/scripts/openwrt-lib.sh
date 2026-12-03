@@ -1,7 +1,7 @@
 # openwrt-lib.sh: what OpenWrt targets share (tunnel-puck's puck-openwrt.sh, and wrt's
-# router script): packages and the clock, netifd's protocols, firewall helpers, and Wi-Fi
-# through Travelmate. Streamed by tpk-ctl and wrt-ctl ahead of the target's own script,
-# which defines first: log, die, need, put and uplink, and these names of its own:
+# router script): packages and the clock, netifd's protocols, firewall helpers, Wi-Fi
+# through Travelmate, and the ethernet port. Streamed by tpk-ctl and wrt-ctl ahead of the
+# target's own script, which defines first: log, die, need, put and uplink, and these names of its own:
 #   OWN       its uci prefix (tpk, wr) for its own sections; the box's Wi-Fi is W's (owrt),
 #             whichever tool writes it
 #   OWNER     its name in messages (tunnel-puck, wrt); CTL, its command (tpk-ctl, wrt-ctl)
@@ -815,6 +815,60 @@ owrt_ap_list() {
         case "$managed" in *" $a "*) who="" ;; *) who="  (the router's own, not in the list: left as it is)" ;; esac
         echo "  $(uci -q get "wireless.$a.ssid")  $(uci -q get "wireless.$a.device") ($(radio_band "$(uci -q get "wireless.$a.device")")), $s$who"
     done
+}
+
+# --- the ethernet port: the box's LAN, or its uplink ---
+#
+# The box's, not a tool's (as its Wi-Fi is): owrt-port (this folder's, installed by either
+# tool at PORT_HELPER) does it, so both tools' port, LuCI's two pages and System > Startup
+# (owrt-port: Start = the uplink, Stop = the LAN) run the same code. One port: the LAN, or
+# out of the LAN bridge as the uplink owrt_wan. Two: the wan port the uplink (as shipped),
+# or a second LAN port. Its notes: $WDIR/port-lan, $WDIR/wan-port.
+PORT_HELPER=/usr/local/sbin/owrt-port
+
+# owrt_port [wan|lan]: none: PORT=wan|lan|wanport|wanlan (and WANPORT=); else move it.
+owrt_port() {
+    [ -x "$PORT_HELPER" ] || die "$PORT_HELPER is missing (tpk-ctl link or wrt-ctl sync installs it)"
+    "$PORT_HELPER" ${1:+"$1"}
+}
+
+# owrt_port_service: System > Startup's switch for the port (with the helper, by either tool).
+owrt_port_service() {
+    put 755 /etc/init.d/owrt-port <<'EOF'
+#!/bin/sh /etc/rc.common
+# owrt-port: the box's ethernet port. LuCI's System > Startup: Start makes it the uplink, Stop
+# puts it back in the LAN. It stays as it was set across reboots, so boot does nothing.
+START=19
+boot() { :; }
+start() { /usr/local/sbin/owrt-port wan; }
+stop() { /usr/local/sbin/owrt-port lan; }
+shutdown() { :; }    # not at power-off: the port keeps its role
+EOF
+}
+
+# owrt_port_info: what check says about the port, one line (reads only).
+owrt_port_info() {
+    wp=$(uci -q get network.wan.device || true)
+    if [ -f "$WDIR/port-lan" ]; then echo "the ethernet port is the uplink (port lan puts it back in the LAN)"
+    elif [ -n "$wp" ] && [ "$(uci -q get network.wan.disabled)" = 1 ] \
+        && uci -q show network | grep -E "^network\.[^.]*\.ports=" | grep -q "'$wp'"; then
+        echo "two ethernet ports, both LAN: the wan port ($wp) is a LAN port (port wan makes it the uplink again)"
+    elif [ -n "$wp" ] && [ -e "/sys/class/net/$wp" ]; then
+        echo "two ethernet ports: the wan port ($wp) is the uplink when plugged in, the other the LAN (port lan makes it a second LAN port)"
+    else echo "the ethernet port is in the LAN (port wan makes it the uplink)"; fi
+}
+
+# owrt_port_undo <the other tool's helper>: a tool going. The port stays as it is (the box's;
+# port lan puts it back); its helper and switch go only with the port as shipped and the
+# other tool not on the box.
+owrt_port_undo() {
+    if [ -f "$WDIR/port-lan" ] || [ -f "$WDIR/wan-port" ]; then
+        log "kept: the ethernet port as it's set, and $PORT_HELPER (port lan, or its Stop in System > Startup, puts it back)"
+        return 0
+    fi
+    [ ! -x "$1" ] || return 0
+    [ ! -x /etc/init.d/owrt-port ] || { /etc/init.d/owrt-port disable; rm -f /etc/init.d/owrt-port; }
+    rm -f "${PORT_HELPER:?}"
 }
 
 # --- the web page: HTTPS (LuCI's web server, uhttpd) ---

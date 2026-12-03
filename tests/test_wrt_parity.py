@@ -131,6 +131,12 @@ SCENARIOS = {
     "https-off": (["r1", "https", "off"], {}, "", None),
     "https-on": (["r1", "https", "on"], {}, "", None),
     "https-bad": (["r1", "https", "on", "now"], {}, "", None),
+    # The box's port (applwifi.cmd_port, tpk-ctl's too): shown, moved (one port: asked first), refused.
+    "port": (["r1", "port"], {}, "", _reply("script", "router.sh port", "PORT=lan\n")),
+    "port-two": (["r1", "port"], {}, "", _reply("script", "router.sh port", "PORT=wanport\nWANPORT=eth1\n")),
+    "port-wan": (["r1", "port", "wan"], YES, "", _reply("script", "router.sh port", "PORT=lan\n")),
+    "port-wan-no-tty": (["r1", "port", "wan"], {}, "", _reply("script", "router.sh port", "PORT=lan\n")),
+    "port-bad": (["r1", "port", "up"], {}, "", None),
     "undo-no-tty": (["r1", "undo"], {}, "", None),
     "undo": (["r1", "undo"], YES, "", None),
     "unknown": (["r1", "bogus"], {}, "", None),

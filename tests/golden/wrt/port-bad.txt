@@ -1,0 +1,9 @@
+# port-bad
+$ wrt-ctl r1 port up
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: wrt-ctl port [wan|lan]
+--- calls
+--- files

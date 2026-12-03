@@ -14,8 +14,8 @@
 				"/etc/init.d/tunnel-puck stop": [ "exec" ],
 				"/etc/init.d/tunnel-puck enable": [ "exec" ],
 				"/etc/init.d/tunnel-puck disable": [ "exec" ],
-				"/usr/local/sbin/tunnel-puck-port wan": [ "exec" ],
-				"/usr/local/sbin/tunnel-puck-port lan": [ "exec" ]
+				"/usr/local/sbin/owrt-port wan": [ "exec" ],
+				"/usr/local/sbin/owrt-port lan": [ "exec" ]
 			}
 		}
 	}

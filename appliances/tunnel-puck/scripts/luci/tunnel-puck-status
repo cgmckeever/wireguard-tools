@@ -29,6 +29,6 @@ done
 [ ! -e /var/run/tunnel-puck.stopped ] || running=no
 echo "RUNNING=$running"
 if /etc/init.d/tunnel-puck enabled 2>/dev/null; then echo "ENABLED=yes"; else echo "ENABLED=no"; fi
-/usr/local/sbin/tunnel-puck-port 2>/dev/null || echo "PORT=lan"
+/usr/local/sbin/owrt-port 2>/dev/null || echo "PORT=lan"
 echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}')"
 owrt_wifi_state

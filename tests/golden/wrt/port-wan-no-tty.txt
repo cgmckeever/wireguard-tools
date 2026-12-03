@@ -1,0 +1,12 @@
+# port-wan-no-tty
+$ wrt-ctl r1 port wan
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+The ethernet port becomes r1's uplink: what's plugged into it stops being on its LAN, so reach it through its Wi-Fi afterwards. Continue? [y/N] (no terminal to answer on: no)
+wrt-ctl: stopped; the port is as it was
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh port  [DEVICE='r1']
+--- files

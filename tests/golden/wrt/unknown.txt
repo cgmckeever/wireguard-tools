@@ -21,6 +21,8 @@ wrt-ctl [<router>] wifi [list] | add <name> [--open] | remove <name>|all | sync 
 wrt-ctl [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 wrt-ctl [<router>] https [on|off]           the web page over HTTPS (on: HTTP sent there) or plain HTTP only
                                           (off, much quicker on a small router); none: which it is
+wrt-ctl [<router>] port [wan|lan]           the ethernet port: one port, the LAN or the uplink (asks first);
+                                          two, the wan port the uplink or a second LAN port; none: which
 wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router
 wrt-ctl [<router>] reboot                  restart it
 wrt-ctl [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay

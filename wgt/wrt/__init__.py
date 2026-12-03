@@ -43,6 +43,8 @@ def usage() -> str:
 {PROG} [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 {PROG} [<router>] https [on|off]           the web page over HTTPS (on: HTTP sent there) or plain HTTP only
                                           (off, much quicker on a small router); none: which it is
+{PROG} [<router>] port [wan|lan]           the ethernet port: one port, the LAN or the uplink (asks first);
+                                          two, the wan port the uplink or a second LAN port; none: which
 {PROG} [<router>] ssh [<command>]          a shell (or a command) on the router
 {PROG} [<router>] reboot                  restart it
 {PROG} [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
@@ -119,6 +121,8 @@ def dispatch(args: List[str], repo: str) -> int:
         applwifi.cmd_ap(w, rest)
     elif cmd == "https":
         applwifi.cmd_https(w, rest)
+    elif cmd == "port":
+        applwifi.cmd_port(w, rest)
     elif cmd == "ssh":
         if w.dry:
             log(f"[dry-run] ssh {w.ssh} {' '.join(rest)}")

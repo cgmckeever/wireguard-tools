@@ -1,5 +1,5 @@
-"""The Wi-Fi, access-point and web-page commands both appliance tools run (tpk-ctl and
-wrt-ctl: wifi, ap, https), one implementation. A tool hands over its box (Box): its name, what it is
+"""The Wi-Fi, access-point, web-page and port commands both appliance tools run (tpk-ctl
+and wrt-ctl: wifi, ap, https, port), one implementation. A tool hands over its box (Box): its name, what it is
 (puck, router), how it runs one of the box's own steps (puck.sh or router.sh: wifi-list,
 ap-sync, ...) with the values it sends (extra), and whether Travelmate takes the
 stations over there. What the steps do on the box is openwrt-lib.sh's (or a Pi's
@@ -12,7 +12,19 @@ import os
 from typing import Dict, List, Protocol, Tuple
 
 from . import home
-from .applctl import OPEN_FLAG, ask_yes, die, prog, read_list, shown, wifi_captive, wifi_list_or_stop, wifi_password
+from .applctl import (
+    OPEN_FLAG,
+    ask_yes,
+    die,
+    out,
+    prog,
+    read_list,
+    result,
+    shown,
+    wifi_captive,
+    wifi_list_or_stop,
+    wifi_password,
+)
 
 
 class Box(Protocol):
@@ -22,7 +34,7 @@ class Box(Protocol):
 
     def box_name(self) -> str: ...
     def box_kind(self) -> str: ...         # "puck" or "router", in messages
-    def box_step(self, step: str, capture: bool = False) -> Tuple[int, str]: ...
+    def box_step(self, step: str, *args: str, capture: bool = False) -> Tuple[int, str]: ...
     def box_takes_over(self) -> bool: ...  # OpenWrt: Travelmate switches the stations
     def must(self, rc: int) -> None: ...
     def example(self, name: str) -> str: ...   # appliances/<name>.example, in this checkout
@@ -104,3 +116,33 @@ def cmd_https(box: Box, args: List[str]) -> None:
     if len(args) > 1 or (args and args[0] not in ("on", "off")):
         die(f"{prog()} https [on|off]")
     box.must(box.box_step(f"https-{args[0] if args else 'show'}")[0])
+
+
+def cmd_port(box: Box, args: List[str]) -> bool:
+    """The box's ethernet port (OpenWrt, openwrt-lib.sh's owrt_port): which it is, or move it
+    (one port: out of the LAN bridge to be the uplink, or back; two: the wan port the uplink,
+    or a second LAN port). Moving a one-port box's port to the uplink asks first (TPK_YES=1
+    or WRT_YES=1: yes): a session over that cable ends. True when that's what it did."""
+    where = args[0] if args else ""
+    if len(args) > 1 or where not in ("", "wan", "lan"):
+        die(f"{prog()} port [wan|lan]")
+    moves = not box.dry and box.box_takes_over()     # OpenWrt; a Pi puck's step says why it can't
+    said = box.box_step("port", capture=True)[1] if (moves or not where) else ""
+    role, wanport = result("PORT", said), result("WANPORT", said)
+    if not where:
+        out(f"{box.box_name()}: " + {
+            "wan": "the ethernet port is the uplink",
+            "lan": f"the ethernet port is the {box.box_kind()}'s LAN",
+            "wanport": f"two ports: the wan port ({wanport}) is the uplink, the other the LAN",
+            "wanlan": f"two ports, both LAN: the wan port ({wanport}) is a LAN port (the uplink is Wi-Fi only)",
+        }.get(role, "the ethernet port: unknown"))
+        return False
+    one_port = role in ("wan", "lan")         # two ports: the LAN port is never moved
+    other = "a gateway's link (or its Wi-Fi)" if box.box_kind() == "puck" else "its Wi-Fi"
+    if (where == "wan" and moves and one_port and role != "wan" and os.environ.get("TPK_YES") != "1"
+            and os.environ.get("WRT_YES") != "1" and not ask_yes(
+                f"The ethernet port becomes {box.box_name()}'s uplink: what's plugged into it stops being on its "
+                f"LAN, so reach it through {other} afterwards. Continue?")):
+        die("stopped; the port is as it was")
+    box.must(box.box_step("port", where)[0])
+    return moves and one_port and where == "wan"

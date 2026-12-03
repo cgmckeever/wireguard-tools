@@ -195,6 +195,7 @@ case "${1:-}" in
         echo "HTTPS=$(owrt_https_state)"
         echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}' | head -n 1)"
         owrt_wifi_state
+        [ ! -x /usr/local/sbin/owrt-port ] || /usr/local/sbin/owrt-port     # PORT=, WANPORT=: the box's port
         ;;
     use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" ;;
     up) rm -f /var/run/wrt.stopped; a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;

@@ -26,7 +26,6 @@ from .core import (
     puck_file,
     pucks,
     read_settings,
-    result,
     shown,
     tty_line,
     wifi_file,
@@ -192,8 +191,8 @@ class PuckCmds(Status):
     def box_kind(self) -> str:
         return "puck"
 
-    def box_step(self, step: str, capture: bool = False) -> Tuple[int, str]:
-        return self.run("puck", "puck.sh", step, capture=capture)
+    def box_step(self, step: str, *args: str, capture: bool = False) -> Tuple[int, str]:
+        return self.run("puck", "puck.sh", step, *args, capture=capture)
 
     def box_takes_over(self) -> bool:
         return self.puck_target() == "openwrt"
@@ -237,29 +236,9 @@ class PuckCmds(Status):
                 log(f"WARN: {e}")
 
     def cmd_port(self, args: List[str]) -> None:
-        """The ethernet port: show it, or move it (OpenWrt: out of the LAN bridge to be the
-        uplink, or back). Moving it to the uplink ends a session over that cable."""
-        where = args[0] if args else ""
-        if where not in ("", "wan", "lan"):
-            die("tpk-ctl port [wan|lan]")
-        moves = not self.dry and self.puck_target() == "openwrt"     # a Debian puck's step says why it can't
-        said = self.run("puck", "puck.sh", "port", capture=True)[1] if (moves or not where) else ""
-        role, wanport = result("PORT", said), result("WANPORT", said)
-        if not where:
-            out(f"{self.puck_name}: " + {
-                "wan": "the ethernet port is the uplink",
-                "lan": "the ethernet port is the router's LAN",
-                "wanport": f"two ports: the wan port ({wanport}) is the uplink, the other the LAN",
-                "wanlan": f"two ports, both LAN: the wan port ({wanport}) is a LAN port (the uplink is Wi-Fi only)",
-            }.get(role, "the ethernet port: unknown"))
-            return
-        one_port = role in ("wan", "lan")         # two ports: the LAN port is never moved
-        if where == "wan" and moves and one_port and os.environ.get("TPK_YES") != "1" and not ask_yes(
-                f"The ethernet port becomes {self.puck_name}'s uplink: what's plugged into it stops being on its "
-                "LAN, so reach it through a gateway's link (or its Wi-Fi) afterwards. Continue?"):
-            die("stopped; the port is as it was")
-        self.must(self.run("puck", "puck.sh", "port", where)[0])
-        if moves and one_port and where == "wan" and self.puck_route == "lan":
+        """The box's ethernet port (applwifi.cmd_port, wrt-ctl's too); moved to the uplink,
+        the puck may answer only through a gateway's link next time."""
+        if applwifi.cmd_port(self, args) and self.puck_route == "lan":
             log(f"{self.puck_name} may now answer only through a gateway's link: tpk-ctl finds it there next time")
 
     def auto_wifi(self) -> None:

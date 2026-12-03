@@ -10,6 +10,8 @@ ssh root@r1.lan ()
 ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/wrt.new && chmod 755 /usr/local/sbin/wrt.new && mv -f /usr/local/sbin/wrt.new /usr/local/sbin/wrt'
 ssh root@r1.lan ()
+  on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/owrt-port.new && chmod 755 /usr/local/sbin/owrt-port.new && mv -f /usr/local/sbin/owrt-port.new /usr/local/sbin/owrt-port'
+ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c '[ -d /www/luci-static ] || exit 0; mkdir -p /www/luci-static/resources/view && cat > /www/luci-static/resources/view/wrt.js.new && chmod 644 /www/luci-static/resources/view/wrt.js.new && mv -f /www/luci-static/resources/view/wrt.js.new /www/luci-static/resources/view/wrt.js'
 ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c '[ -d /www/luci-static ] || exit 0; mkdir -p /usr/share/luci/menu.d && cat > /usr/share/luci/menu.d/luci-app-wrt.json.new && chmod 644 /usr/share/luci/menu.d/luci-app-wrt.json.new && mv -f /usr/share/luci/menu.d/luci-app-wrt.json.new /usr/share/luci/menu.d/luci-app-wrt.json'

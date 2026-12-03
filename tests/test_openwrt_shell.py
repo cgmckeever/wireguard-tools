@@ -10,10 +10,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from openwrt.harness import OPENWRT, REPO, SHELL, TPK, Box
+from openwrt.harness import OPENWRT, REPO, SHELL, TPK, Box, rooted
 
 SCRIPTS = sorted([*OPENWRT.glob("*.sh"), OPENWRT / "wrt", *TPK.glob("*.sh"), TPK / "tunnel-puck-exit",
-                  TPK / "tunnel-puck-port"])
+                  OPENWRT / "owrt-port"])
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: str(p.relative_to(REPO)))
@@ -681,3 +681,50 @@ def test_the_helpers_status_says_travelmates_wifi_uplink(tmp_path):
     b.write("tmp/elsewhere.json", rt % ("connected, net cp/12", "Inn"))
     b.uci("set travelmate.global=travelmate", f"set travelmate.global.trm_rtfile={b.root}/tmp/elsewhere.json")
     assert "TRM_SSID=Inn\n" in b.wrt("status")[1]
+
+
+def port_router(tmp_path: Path) -> Box:
+    """A one-port router (its port eth0 in br-lan) with the box's port helper, as either tool
+    installs it (/usr/local/sbin/owrt-port)."""
+    b = fresh_router(tmp_path)
+    b.uci("add network device", "set network.@device[0].name=br-lan", "add_list network.@device[0].ports=eth0")
+    b.write("usr/local/sbin/owrt-port", rooted((OPENWRT / "owrt-port").read_text(), b.root), 0o755)
+    return b
+
+
+def test_the_port_is_the_boxs_moved_by_routers_step_and_kept_by_undo(tmp_path):
+    """router.sh port (wrt-ctl port) runs the box's owrt-port: the one port out of the LAN as
+    the uplink owrt_wan, in the wan zone; the helper's status says so; undo leaves the port as
+    it's set (and its helper), and takes the helper only once the port is back and no other
+    tool is on the box."""
+    b = port_router(tmp_path)
+    assert b.router("port")[1] == "PORT=lan\n"
+    rc, _, err = b.router("port", "wan")
+    assert rc == 0, err
+    assert b.get("network.owrt_wan.device") == "eth0" and b.get("network.owrt_wan.proto") == "dhcp"
+    assert "eth0" not in (b.get("network.@device[0].ports") or "")
+    assert "owrt_wan" in b.get("firewall.@zone[1].network")
+    assert b.file("etc/owrt/port-lan") is not None
+    assert b.router("port")[1] == "PORT=wan\n"
+    b.install_helper()
+    assert "PORT=wan" in b.wrt("status")[1]
+    rc, _, err = b.router("undo")
+    assert rc == 0 and "kept: the ethernet port" in err, err
+    assert (b.root / "usr/local/sbin/owrt-port").exists()
+    rc, _, err = b.router("port", "lan")
+    assert rc == 0, err
+    assert b.get("network.owrt_wan") is None and "eth0" in b.get("network.@device[0].ports")
+    b.write("usr/local/sbin/tunnel-puck-exit", "", 0o755)          # tunnel-puck's still here
+    b.router("undo")
+    assert (b.root / "usr/local/sbin/owrt-port").exists()
+    (b.root / "usr/local/sbin/tunnel-puck-exit").unlink()
+    b.router("undo")
+    assert not (b.root / "usr/local/sbin/owrt-port").exists()
+
+
+def test_check_says_where_the_port_is(tmp_path):
+    b = port_router(tmp_path)
+    b.write("etc/openwrt_release", "DISTRIB_RELEASE='25.12.6'\nDISTRIB_TARGET='ramips/mt76x8'\n")
+    assert "INFO  the ethernet port is in the LAN (port wan makes it the uplink)" in b.router("check")[1]
+    b.router("port", "wan")
+    assert "INFO  the ethernet port is the uplink (port lan puts it back in the LAN)" in b.router("check")[1]

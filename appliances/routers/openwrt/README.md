@@ -153,12 +153,13 @@ and back in: a new page shows from the next login.
 | `remove <server> <config> [--allow-empty]` | that config off the server, through wgt-ctl, then `sync`; the router's last config needs `--allow-empty`, checked before the server changes |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
-| `status` | the tunnels, the one in use, the kill switch, the uplink |
+| `status` | the tunnels, the one in use, the kill switch, the uplink, the Wi-Fi uplink Travelmate reports |
 | `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` asks for the password (or reads one line of stdin); an open network takes `--open`. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
 | `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. The one setting of the router's own (`uhttpd.main`) wrt changes, and only when asked; no argument shows which it is |
+| `port [wan\|lan]` | the box's ethernet port (tunnel-puck's `port` is the same): one port, in the LAN or the uplink (`wan` asks first: a session over that cable ends); two, the wan port the uplink or a second LAN port; no argument: which it is. The page has the button, and System > Startup `owrt-port` (Start: the uplink, Stop: the LAN) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
-| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi and the settings stay |
+| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi, the port as it's set, and the settings stay |
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); it never stands in for `--allow-empty`. `WRT_DRY_RUN=1` shows what would run.
@@ -211,6 +212,9 @@ for now, another WireGuard interface that takes the default route
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |
 | uci `network.owrt_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
+| `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port` | `sync` (tunnel-puck's `link` too) | the box's port helper and its Startup switch; `undo` leaves them while the port is moved, or the other tool is there |
+| uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
+| `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 
 ## A Router That's Also a Tunnel Puck
 
@@ -235,14 +239,14 @@ LAN. They keep out of each other's way:
   lan and wan zones, as they were (`tests/test_puck_shell.py` runs both on one box). One
   `init` is enough for WireGuard's network restart; do it before a tunnel carries anything.
 - **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
-- **Ethernet:** on a two-port router, `tpk-ctl <puck> port lan` makes the wan port a
-  second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again; the Tunnel
-  Puck page has the button.
+- **Ethernet:** the port is the box's, like the Wi-Fi: `port` of either tool (or either
+  page's button) moves it, to the same result. On a two-port router, `port lan` makes the
+  wan port a second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again.
 
 ## The Shared Code
 
 Every uplink is in the router's **wan zone**: the router's own, and any network a tool
-makes for one (the box's Wi-Fi uplink `owrt_wwan`, tunnel-puck's port `tpk_wan`), as Travelmate
+makes for one (the box's Wi-Fi uplink `owrt_wwan`, its port `owrt_wan`), as Travelmate
 puts its own. So whatever forwards to wan (a puck's jumps, wrt's way out) reaches the
 uplink in use, and a puck and a wrt router can share a box. Adding that entry, and
 taking it out again, is the one change the tools make to a section that isn't theirs.
@@ -252,9 +256,10 @@ An older install's own uplink zone (`wr_up`, `tpk_up`) is moved into wan.
 tool's own script: packages and the clock (apk refuses its lists while a router
 without a battery is at its build date), netifd's protocols (it reads them only when
 it starts, so `init` restarts the network once), firewall helpers, Wi-Fi through
-Travelmate, and the access points. The Wi-Fi's names are the box's, not a tool's
+Travelmate, the access points, and the ethernet port (its helper `scripts/owrt-port`,
+installed by either tool). The Wi-Fi's and the port's names are the box's, not a tool's
 (`owrt_*`, notes in `/etc/owrt/`), so tunnel-puck and wrt sync the same `wifi.conf` to
-the same result. What a sync does with the router's own stations and Travelmate entries
+the same result, and move the port the same way. What a sync does with the router's own stations and Travelmate entries
 (a station it has for a listed network is used as it is; its entries for other networks
 are switched off while the list is in charge, and `wifi remove all` puts them back) is
 written once, at the top of its Wi-Fi section. Each tool's other sections keep its own
@@ -266,8 +271,8 @@ prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).
   router's own lookups still go out the uplink (so a login page can be reached once the
   kill switch is off). The router's other traffic (its clock, packages) always uses the
   uplink.
-- **One ethernet port:** wrt leaves it in the LAN bridge (tunnel-puck's `port` moves it,
-  for a puck).
+- **One ethernet port:** it starts in the LAN bridge; `port wan` makes it the uplink (a
+  hotel's wired jack, say), `port lan` puts it back.
 - **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
   config's tunnel would take (`sync` refuses it; `check` says CLASH), and set any other
   that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down

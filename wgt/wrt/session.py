@@ -26,6 +26,7 @@ from .core import (
     AS_ROOT,
     HELPER,
     LUCI_FILES,
+    PORT_HELPER,
     PROG,
     SENT,
     device_configs,
@@ -159,8 +160,10 @@ class Wrt:
         self.must(self.to(f"{AS_ROOT} {place}", input_text=text).returncode)
 
     def install(self) -> None:
-        """The wrt helper, and LuCI's WireGuard Routing page where LuCI is."""
+        """The wrt helper, the box's port helper (owrt-port, tpk-ctl's too), and LuCI's
+        WireGuard Routing page where LuCI is."""
         self.place("wrt", HELPER, "755")
+        self.place("owrt-port", PORT_HELPER, "755")
         for local, remote, mode in LUCI_FILES:
             self.place(local, remote, mode, luci=True)
         if not self.dry:
@@ -184,8 +187,8 @@ class Wrt:
     def box_kind(self) -> str:
         return "router"
 
-    def box_step(self, step: str, capture: bool = False) -> Tuple[int, str]:
-        return self.run(step, capture=capture)
+    def box_step(self, step: str, *args: str, capture: bool = False) -> Tuple[int, str]:
+        return self.run(step, *args, capture=capture)
 
     def box_takes_over(self) -> bool:
         return True                          # a router's Wi-Fi is Travelmate's

@@ -233,7 +233,7 @@ with these differences:
   making the port the uplink, as your browser may be on that cable). After the first
   `link`, log out of LuCI and back in to see it. The same
   switches are in System > Startup: `tunnel-puck` (Start and Stop its links and
-  jumps; Enable and Disable them at boot) and `tunnel-puck-port` (Start makes the
+  jumps; Enable and Disable them at boot) and `owrt-port` (the box's, wrt's too: Start makes the
   ethernet port the uplink, Stop puts it back in the LAN).
 - **The same OpenWrt code as wrt:** packages, the clock, netifd's WireGuard and
   Travelmate's Wi-Fi are `appliances/routers/openwrt/scripts/openwrt-lib.sh`, which
@@ -858,7 +858,7 @@ bin/tpk-ctl port lan      # back in the router's LAN (a two-port's wan port: a s
 bin/tpk-ctl port wan      # the uplink again
 ```
 
-Or in LuCI, System > Startup: `tunnel-puck-port`'s **Start** (the uplink) and
+Or in LuCI, System > Startup: `owrt-port`'s **Start** (the uplink) and
 **Stop** (the LAN). The port keeps its role across reboots either way.
 
 **Check:** `bin/tpk-ctl test` shows `INFO  uplink: eth0. Saved Wi-Fi: ...`
@@ -1028,7 +1028,7 @@ asks):
 | `ssh [<command>]` | a shell (or one command) on the puck, the first way that answers |
 | `reboot` | restart the puck, and wait until it answers again |
 | `shutdown` | power the puck off cleanly, safe to unplug (asks first: away from home, someone must replug it) |
-| `undo [all]` | take it off every gateway, device configs included, as `gateway remove` does, and the puck (`all`: cloudflared too); the settings files stay |
+| `undo [all]` | take it off every gateway, device configs included, as `gateway remove` does, and the puck (`all`: cloudflared too); the settings files, and on OpenWrt the box's Wi-Fi and its port as it's set (`port lan` puts it back), stay |
 
 Environment variables:
 
@@ -1066,7 +1066,7 @@ and `appliances/tunnel-puck/scripts/` (on OpenWrt, also
 | `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
 | `bin/wgt gateway <step>` | on the gateway, as root, from its own wireguard-tools checkout (a wgt server's login line names it; else `/opt/wireguard-tools`): `tpk-ctl` sends only the settings, on stdin. Every gateway's checkout needs a recent pull |
 | `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |
-| `scripts/tunnel-puck-port` | installed on an OpenWrt puck: the ethernet (one port: LAN or uplink; two: the wan port the uplink or a LAN port), and an uplink network into the wan zone |
+| `../routers/openwrt/scripts/owrt-port` | installed on an OpenWrt puck (and by wrt-ctl): the box's ethernet (one port: LAN or uplink; two: the wan port the uplink or a LAN port), and an uplink network into the wan zone |
 | `scripts/luci/` | installed on an OpenWrt puck with LuCI: the Tunnel Puck page |
 
 **The puck's host key**, when reached through the link, is kept under its name
@@ -1111,16 +1111,16 @@ the gateway through a pipe.
 |---|---|---|
 | uci `network.wgpk_<gateway>`, `wgpke_<gateway>` ... and `<interface>_peer` | `link`, `exit` | each interface, from its `/etc/wireguard/<interface>.conf` |
 | uci `firewall.tpk_zone`, `tpk_fwd_wan` | `link` | the links' and jumps' zone, and its way to wan (where every uplink is) |
-| an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network it makes (the box's Wi-Fi `owrt_wwan`, the port's `tpk_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
-| `/etc/init.d/tunnel-puck`, `/etc/init.d/tunnel-puck-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
-| `/usr/local/sbin/tunnel-puck-port` | `link` | moves the port, and puts an uplink network in the router's wan zone (beside `tunnel-puck-exit`) |
+| an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network it makes (the box's Wi-Fi `owrt_wwan`, its port's `owrt_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
+| `/etc/init.d/tunnel-puck`, `/etc/init.d/owrt-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
+| `/usr/local/sbin/owrt-port` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, and puts an uplink network in the router's wan zone; `undo` leaves it while the port is moved, or wrt is there |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
 | `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` |
-| uci `network.tpk_wan`, `/etc/tunnel-puck/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
-| `wan`/`wan6` off, the wan port in `br-lan`, `/etc/tunnel-puck/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
+| uci `network.owrt_wan`, `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
+| `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |
 
 **On the gateway:**

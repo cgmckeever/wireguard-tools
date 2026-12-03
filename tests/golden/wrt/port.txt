@@ -1,0 +1,11 @@
+# port
+$ wrt-ctl r1 port
+--- exit 0
+--- stdout
+r1: the ethernet port is the router's LAN
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh port  [DEVICE='r1']
+--- files

@@ -4,7 +4,7 @@
 #
 # tunnel-puck changes only what's its own, by name: the interfaces it names
 # (wgpk_<gateway>, wgpke_<gateway>, ...) and their peers (<interface>_peer), and uci sections
-# named tpk_* (firewall tpk_zone, tpk_fwd_wan; network tpk_wan), the box's Wi-Fi (owrt_*,
+# named tpk_* (firewall tpk_zone, tpk_fwd_wan), the box's Wi-Fi and port (owrt_*, owrt-port,
 # shared with wrt: openwrt-lib.sh), and the uplink networks it makes put in the router's wan zone (and taken out
 # again). Everything else is read, never written, except the web server (uhttpd.main) when
 # asked by name (https on|off). Each interface's
@@ -55,7 +55,7 @@ EOF
     fw_forward tpk_fwd_wan tpk wan
     fw_commit
     # LuCI's System > Startup: tunnel-puck (Start/Stop its links and jumps; Enable/Disable
-    # them at boot) and tunnel-puck-port (Start: the port is the uplink; Stop: the LAN).
+    # them at boot) and owrt-port (Start: the port is the uplink; Stop: the LAN).
     # Its interfaces don't start on their own (auto 0): the service brings them up. It
     # starts at boot from when it's first installed; after that, Enable/Disable is yours.
     [ -e /etc/init.d/tunnel-puck ] && first="" || first=1
@@ -78,16 +78,7 @@ stop() {
 	logger -t tunnel-puck "stopped"
 }
 EOF
-    put 755 /etc/init.d/tunnel-puck-port <<'EOF'
-#!/bin/sh /etc/rc.common
-# tunnel-puck: the ethernet port. LuCI's System > Startup: Start makes it the uplink, Stop puts
-# it back in the LAN. It stays as it was set across reboots, so boot does nothing.
-START=19
-boot() { :; }
-start() { /usr/local/sbin/tunnel-puck-port wan; }
-stop() { /usr/local/sbin/tunnel-puck-port lan; }
-shutdown() { :; }    # not at power-off: the port keeps its role
-EOF
+    owrt_port_service                # the box's port's switch (owrt-port, placed by tpk-ctl)
     [ -z "$first" ] || /etc/init.d/tunnel-puck enable
     # Each exit follows its interface up and down, and the uplink when it changes; a
     # link that couldn't start (no network yet at boot) tries again when one comes up,
@@ -202,16 +193,9 @@ target_wifi_foreign() { owrt_wifi_foreign; }
 target_ap() { "owrt_ap_$1"; }
 target_https() { "owrt_https_$1"; }
 
-# --- the ethernet port: the router's LAN, or the uplink (Phase 4) ---
-#
-# tunnel-puck-port (installed by tpk-ctl, beside tunnel-puck-exit) does it, so LuCI's
-# System > Startup (tunnel-puck-port: Start = the uplink, Stop = the LAN) and tpk-ctl
-# port run the same code. PORT_SAVED is its note of the LAN bridge's ports.
-PORT_HELPER=/usr/local/sbin/tunnel-puck-port
-PORT_SAVED=/etc/tunnel-puck/port-lan
+# --- the ethernet port: the router's LAN, or the uplink (Phase 4): the box's, openwrt-lib.sh's ---
 
-port_helper() { [ -x "$PORT_HELPER" ] || die "$PORT_HELPER is missing (tpk-ctl link installs it)"; "$PORT_HELPER" "$@"; }
-target_port() { port_helper ${1:+"$1"}; }
+target_port() { owrt_port ${1:+"$1"}; }
 
 # --- check: what's here, and what would clash (reads only) ---
 
@@ -265,14 +249,7 @@ target_check() {
     [ -z "$others" ] || info "the router's own Wi-Fi stations: $others (once the box's wifi.conf is synced, Travelmate switches them on and off; wifi remove all puts them as they were)"
     foreign_up=$(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)=uplink$/\1/p" | grep -Ev '^(owrt|tpk|wr)_up_' | tr '\n' ' ')
     [ -z "$foreign_up" ] || warn "Travelmate has uplinks tunnel-puck didn't make: $foreign_up"
-    wp=$(uci -q get network.wan.device || true)
-    if [ -f "$PORT_SAVED" ]; then info "the ethernet port is the uplink (port lan puts it back in the LAN)"
-    elif [ -n "$wp" ] && [ "$(uci -q get network.wan.disabled)" = 1 ] \
-        && uci -q show network | grep -E "^network\.[^.]*\.ports=" | grep -q "'$wp'"; then
-        info "two ethernet ports, both LAN: the wan port ($wp) is a LAN port (port wan makes it the uplink again)"
-    elif [ -n "$wp" ] && [ -e "/sys/class/net/$wp" ]; then
-        info "two ethernet ports: the wan port ($wp) is the uplink when plugged in, the other the LAN (port lan makes it a second LAN port)"
-    else info "the ethernet port is in the LAN (port wan makes it the uplink: Phase 4)"; fi
+    info "$(owrt_port_info)"
     [ "$CLASHES" = 0 ] && pass "nothing clashes with tunnel-puck"
     return "$CLASHES"
 }
@@ -289,11 +266,9 @@ target_test_link_tpk() { fail "TPK_ROUTING=tpk isn't on OpenWrt pucks yet: use T
 target_undo_link() { :; }
 
 target_undo() {
-    [ ! -f "$PORT_SAVED" ] || port_helper lan
-    for x in tunnel-puck tunnel-puck-port; do
-        [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }
-    done
-    rm -f "${PORT_HELPER:?}" /usr/local/sbin/tunnel-puck-status /www/luci-static/resources/view/tunnel-puck.js \
+    [ ! -x /etc/init.d/tunnel-puck ] || { /etc/init.d/tunnel-puck disable; rm -f /etc/init.d/tunnel-puck; }
+    owrt_port_undo /usr/local/sbin/wrt       # the box's port: as it's set (its helper too, unless unused)
+    rm -f /usr/local/sbin/tunnel-puck-status /www/luci-static/resources/view/tunnel-puck.js \
           /usr/share/luci/menu.d/luci-app-tunnel-puck.json /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload    # LuCI's tunnel-puck page gone from its menu

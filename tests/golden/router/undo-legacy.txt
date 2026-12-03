@@ -17,6 +17,7 @@ firewall.@forwarding[0].dest='wan'
 init.d/firewall reload
 init.d/wrt-tunnel disable
 init.d/wrt-killswitch disable
+init.d/owrt-port disable
 init.d/rpcd reload
 ubus call network reload
 --- files
