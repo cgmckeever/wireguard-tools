@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from typing import Dict, List, NoReturn, Optional
+from typing import Dict, List, NoReturn, Optional, Tuple
 
 
 class Stop(Exception):
@@ -319,6 +319,18 @@ def wifi_captive(file: str) -> str:
     with open(file, encoding="utf-8") as f:
         said = [line for line in f.read().splitlines() if line.startswith("captive=")]
     return "0" if said and said[-1] == "captive=off" else "1"
+
+
+def with_lib(text: str, scripts: str, names: Tuple[str, ...]) -> str:
+    """<text> (a script installed on an OpenWrt box, which runs without openwrt-lib.sh) with
+    each of openwrt-lib.sh's functions <names> put in at its "# @<name without owrt_>@"
+    line: those rules keep their one home there. <scripts>: openwrt-lib.sh's folder."""
+    with open(os.path.join(scripts, "openwrt-lib.sh"), encoding="utf-8") as f:
+        lib = f.read()
+    for name in names:
+        start = lib.index(f"{name}() {{")
+        text = text.replace(f"# @{name[len('owrt_'):]}@\n", lib[start:lib.index("\n}\n", start) + 3], 1)
+    return text
 
 
 def ago(seconds: str) -> str:

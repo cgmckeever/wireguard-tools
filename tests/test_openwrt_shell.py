@@ -661,3 +661,23 @@ def test_the_helpers_status_says_the_web_pages_https(tmp_path):
     https(b, "on")
     assert "HTTPS=on" in b.wrt("status")[1]
     assert "HTTPS=none" in router_with(tmp_path / "bare").wrt("status")[1]
+
+
+def test_the_helpers_status_says_travelmates_wifi_uplink(tmp_path):
+    """The installed helper reports owrt_wifi_state (openwrt-lib.sh's, put in by helper_text):
+    the network Travelmate is on and its status, from its runtime file (2.4's place, or the
+    one trm_rtfile names); nothing when there's none."""
+    b = web_router(tmp_path)
+    b.install_helper()
+    out = b.wrt("status")[1]
+    assert "TRM_SSID=\n" in out and "TRM_STATE=\n" in out
+    rt = '{"data": {"travelmate_status": "%s", "station_id": "radio0/%s/-"}}'
+    b.write("var/run/travelmate/travelmate.runtime.json", rt % ("connected, net ok/58", "Hotel/Guest"))
+    out = b.wrt("status")[1]
+    assert "TRM_SSID=Hotel/Guest\n" in out and "TRM_STATE=connected, net ok/58\n" in out
+    b.write("var/run/travelmate/travelmate.runtime.json", rt % ("running, not connected", "Hotel"))
+    out = b.wrt("status")[1]
+    assert "TRM_SSID=\n" in out and "TRM_STATE=running, not connected\n" in out
+    b.write("tmp/elsewhere.json", rt % ("connected, net cp/12", "Inn"))
+    b.uci("set travelmate.global=travelmate", f"set travelmate.global.trm_rtfile={b.root}/tmp/elsewhere.json")
+    assert "TRM_SSID=Inn\n" in b.wrt("status")[1]

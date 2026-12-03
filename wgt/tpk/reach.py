@@ -13,7 +13,7 @@ import sys
 from typing import List, Optional, Tuple
 
 from ..ctl import remote as ctl_remote
-from ..ctl.applctl import step_failed
+from ..ctl.applctl import step_failed, with_lib
 from ..errors import WgtError
 from .core import Stop, die, log, private_dir, q
 from .session import Session
@@ -283,4 +283,7 @@ class Reach(Session):
         place = (f"sh -c '{only}mkdir -p {os.path.dirname(remote)} && cat > {new} && chmod {mode} {new} "
                  f"&& mv -f {new} {remote}'")
         with open(os.path.join(self.here, local), encoding="utf-8") as f:
-            self.must(self.to("puck", f"{AS_ROOT} {place}", input_text=f.read()).returncode)
+            text = f.read()
+        if local == "luci/tunnel-puck-status":      # openwrt-lib.sh's owrt_wifi_state, put in
+            text = with_lib(text, os.path.join(self.repo, *OPENWRT_SCRIPTS), ("owrt_wifi_state",))
+        self.must(self.to("puck", f"{AS_ROOT} {place}", input_text=text).returncode)

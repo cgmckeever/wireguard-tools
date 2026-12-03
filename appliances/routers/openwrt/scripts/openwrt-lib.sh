@@ -842,6 +842,23 @@ owrt_https_state() {
     case "$(uci -q get uhttpd.main.redirect_https)" in 1|on|true|yes|enabled) echo on ;; *) echo both ;; esac
 }
 
+# owrt_wifi_state: the Wi-Fi uplink as Travelmate reports it, two lines for the status
+# pages: TRM_SSID=<the network it's on> (empty when on none) and TRM_STATE=<its status as it
+# says it, e.g. "connected, net ok/58"; "net cp" is a captive portal> (empty: no Travelmate,
+# or it hasn't run). From its runtime file: trm_rtfile, else 2.4's in /var/run/travelmate,
+# else 2.x's /tmp/trm_runtime.json. Its one home: the wrt helper's status and
+# tunnel-puck-status (LuCI's pages) have it put in at their @wifi_state@ line.
+owrt_wifi_state() {
+    trf=$(uci -q get travelmate.global.trm_rtfile || true)
+    for trf in $trf /var/run/travelmate/travelmate.runtime.json /tmp/trm_runtime.json; do [ -s "$trf" ] && break; done
+    trs=$(jsonfilter -i "$trf" -e '@.data.travelmate_status' 2>/dev/null || true)
+    tri=$(jsonfilter -i "$trf" -e '@.data.station_id' 2>/dev/null || true)
+    # station_id is <radio>/<network>/<bssid or ->: a network's name may hold a /.
+    case "$trs" in connected*) tri=${tri#*/}; tri=${tri%/*} ;; *) tri="" ;; esac
+    echo "TRM_SSID=$tri"
+    echo "TRM_STATE=$trs"
+}
+
 # https_restart: uhttpd anew. A session in the page drops, and comes back at the new address.
 https_restart() { uci commit uhttpd; /etc/init.d/uhttpd restart >/dev/null 2>&1 || die "uhttpd didn't restart"; }
 

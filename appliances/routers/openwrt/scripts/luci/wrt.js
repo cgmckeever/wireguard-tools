@@ -64,6 +64,14 @@ function ago(age) {
 	return Math.floor(n / 3600) + 'h ' + _('ago');
 }
 
+// The Wi-Fi uplink as Travelmate reports it (TRM_SSID, TRM_STATE: openwrt-lib.sh's
+// owrt_wifi_state). Kept in step by hand with the other OpenWrt page's (wrt.js,
+// tunnel-puck.js) and wrt-ctl status (wgt/wrt/status.py).
+function wifiUplink(s) {
+	if (!s.TRM_STATE) return _('no status from Travelmate');
+	return s.TRM_SSID ? '%s (%s)'.format(s.TRM_SSID, s.TRM_STATE) : s.TRM_STATE;
+}
+
 return view.extend({
 	load: readStatus,
 
@@ -125,7 +133,8 @@ return view.extend({
 							}, set ? _('Turn off') : _('Turn on'))
 						])
 					]),
-					E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Uplink now')), E('td', { 'class': 'td left' }, s.UPLINK || _('none')) ])
+					E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Uplink now')), E('td', { 'class': 'td left' }, s.UPLINK || _('none')) ]),
+					s.TRM_STATE !== undefined ? E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Wi-Fi uplink')), E('td', { 'class': 'td left' }, wifiUplink(s)) ]) : ''
 				])
 			]),
 			E('div', { 'class': 'cbi-section' }, [

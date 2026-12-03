@@ -3,6 +3,9 @@
 # "LINK <interface> <up|down> <seconds since its handshake, or none> <link|jump> <peer>"
 # per interface, each followed by its STATS line. Installed as /usr/local/sbin/tunnel-puck-status
 # by bin/tpk-ctl. Reads only.
+# owrt_wifi_state: the Wi-Fi uplink as Travelmate reports it (TRM_SSID=, TRM_STATE=),
+# openwrt-lib.sh's, its one home, put in here when tpk-ctl installs this:
+# @wifi_state@
 # stats <interface>: "STATS <if> <bytes received> <bytes sent> <seconds up or -> <address or ->",
 # as LuCI's interface view shows them.
 stats() {
@@ -28,3 +31,4 @@ echo "RUNNING=$running"
 if /etc/init.d/tunnel-puck enabled 2>/dev/null; then echo "ENABLED=yes"; else echo "ENABLED=no"; fi
 /usr/local/sbin/tunnel-puck-port 2>/dev/null || echo "PORT=lan"
 echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}')"
+owrt_wifi_state

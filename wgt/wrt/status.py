@@ -46,6 +46,10 @@ def status_text(text: str) -> str:
     out_lines.append("tunnel up: " + (", ".join(f"{n} ({paths.get(n, '')}, handshake {ago(a)})" if paths.get(n)
                                                  else f"{n} (handshake {ago(a)})" for n, a in up) or "none"))
     out_lines.append("web page: " + WEB.get(keys.get("HTTPS", ""), WEB[""]))
+    if "TRM_STATE" in keys:                       # LuCI's page says it the same way (wifiUplink)
+        state, ssid = keys["TRM_STATE"], keys.get("TRM_SSID", "")
+        out_lines.append("Wi-Fi uplink: " + (f"{ssid} ({state})" if ssid and state else state
+                                             or "no status from Travelmate"))
     return "\n".join(out_lines)
 
 

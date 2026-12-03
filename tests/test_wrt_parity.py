@@ -228,3 +228,14 @@ def test_status_says_which_tunnel_is_up_and_the_web_pages_https():
     assert "web page: plain HTTP only" in status_text("HTTPS=off\n")
     assert "web page: HTTPS (plain HTTP is sent there)" in status_text("HTTPS=on\n")
     assert "the router's wrt helper is older" in status_text(lines)      # a helper from before HTTPS=
+
+
+def test_status_says_travelmates_wifi_uplink():
+    """The Wi-Fi uplink line, as LuCI's page says it (wifiUplink); none from an older helper."""
+    from wgt.wrt import status_text
+    base = "ACTIVE=none\nKILLSWITCH=off\nUPLINK=phy0-sta0\n"
+    assert "Wi-Fi uplink: Hotel (connected, net ok/58)" in status_text(
+        base + "TRM_SSID=Hotel\nTRM_STATE=connected, net ok/58\n")
+    assert "Wi-Fi uplink: running, not connected" in status_text(base + "TRM_SSID=\nTRM_STATE=running, not connected\n")
+    assert "Wi-Fi uplink: no status from Travelmate" in status_text(base + "TRM_SSID=\nTRM_STATE=\n")
+    assert "Wi-Fi uplink" not in status_text(base)

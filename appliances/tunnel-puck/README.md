@@ -227,7 +227,8 @@ with these differences:
   puts the router's own as they were (the rules: [Appliances](../README.md#in-the-store)).
   `wifi add` and `wifi sync` ask first.
 - **A page in LuCI,** Services > **Tunnel Puck**: whether it's on and starts at boot,
-  the ethernet port's role, the uplink, and each link and jump with its last
+  the ethernet port's role, the uplink, the Wi-Fi uplink as Travelmate reports it (the
+  network it's on and its status; `net cp` is a captive portal), and each link and jump with its last
   handshake and traffic (received, sent, up for, address); with buttons for on and off, at boot, and the port (it asks before
   making the port the uplink, as your browser may be on that cable). After the first
   `link`, log out of LuCI and back in to see it. The same

@@ -15,6 +15,7 @@ from ..ctl.applctl import (
     Stop,
     die,
     shown,
+    with_lib,
 )
 from ..errors import WgtError
 
@@ -41,20 +42,10 @@ SSH="root@{address}"           # how ssh reaches it: root, with your key
 # --- the store ---
 
 def helper_text(scripts: str) -> str:
-    """The wrt helper as it's installed: scripts/wrt, with openwrt-lib.sh's owrt_takes_default
-    and owrt_https_state (those rules' one home) put in at their @takes_default@ and
-    @https_state@ lines, since the helper runs without openwrt-lib.sh."""
-    with open(os.path.join(scripts, "openwrt-lib.sh"), encoding="utf-8") as f:
-        lib = f.read()
-
-    def body(name: str) -> str:
-        start = lib.index(f"{name}() {{")
-        return lib[start:lib.index("\n}\n", start) + 3]
+    """The wrt helper as it's installed: scripts/wrt, with openwrt-lib.sh's owrt_takes_default,
+    owrt_https_state and owrt_wifi_state (those rules' one home) put in (applctl.with_lib)."""
     with open(os.path.join(scripts, "wrt"), encoding="utf-8") as f:
-        text = f.read()
-    for marker, name in (("takes_default", "owrt_takes_default"), ("https_state", "owrt_https_state")):
-        text = text.replace(f"# @{marker}@\n", body(name), 1)
-    return text
+        return with_lib(f.read(), scripts, ("owrt_takes_default", "owrt_https_state", "owrt_wifi_state"))
 
 
 def store(fn, *args) -> str:

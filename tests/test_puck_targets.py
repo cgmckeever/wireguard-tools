@@ -57,3 +57,15 @@ def test_the_openwrt_library_parses():
     lib = SCRIPTS.parent.parent / "routers" / "openwrt" / "scripts" / "openwrt-lib.sh"
     r = subprocess.run(["sh", "-n", str(lib)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_tunnel_puck_status_as_installed_has_the_wifi_state():
+    """tpk-ctl installs tunnel-puck-status with openwrt-lib.sh's owrt_wifi_state put in (its
+    one home): the function is there, called, and the result parses."""
+    from wgt.ctl.applctl import with_lib
+    lib_dir = SCRIPTS.parent.parent / "routers" / "openwrt" / "scripts"
+    text = with_lib((SCRIPTS / "luci" / "tunnel-puck-status").read_text(), str(lib_dir), ("owrt_wifi_state",))
+    assert "owrt_wifi_state() {" in text and "@wifi_state@" not in text
+    assert text.rstrip().endswith("owrt_wifi_state")
+    r = subprocess.run(["sh", "-n"], input=text, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

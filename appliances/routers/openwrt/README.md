@@ -17,7 +17,8 @@ Once the router is set up ([Steps](#steps)), from the repository's top
 
 - **How is it?** `status`: each tunnel with its path (LAN → dengar → Proton Chicago, IL
   (chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
-  uplink. LuCI's **Services > WireGuard Routing** page shows the same.
+  uplink, and the Wi-Fi uplink as Travelmate reports it (the network it's on and its status;
+  `net cp` is a captive portal). LuCI's **Services > WireGuard Routing** page shows the same.
 - **Switch tunnels:** `use <tunnel>`, or `use none`. On that page it's **Start** on a tunnel
   (`use <tunnel>`) and **Stop** on the one that's up (`use none`; how that differs from
   Startup's Stop: [In LuCI](#in-luci)). Do it here or there, not under Network > Interfaces.
@@ -110,7 +111,8 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
 
 ## In LuCI
 
-- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch.
+- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch, the uplink, and
+  the Wi-Fi uplink Travelmate reports (Services > Tunnel Puck shows the same two).
   - **Each tunnel's row:** its path, state, last handshake and traffic (received, sent,
     how long it's been up, its address, as Network > Interfaces shows them).
   - **The path:** the server, its jump by its label and code, WARP, so a jump's

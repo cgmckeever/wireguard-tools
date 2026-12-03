@@ -42,6 +42,8 @@ tunnels() {
 # @takes_default@
 # owrt_https_state: the web page's HTTPS (on, off, both, none), openwrt-lib.sh's, put in the same way:
 # @https_state@
+# owrt_wifi_state: the Wi-Fi uplink, as Travelmate reports it, openwrt-lib.sh's, the same way:
+# @wifi_state@
 
 # rivals: the router's other WireGuard interfaces that take the default route, which would
 # pull the router's own traffic, and wrt's tunnels with it, into another VPN. A puck's
@@ -192,6 +194,7 @@ case "${1:-}" in
         killswitch
         echo "HTTPS=$(owrt_https_state)"
         echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}' | head -n 1)"
+        owrt_wifi_state
         ;;
     use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" ;;
     up) rm -f /var/run/wrt.stopped; a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;
