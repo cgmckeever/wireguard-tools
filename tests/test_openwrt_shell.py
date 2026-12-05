@@ -747,6 +747,10 @@ def test_the_boxs_lan_address_is_shown_set_and_kept_clear_of_its_uplink(tmp_path
     rc, _, err = b.router("box-lan", "192.168.3.1/24")
     assert rc != 0 and "overlaps the uplink's network (192.168.3.2/24 on phy0-sta0)" in err, err
     assert b.get("network.lan.ipaddr") == "192.168.100.1/24"
+    # Addresses past 2^31 apart (BusyBox awk's %d stops there, and every range looked the same).
+    b.state(**{"addr/phy0-sta0": "172.20.9.89/20"})
+    rc, out, err = b.router("box-lan", "192.168.102.1/24")
+    assert rc == 0 and "WAS=192.168.100.1/24" in out, err
 
 
 def test_a_pucks_box_lan_is_openwrts_only(tmp_path):

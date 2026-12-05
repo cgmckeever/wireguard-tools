@@ -965,7 +965,7 @@ bits_of() {
 # net_range <address/bits>: "<first> <last>" of its network, as numbers.
 net_range() {
     printf '%s\n' "$1" | awk -F '[./]' '{a = (($1 * 256 + $2) * 256 + $3) * 256 + $4; s = 2 ^ (32 - $5)
-        n = a - a % s; printf "%d %d\n", n, n + s - 1}'
+        n = a - a % s; printf "%.0f %.0f\n", n, n + s - 1}'
 }
 
 # nets_overlap <address/bits> <address/bits>: true when their networks share an address.

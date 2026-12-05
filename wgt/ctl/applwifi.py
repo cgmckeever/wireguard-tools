@@ -8,6 +8,9 @@ asked for, the takeover asked about."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import ipaddress
 import os
 import re
@@ -197,10 +200,50 @@ def follow_lan(name: str, old: str, new: str) -> List[str]:
     return done
 
 
+def _known_host(field: str, host: str) -> bool:
+    """A known_hosts line's host field names <host> (on port 22): a list, or hashed (|1|salt|hash)."""
+    if field.startswith("|1|"):
+        try:
+            salt, want = (base64.b64decode(x) for x in field[3:].split("|", 1))
+        except ValueError:
+            return False
+        return hmac.compare_digest(hmac.new(salt, host.encode(), hashlib.sha1).digest(), want)
+    return host in field.split(",")
+
+
+def follow_host_key(old: str, new: str) -> None:
+    """The box's host key, as ~/.ssh/known_hosts has it for its old address, known for the new one
+    too: the same box answers there, so ssh connects without asking (and the tools' ssh, which
+    can't ask, without failing). A different key there already (another box that had that
+    address) is left, and said: only the person can tell which is right."""
+    path = os.path.join(os.environ.get("HOME", ""), ".ssh", "known_hosts")
+    if not old or not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    keys_for: Dict[str, set] = {old: set(), new: set()}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 3 or parts[0].startswith(("#", "@")):
+            continue
+        for host in keys_for:
+            if _known_host(parts[0], host):
+                keys_for[host].add((parts[1], parts[2]))
+    if not keys_for[old] or keys_for[old] <= keys_for[new]:
+        return
+    if keys_for[new]:
+        log(f"WARN: {shown(path)} has another key for {new} (a box that had it before?): ssh will refuse it "
+            f"until that one goes (ssh-keygen -R {new})")
+        return
+    add = "".join(f"{new} {kind} {key}\n" for kind, key in sorted(keys_for[old]))
+    replace_file(path, text + ("" if text.endswith("\n") or not text else "\n") + add)
+    log(f"{shown(path)}: the box's host key, known at {old}, now at {new} too")
+
+
 def cmd_lan(box: Box, args: List[str]) -> None:
     """The box's LAN address (OpenWrt, openwrt-lib.sh's owrt_lan): show it, or set it. Asks
     first (TPK_YES=1 or WRT_YES=1: yes): a session over the LAN ends, and its devices need a
-    new lease. Then its settings follow (follow_lan)."""
+    new lease. Then its settings follow (follow_lan), and ssh's key for it (follow_host_key)."""
     if len(args) > 1:
         die(f"{prog()} lan [<address>/<bits>]")
     if not args:
@@ -223,5 +266,6 @@ def cmd_lan(box: Box, args: List[str]) -> None:
         return
     for path in follow_lan(box.box_name(), old, str(want.ip)):
         log(f"{shown(path)} now reaches {box.box_name()} at {want.ip}")
+    follow_host_key(old, str(want.ip))
     log(f"{box.box_name()}'s LAN is {want.with_prefixlen} in a moment; on its LAN, unplug and replug "
         "(or renew the lease) to get an address there")

@@ -289,3 +289,29 @@ def test_lan_address_keeps_clear_of_puck_maps(tmp_path, monkeypatch):
                 "192.168.100.1/31", "10.9.8.1/24", "192.168.100.1", "fd00::1/64"):
         with pytest.raises(Stop):
             applwifi.lan_address(bad)
+
+
+def test_lan_set_carries_the_host_key(tmp_path, monkeypatch):
+    """The box's key, known at its old address (plain or hashed), is known at the new one too;
+    a different key already there is left, with a warning; nothing for the old: nothing done."""
+    import base64
+    import hashlib
+    import hmac
+
+    from wgt.ctl import applwifi
+    monkeypatch.setenv("HOME", str(tmp_path))
+    kh = tmp_path / ".ssh" / "known_hosts"
+    kh.parent.mkdir()
+    salt = b"0123456789abcdefghij"
+    hashed = "|1|" + base64.b64encode(salt).decode() + "|" + base64.b64encode(
+        hmac.new(salt, b"10.10.10.10", hashlib.sha1).digest()).decode()
+    kh.write_text(f"{hashed} ssh-ed25519 AAAAgl\nother.host ssh-rsa AAAAx\n")
+    applwifi.follow_host_key("10.10.10.10", "192.168.100.1")
+    assert kh.read_text().endswith("192.168.100.1 ssh-ed25519 AAAAgl\n")
+    before = kh.read_text()
+    applwifi.follow_host_key("10.10.10.10", "192.168.100.1")          # again: already there
+    applwifi.follow_host_key("10.1.1.1", "192.168.100.9")              # old unknown
+    assert kh.read_text() == before
+    kh.write_text("10.10.10.10 ssh-ed25519 AAAAgl\n192.168.102.1 ssh-ed25519 AAAAold\n")
+    applwifi.follow_host_key("10.10.10.10", "192.168.102.1")
+    assert "192.168.102.1 ssh-ed25519 AAAAgl" not in kh.read_text()
