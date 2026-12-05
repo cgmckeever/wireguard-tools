@@ -274,6 +274,11 @@ target_test_link_tpk() {
     check "unbound answers on $PUCK_LINK" "ss -Hlun 'sport = :53' | grep -qF $PUCK_LINK:53"
 }
 
+# target_own_lan_setup: a Pi is a guest on the friend's LAN, with none of its own to reach.
+target_own_lan_setup() {
+    die "a Pi puck has no LAN of its own: the puck-LAN jump (JUMP_PUCKLAN) is for an OpenWrt puck that's also a router; JUMP_LANONLY reaches the LAN it's on"
+}
+
 target_undo_link() {
     if [ -f "$UNBOUND-$LINK_N.conf" ]; then rm -f "$UNBOUND-$LINK_N.conf"; systemctl restart unbound 2>/dev/null || true; fi
 }

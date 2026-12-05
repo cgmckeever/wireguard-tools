@@ -46,3 +46,7 @@ JUMP_LAN_LABEL=""                   # empty: the jump's label with " (egress + L
 JUMP_LANONLY=""                     # yes: a jump with the friend's LAN only, the internet from the gateway (2.3: client <device> --lan), its code the jump's with -l (mom: mom-l)
 JUMP_LANONLY_CODE=""                # or name that jump yourself (this also turns it on)
 JUMP_LANONLY_LABEL=""               # empty: the jump's label with " (LAN only)"
+JUMP_PUCKLAN=""                     # yes, OpenWrt: a jump with the puck's own LAN only (a router's), the internet from the gateway (client <device> --puck), its code the jump's with -p (mom: mom-p)
+JUMP_PUCKLAN_CODE=""                # or name that jump yourself (this also turns it on)
+JUMP_PUCKLAN_LABEL=""               # empty: the jump's label with " (puck's LAN)"
+JUMP_PUCKLAN_MAP=""                 # its LAN's addresses to your devices: a private /24, e.g. 192.168.101.0/24; empty: 10.101.n.0/24

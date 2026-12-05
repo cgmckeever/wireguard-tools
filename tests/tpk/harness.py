@@ -23,12 +23,15 @@ BASE_REPLIES = {
         "puck.sh link": ["PUBKEY=puck-public-key=\n", 0],
         "puck.sh test-link": ["PASS  the link answers\n", 0],
         "puck.sh test": ["PASS  uplink eth0\n", 0],
-        "puck.sh status": ["UPLINK=eth0\nLAN=192.168.3.0/24\nWIFI=Bespin\nIP=203.0.113.7\n"
+        "puck.sh status": ["UPLINK=eth0\nLAN=192.168.3.0/24\nOWN_LAN=10.20.30.0/24\nWIFI=Bespin\nIP=203.0.113.7\n"
                            "HS wgpk_boba 41\nHS wgpke_boba none\n", 0],
         "puck.sh jump main": ["JUMPFILE=/etc/wireguard/jump-main.conf\n", 0],
         "puck.sh jump lanonly": ["JUMPFILE=/etc/wireguard/jump-lo.conf\nLAN=10.100.1.0/24\n"
                                  "PUCK_LAN=192.168.3.0/24\n", 0],
+        "puck.sh jump pucklan": ["JUMPFILE=/etc/wireguard/jump-pl.conf\nLAN=192.168.101.0/24\n"
+                                 "PUCK_LAN=10.20.30.0/24\n", 0],
         "puck.sh lan": ["LAN=192.168.3.0/24\n", 0],
+        "puck.sh own-lan": ["LAN=10.20.30.0/24\n", 0],
         "puck.sh mode": ["MODE=egress\n", 0],
         "puck.sh wifi-list": ["Bespin  (in use)\n", 0],
         "wgt gateway pick": ["LINK=10.99.0.8/30\nPORT=51823\n", 0],
@@ -44,6 +47,7 @@ BASE_REPLIES = {
                               "home-l.mac\thome-l\t-\tdisabled\t0/0\n"
                               "dengar.phone\t-\t-\t3m ago\t5M/9M\n", 0],
         "jump routes home-l": ["10.100.1.0/24\n", 0],
+        "jump routes home-p": ["192.168.101.0/24\n", 0],
         "jump test home": ["jump home: plain traffic exits through the jump (ip=203.0.113.7)\n", 0],
     },
     "cmd": {"openwrt_release": ["debian\n", 0], "curl": ["ip=203.0.113.7\n", 0],
@@ -53,8 +57,8 @@ BASE_REPLIES = {
 GATEWAY_KEYS = [
     "TPK_ROUTING", "PUCK_PORT", "TPK_LINK", "GATEWAY_SSH", "GATEWAY_HOST", "CLIENT_IPS", "CLIENT_IP6S",
     "WG_IF", "WG_SUBNET", "WGT_SERVER", "JUMP_CODE", "JUMP_LABEL", "JUMP_LAN", "JUMP_LAN_CODE",
-    "JUMP_LAN_LABEL", "JUMP_LANONLY", "JUMP_LANONLY_CODE", "JUMP_LANONLY_LABEL", "TPK_DISABLED",
-    "TPK_DISABLED_CONFIGS",
+    "JUMP_LAN_LABEL", "JUMP_LANONLY", "JUMP_LANONLY_CODE", "JUMP_LANONLY_LABEL", "JUMP_PUCKLAN",
+    "JUMP_PUCKLAN_CODE", "JUMP_PUCKLAN_LABEL", "JUMP_PUCKLAN_MAP", "TPK_DISABLED", "TPK_DISABLED_CONFIGS",
 ]
 
 

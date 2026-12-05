@@ -55,8 +55,9 @@ _DEVICE_PREFIX = DEVICE_NET.rsplit(".", 1)[0]
 DEVICE_ADDRESS_FORM = _DEVICE_PREFIX + ".<number>"   # for people: 10.9.8.<number>
 DEVICE_SERVER = 1            # the server itself
 # tunnel-puck's ranges on a gateway (its ids.sh; NETWORKS.md has them all): a link's jumps,
-# the links, and the LAN jumps' maps. A server's own subnet stays clear of them.
-TPK_NETS = ("10.98.0.0/16", "10.99.0.0/24", "10.100.0.0/16")
+# the links, and the LAN jumps' maps (the LAN a puck is on; a puck's own LAN). A server's
+# own subnet stays clear of them.
+TPK_NETS = ("10.98.0.0/16", "10.99.0.0/24", "10.100.0.0/16", "10.101.0.0/16")
 DEVICE_CTL_FIRST, DEVICE_CTL_LAST = 2, 127          # handed out by wgt-ctl, counting up
 DEVICE_DIRECT_FIRST, DEVICE_DIRECT_LAST = 128, 254  # handed out by `wgt client add`, counting down
 DEVICE_ACTIVE = 180          # seconds since a handshake for a config to count as in use

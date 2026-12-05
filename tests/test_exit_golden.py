@@ -22,6 +22,7 @@ CASES = {                                 # interface, mode and map as its PostU
     "egress-lan": ("wgpka_bossk", "egress+lan", "10.100.2.0/24"),
     "lan": ("wgpkl_bossk", "lan", "10.100.2.0/24"),
     "link": ("wgpk_bossk", "egress", ""),
+    "puck": ("wgpkp_bossk", "puck", "192.168.101.0/24"),     # the puck's own LAN (OpenWrt: a Pi has none)
 }
 
 
@@ -49,13 +50,15 @@ def snapshot(puck: Puck, target: str, since: int) -> str:
 @pytest.mark.parametrize("target", ["debian", "openwrt"])
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_an_exit_puts_what_the_golden_says(target, case, tmp_path):
+    if (target, case) == ("debian", "puck"):
+        pytest.skip("a Pi has no LAN of its own: test_a_puck_exit_on_a_pi_reaches_nothing")
     ifc, mode, lanmap = CASES[case]
     puck = Puck(tmp_path)
     script = installed(puck, target)
     args = [mode] + ([lanmap] if lanmap else [])
     puck.write(f"etc/wireguard/{ifc}.conf", f"[Interface]\nPostUp = {script} up %i {' '.join(args)}\n")
-    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n", **{"addr_phy0-sta0": "192.168.3.2/24",
-                                                                     f"addr_{ifc}": "10.99.0.10/30"})
+    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n", l3_lan="br-lan",
+               **{"addr_phy0-sta0": "192.168.3.2/24", f"addr_{ifc}": "10.99.0.10/30", "addr_br-lan": "10.20.30.1/24"})
     puck.up(ifc)
     run = lambda *a: puck._run([*SHELL, str(script), *a])             # noqa: E731
     out = []
@@ -142,3 +145,14 @@ def test_a_jump_is_made_as_the_golden_says(jump, tmp_path):
         f"--- {oct(p.stat().st_mode & 0o777)} {p.relative_to(puck.root)}\n{keyless(p.read_text())}" for p in files)
     os.makedirs(os.path.join(GOLDEN, "exit"), exist_ok=True)
     assert_golden("exit", f"jump-{jump}.txt", text.replace(str(puck.root), "<puck>"))
+
+
+def test_a_puck_exit_on_a_pi_reaches_nothing(tmp_path):
+    """A Pi is a guest on the friend's LAN, with none of its own: the puck mode's exit fails
+    (wg-quick then takes the interface down), and forwards nothing."""
+    puck = Puck(tmp_path)
+    script = installed(puck, "debian")
+    puck.state(route="default via 192.168.3.1 dev eth0\n", addr_eth0="192.168.3.2/24")
+    rc, _, err = puck._run([*SHELL, str(script), "up", "wgpkp_bossk", "puck", "192.168.101.0/24"])
+    assert rc == 1 and "no LAN of the puck's own" in err
+    assert not (puck.root / "ipt.json").exists() or "wgpkp_bossk" not in (puck.root / "ipt.json").read_text()

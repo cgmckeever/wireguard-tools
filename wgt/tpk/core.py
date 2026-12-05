@@ -58,14 +58,15 @@ COMMANDS = [
 GATEWAY_VARS = [
     "TPK_ROUTING", "PUCK_PORT", "TPK_LINK", "GATEWAY_SSH", "GATEWAY_HOST", "CLIENT_IPS", "CLIENT_IP6S",
     "WG_IF", "WG_SUBNET", "WGT_SERVER", "JUMP_CODE", "JUMP_LABEL", "JUMP_LAN", "JUMP_LAN_CODE",
-    "JUMP_LAN_LABEL", "JUMP_LANONLY", "JUMP_LANONLY_CODE", "JUMP_LANONLY_LABEL", "TPK_DISABLED",
+    "JUMP_LAN_LABEL", "JUMP_LANONLY", "JUMP_LANONLY_CODE", "JUMP_LANONLY_LABEL", "JUMP_PUCKLAN",
+    "JUMP_PUCKLAN_CODE", "JUMP_PUCKLAN_LABEL", "JUMP_PUCKLAN_MAP", "TPK_DISABLED",
     "TPK_DISABLED_CONFIGS",
 ]
 # What ids.sh's link_ids sets (the link's names and numbers).
 ID_VARS = [
     "LINK_IF", "KILL_NAME", "LINK_NET", "GATEWAY_LINK", "PUCK_LINK", "JUMP_NET", "TABLE", "PRIO_ROUTE",
     "PRIO_KILL", "LINK_N", "PK_IF", "RTUN_IF", "RTUN_LAN_IF", "RTUN_LO_IF", "RTUN_PORT", "RTUN_LAN_PORT",
-    "RTUN_LO_PORT", "LAN_MAP",
+    "RTUN_LO_PORT", "LAN_MAP", "RTUN_PL_IF", "RTUN_PL_PORT", "PUCK_MAP",
 ]
 
 
@@ -152,9 +153,10 @@ class Ids:
         if r.returncode:
             raise Stop(r.returncode, r.stderr.rstrip("\n"))
 
-    def link_ids(self, puck: str, link: str, gateway: str = "") -> Dict[str, str]:
+    def link_ids(self, puck: str, link: str, gateway: str = "", puck_map: str = "") -> Dict[str, str]:
         show = "; ".join(f'printf "%s=%s\\n" {v} "${v}"' for v in ID_VARS)
-        r = self._sh(f"link_ids && {{ {show}; }}", PUCK_NAME=puck, TPK_LINK=link, GATEWAY_NAME=gateway)
+        r = self._sh(f"link_ids && {{ {show}; }}", PUCK_NAME=puck, TPK_LINK=link, GATEWAY_NAME=gateway,
+                     JUMP_PUCKLAN_MAP=puck_map)
         self._check(r)
         return dict(line.split("=", 1) for line in r.stdout.splitlines())
 

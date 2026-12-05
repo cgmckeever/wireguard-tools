@@ -17,6 +17,8 @@ nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpka_* drop
 nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkp_* drop
 nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
 nft list chain inet tunnel_puck prerouting
 nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
@@ -38,6 +40,8 @@ nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpka_* drop
 nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkp_* drop
 nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
 nft list chain inet tunnel_puck prerouting
 nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
@@ -79,6 +83,8 @@ nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpka_* drop
 nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkp_* drop
 nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
 nft list chain inet tunnel_puck prerouting
 nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
@@ -100,6 +106,8 @@ nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpka_* drop
 nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkp_* drop
 nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
 nft list chain inet tunnel_puck prerouting
 nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
@@ -147,6 +155,8 @@ nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpka_* drop
 nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkp_* drop
 nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
 nft list chain inet tunnel_puck prerouting
 nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps
@@ -168,6 +178,8 @@ nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpka_* drop
 nft list chain inet tunnel_puck input
 nft add rule inet tunnel_puck input iifname wgpkl_* drop
+nft list chain inet tunnel_puck input
+nft add rule inet tunnel_puck input iifname wgpkp_* drop
 nft add chain inet tunnel_puck prerouting { type nat hook prerouting priority dstnat; policy accept; }
 nft list chain inet tunnel_puck prerouting
 nft add rule inet tunnel_puck prerouting iifname vmap @lanmaps

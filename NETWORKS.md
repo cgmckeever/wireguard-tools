@@ -15,11 +15,15 @@ aren't the tools': they're listed only where something maps onto them.
 | `10.98.n.0/28` | a tunnel-puck link's jumps (the reverse tunnels `wgt` reaches the puck through) | the gateway and the puck | tunnel-puck (`ids.sh`: `JUMP_NET`) |
 | `10.99.0.0/24`, a /30 per link | tunnel-puck's links, puck to gateway | the gateway (`wgpk_<puck>`) and the puck (`wgpk_<gateway>`) | tunnel-puck (`TPK_LINK`) |
 | `10.100.n.0/24` | a puck's LAN, as clients reach it through its LAN jumps | routed on the gateway, mapped on the puck onto its LAN | tunnel-puck (`ids.sh`: `LAN_MAP`) |
+| `10.101.n.0/24` (or `JUMP_PUCKLAN_MAP`) | a puck's own LAN (an OpenWrt puck that's a router), as clients reach it through its puck-LAN jump | routed on the gateway, mapped on the puck onto its own LAN | tunnel-puck (`ids.sh`: `PUCK_MAP`) |
 | `172.16.0.2/32` (and an IPv6 /128) | a WARP interface's own address | each `warp` and `wx-<code>` | Cloudflare |
 | a jump provider's addresses (Proton's `10.2.0.2/32`, ...) | a jump tunnel's own address | each `px-<code>` | the provider (its config) |
 
 n is a link's number, from its `TPK_LINK`: the n-th /30 in `10.99.0.0/24`, 0 to 63.
-`10.98.n`, `10.99.0` and `10.100.n` all follow it, so one link's ranges line up.
+`10.98.n`, `10.99.0`, `10.100.n` and `10.101.n` all follow it, so one link's ranges line up.
+`JUMP_PUCKLAN_MAP` replaces a link's `10.101.n` with a private /24 of your choosing
+(`192.168.101.0/24`), checked to stay clear of the ranges here; two pucks on one gateway
+can't share one.
 
 ## On a Server (wgt)
 
@@ -37,7 +41,8 @@ n is a link's number, from its `TPK_LINK`: the n-th /30 in `10.99.0.0/24`, 0 to 
   address Cloudflare gives (`172.16.0.2/32`).
 - **Jumps:** a jump tunnel `px-<code>` has the address in its provider's config.
   A routes-only jump's routes (`wgt jump routes`) are what it sends into the jump;
-  a tunnel-puck LAN-only jump's are its `10.100.n.0/24` (below).
+  a tunnel-puck LAN-only jump's are its `10.100.n.0/24`, a puck-LAN jump's its
+  `10.101.n.0/24` or `JUMP_PUCKLAN_MAP` (below).
 
 ## tunnel-puck (a puck and its gateways)
 
@@ -47,8 +52,9 @@ One set per link (puck to gateway), from the link's number n
 | Range | puck1 on bossk (n = 0) | What it is |
 |---|---|---|
 | `10.99.0.(4n)/30`: gateway `+1`, puck `+2` | `10.99.0.0/30`: bossk `10.99.0.1`, puck1 `10.99.0.2` | the link |
-| `10.98.n.0/28`: main jump `.1/.2`, LAN jump `.5/.6`, LAN-only jump `.9/.10` | `10.98.0.x` | the jumps over the link (`wgt` routing) |
+| `10.98.n.0/28`: main jump `.1/.2`, LAN jump `.5/.6`, LAN-only jump `.9/.10`, puck-LAN jump `.13/.14` | `10.98.0.x` | the jumps over the link (`wgt` routing) |
 | `10.100.n.0/24` | `10.100.0.0/24` | the puck's LAN through its LAN jumps |
+| `10.101.n.0/24`, or `JUMP_PUCKLAN_MAP` | `10.101.0.0/24` | the puck's own LAN through its puck-LAN jump |
 
 **The LAN map.** The gateway's routes into a LAN-only jump are always the link's
 `10.100.n.0/24`. On the puck, `tunnel-puck-exit` maps that range one to one onto
@@ -59,16 +65,24 @@ and two pucks on LANs with the same addresses don't clash. A LAN bigger than a /
 is reached for the /24 the puck is in. `tpk-ctl status` and `tpk-ctl test` show
 the mapping.
 
+**The puck's own LAN.** An OpenWrt puck that's also a router has a LAN of its own,
+behind it (its `lan` network). Its puck-LAN jump's routes are the link's
+`10.101.n.0/24`, or the gateway file's `JUMP_PUCKLAN_MAP` (a private /24 you pick, like
+`192.168.101.0/24`), mapped the same way onto that LAN's /24. Pick one that none of the
+devices using it has as its own LAN.
+
 ## On an OpenWrt Router (wrt)
 
 wrt has no ranges of its own. A router's tunnels use the client addresses their
 servers give them (from that server's `WG_SUBNET`, and `10.9.8.x`); table `2600`
-and its rules are routing, not addresses. The router's LAN is its own.
+and its rules are routing, not addresses. The router's LAN is its own. On a router
+that's a puck too, tunnel-puck's rule at priority `2590` (to `10.98.0.0/16`) sends
+replies to its jumps back over them, ahead of wrt's.
 
 ## Keeping Them Apart
 
 - wgt refuses a `WG_SUBNET` that overlaps `10.9.8.0/24`, tunnel-puck's ranges
-  (`10.98.0.0/16`, `10.99.0.0/24`, `10.100.0.0/16`: `TPK_NETS`), a jump's routes, or
+  (`10.98.0.0/16`, `10.99.0.0/24`, `10.100.0.0/16`, `10.101.0.0/16`: `TPK_NETS`), a jump's routes, or
   a route the host already has.
 - `wgt jump routes` refuses routes that overlap the server's own subnet or the
   devices' network.

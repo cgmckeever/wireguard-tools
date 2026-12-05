@@ -139,12 +139,15 @@ class Box:
         return rc, out.getvalue(), err.getvalue()
 
     def state(self, **files: str) -> None:
-        """The fakes' answers: route="default via ... dev phy0-sta0", iwinfo=..., addr_<if>=..."""
+        """The fakes' answers: route="default via ... dev phy0-sta0", iwinfo=..., addr_<if>=...,
+        l3_<network>=<its device> (l3_lan="br-lan")"""
         for k, v in files.items():
             if k.startswith("addr_"):
                 self.write(f"state/addr/{k[5:]}", v)
             elif k.startswith("hs_"):
                 self.write(f"state/hs/{k[3:]}", v)
+            elif k.startswith("l3_"):
+                self.write(f"state/l3/{k[3:]}", v)
             else:
                 self.write(f"state/{k}", v)
 

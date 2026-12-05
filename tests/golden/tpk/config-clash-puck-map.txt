@@ -1,0 +1,41 @@
+# config-clash-puck-map
+$ tpk-ctl home.boba config
+--- exit 1
+--- stdout
+puck: <T>/store/fleet/appliances/home/puck/puck.conf
+  SSH_LAN         pi@home.local
+  SSH_CLOUDFLARE  (empty)
+  CF_TOKEN_FILE   (empty)
+gateway boba: <T>/store/fleet/appliances/home/puck/gateways/boba.conf
+  TPK_ROUTING     wgt
+  PUCK_PORT       51822
+  TPK_LINK        10.99.0.4/30
+  GATEWAY_SSH     root@boba.test
+  GATEWAY_HOST    boba.test
+  CLIENT_IPS      (empty)
+  CLIENT_IP6S     (empty)
+  WG_IF           wg0
+  WG_SUBNET       (empty)
+  WGT_SERVER      boba
+  JUMP_CODE       home
+  JUMP_LABEL      Home
+  JUMP_LAN        (empty)
+  JUMP_LAN_CODE   (empty)
+  JUMP_LAN_LABEL  (empty)
+  JUMP_LANONLY    yes
+  JUMP_LANONLY_CODE home-l
+  JUMP_LANONLY_LABEL Home (LAN only)
+  JUMP_PUCKLAN    yes
+  JUMP_PUCKLAN_CODE home-p
+  JUMP_PUCKLAN_LABEL Home (puck's LAN)
+  JUMP_PUCKLAN_MAP 192.168.101.0/24
+  TPK_DISABLED    (empty)
+  TPK_DISABLED_CONFIGS (empty)
+  (on the puck)   wgpk_boba wgpke_boba wgpkl_boba wgpkp_boba
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> note: no SSH_CLOUDFLARE, so no emergency door: if the links are down after drop-off, the puck must be power-cycled
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
+tpk-ctl: puck 'mom' on the same gateway also uses JUMP_PUCKLAN_MAP 192.168.101.0/24: each puck's own LAN needs a /24 of its own there
+--- calls
+--- files

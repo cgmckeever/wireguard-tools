@@ -91,7 +91,8 @@ fleet/appliances/glmini1/
 An older store's `fleet/pucks/` and `fleet/openwrt/` are moved here the first time
 either tool runs (`home.migrate_appliances`: one folder per box, never overwriting).
 
-The address ranges the roles use (a puck's links and its LAN's `10.100.n` map;
+The address ranges the roles use (a puck's links, its LAN's `10.100.n` map and its
+own LAN's `10.101.n` (or `JUMP_PUCKLAN_MAP`) when it's a router too;
 a router's tunnels use its servers' addresses) are in [NETWORKS.md](../NETWORKS.md).
 
 ## In This Folder

@@ -27,9 +27,12 @@ nft() {
 """
 
 
+JUMPS = ("wgpke", "wgpka", "wgpkl", "wgpkp")      # exit-openwrt.sh's EXIT_IFS
+
+
 def nft_base(tmp_path: Path, **env: str) -> str:
     # Run from a folder holding files named like the patterns: nothing may glob them.
-    for name in ("wgpke_x", "wgpka_x", "wgpkl_x"):
+    for name in ("wgpke_x", "wgpka_x", "wgpkl_x", "wgpkp_x"):
         (tmp_path / name).write_text("")
     script = ("set -eu\n" + NFT_FAKE + EXIT_OPENWRT + "\n"
               + "".join(f"{k}='{v}'\n" for k, v in env.items()) + "nft_base\n")
@@ -39,21 +42,20 @@ def nft_base(tmp_path: Path, **env: str) -> str:
 
 
 def test_a_new_table_drops_an_exit_without_its_input_chain_from_the_start(tmp_path: Path):
-    """H2: what reaches the puck from a wgpke_/wgpka_/wgpkl_ interface not yet in @inputs is
+    """H2: what reaches the puck from a wgpke_/wgpka_/wgpkl_/wgpkp_ interface not yet in @inputs is
     dropped, in the same transaction as the table. The link, wgpk_<gateway>, isn't."""
     out = nft_base(tmp_path)
     lines = out.split("--- transaction\n", 1)[1].splitlines()
     i = lines.index("add rule inet tunnel_puck input iifname vmap @inputs")
-    assert lines[i + 1:i + 4] == [f'add rule inet tunnel_puck input iifname "{p}_*" drop'
-                                  for p in ("wgpke", "wgpka", "wgpkl")]
+    assert lines[i + 1:i + 5] == [f'add rule inet tunnel_puck input iifname "{p}_*" drop' for p in JUMPS]
     assert not any('input iifname "wgpk*"' in x or 'input iifname "wgpk_' in x for x in lines)
 
 
 def test_a_table_from_before_gets_the_input_drops_once(tmp_path: Path):
     old = nft_base(tmp_path, HAVE_TABLE="1", INPUT_CHAIN="iifname vmap @inputs")
     assert [x for x in old.splitlines() if "input iifname" in x and "drop" in x] == [
-        f'nft add rule inet tunnel_puck input iifname {p}_* drop' for p in ("wgpke", "wgpka", "wgpkl")]
-    have = "\n".join(["iifname vmap @inputs"] + [f'iifname "{p}_*" drop' for p in ("wgpke", "wgpka", "wgpkl")])
+        f'nft add rule inet tunnel_puck input iifname {p}_* drop' for p in JUMPS]
+    have = "\n".join(["iifname vmap @inputs"] + [f'iifname "{p}_*" drop' for p in JUMPS])
     again = nft_base(tmp_path, HAVE_TABLE="1", INPUT_CHAIN=have)
     assert not [x for x in again.splitlines() if "input iifname" in x]
 

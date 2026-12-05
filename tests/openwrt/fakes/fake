@@ -7,9 +7,11 @@ box's state under $OWRT_ROOT/state/:
   iwinfo           iwinfo's whole output
   hs/<if>          wg show <if> latest-handshakes
   up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
+  l3/<if>          ubus's l3_device for network <if> (lan: br-lan)
+  rules            ip rule's added rules, one a line (ip rule add/del/show [pref N])
 wg genkey prints a new key, and wg pubkey its public key ("pub-" and a digest of it), so
 a key and its pair can be told apart and matched; nft -f -'s stdin is kept in
-$OWRT_ROOT/nft.in; sysctl reads and keeps state/sysctl/<key>. jsonfilter reads -i's file for each -e '@.a.b'. Anything else succeeds and prints nothing."""
+$OWRT_ROOT/nft.in; sysctl reads and keeps state/sysctl/<key>. jsonfilter reads -i's file (else stdin) for each -e '@.a.b'. Anything else succeeds and prints nothing."""
 
 import json
 import os
@@ -37,6 +39,23 @@ def main(me, args):
         words = [a for a in args if a not in ("-4", "-o", "-br")]
         if words[:3] == ["route", "show", "default"]:
             sys.stdout.write(read("route"))
+        elif words[:1] == ["rule"] and len(words) > 1:
+            rules = [line for line in read("rules").splitlines() if line]
+            spec = " ".join(words[2:])
+            if words[1] == "add":
+                rules.append(spec)
+            elif words[1] == "del":
+                if spec not in rules:
+                    return 2
+                rules.remove(spec)
+            elif words[1] == "show":
+                pref = words[words.index("pref") + 1] if "pref" in words else None
+                for line in rules:
+                    if pref is None or line.endswith(f"pref {pref}"):
+                        print(line)
+                return 0
+            with open(os.path.join(ST, "rules"), "w") as f:
+                f.write("".join(line + "\n" for line in rules))
         elif words[:3] == ["addr", "show", "dev"] and len(words) > 3:
             a = read("addr", words[3]).strip()
             if a:
@@ -82,16 +101,21 @@ def main(me, args):
         return 0
     if me == "ubus":
         if args[:1] == ["call"] and len(args) > 2 and args[1].startswith("network.interface.") and args[2] == "status":
-            up = os.path.exists(os.path.join(ST, "up", args[1][len("network.interface."):]))
-            print('{\n\t"up": %s,\n\t"pending": false\n}' % ("true" if up else "false"))
+            name = args[1][len("network.interface."):]
+            up = os.path.exists(os.path.join(ST, "up", name))
+            l3 = read("l3", name).strip()
+            dev = ',\n\t"l3_device": "%s"' % l3 if l3 else ""
+            print('{\n\t"up": %s,\n\t"pending": false%s\n}' % ("true" if up else "false", dev))
         elif args[:3] == ["call", "network", "get_proto_handlers"]:
             print('{\n\t"wireguard": {\n\t}\n}')
         return 0
     if me == "jsonfilter":              # -i <file> -e '@.a.b' ...: each value found, a line; none: exit 1
-        file = args[args.index("-i") + 1]
         try:
-            with open(file) as f:
-                data = json.load(f)
+            if "-i" in args:
+                with open(args[args.index("-i") + 1]) as f:
+                    data = json.load(f)
+            else:
+                data = json.load(sys.stdin)
         except (OSError, ValueError):
             return 1
         found = False

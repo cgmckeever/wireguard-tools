@@ -6,7 +6,7 @@ $ TPK_YES=1 tpk-ctl home.boba exit
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> puck: pi@home.local, via SSH_LAN
-tpk-ctl: boba already has a jump 'home', pointing at 10.99.0.42:51825, not this puck: set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE) to another code, or TPK_TAKEOVER=1 to take it over
+tpk-ctl: boba already has a jump 'home', pointing at 10.99.0.42:51825, not this puck: set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE, JUMP_PUCKLAN_CODE) to another code, or TPK_TAKEOVER=1 to take it over
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()

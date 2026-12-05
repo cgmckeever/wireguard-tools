@@ -16,6 +16,8 @@
 #   target_wg_restart <if>       restart <if> after its .conf changed (mode), and say how it went
 #   target_wg_down <if>          take <if> down for good (its files are the caller's)
 #   target_dns                   the DNS resolver for a tpk link's clients
+#   target_own_lan_setup         what the puck-LAN jump needs to reach the puck's own LAN
+#                                (OpenWrt: fw4 forwarding tpk to lan; a Pi has no LAN of its own)
 #   target_has_wifi              true when it can manage Wi-Fi
 #   target_wifi_names            the saved Wi-Fi networks, on one line
 #   target_wifi_list|add|sync|remove   the wifi-* steps
@@ -62,10 +64,11 @@ current_mode() {
     sed -n "s|^PostUp = $EXIT_SCRIPT up %i \([a-z+]*\).*$|\1|p" "$WG/$1.conf" 2>/dev/null | head -n 1 | grep . || echo egress
 }
 # exit_args <mode>: what an interface's PostUp gives tunnel-puck-exit up: the mode, and for
-# the modes that let the LAN in, the link's LAN_MAP (the LAN as the gateway reaches it).
-exit_args() { case "$1" in egress+lan|lan) echo "$1 $LAN_MAP" ;; *) echo "$1" ;; esac; }
+# the modes that let a LAN in, its map (the LAN as the gateway reaches it): the link's
+# LAN_MAP for the LAN the puck is on, PUCK_MAP for the puck's own.
+exit_args() { case "$1" in egress+lan|lan) echo "$1 $LAN_MAP" ;; puck) echo "$1 $PUCK_MAP" ;; *) echo "$1" ;; esac; }
 
-# jump_vars main|lan|lanonly: the names and addresses of that reverse tunnel: a
+# jump_vars main|lan|lanonly|pucklan: the names and addresses of that reverse tunnel: a
 # WireGuard server on the puck that the gateway reaches in through, over its link
 # (wgt calls it a jump).
 jump_vars() {
@@ -74,12 +77,14 @@ jump_vars() {
         main) JIF=$RTUN_IF     JADDR=$JUMP_NET.1/30 JPEER=$JUMP_NET.2 JPORT=$RTUN_PORT     JFILE=jump-for-gateway$LINK_N.conf     JMODE=egress ;;
         lan)  JIF=$RTUN_LAN_IF JADDR=$JUMP_NET.5/30 JPEER=$JUMP_NET.6 JPORT=$RTUN_LAN_PORT JFILE=jump-for-gateway$LINK_N-lan.conf JMODE=egress+lan ;;
         lanonly) JIF=$RTUN_LO_IF JADDR=$JUMP_NET.9/30 JPEER=$JUMP_NET.10 JPORT=$RTUN_LO_PORT JFILE=jump-for-gateway$LINK_N-lanonly.conf JMODE=lan ;;
-        *) die "jump needs main, lan or lanonly" ;;
+        pucklan) JIF=$RTUN_PL_IF JADDR=$JUMP_NET.13/30 JPEER=$JUMP_NET.14 JPORT=$RTUN_PL_PORT JFILE=jump-for-gateway$LINK_N-pucklan.conf JMODE=puck ;;
+        *) die "jump needs main, lan, lanonly or pucklan" ;;
     esac
 }
 
 uplink() { "$EXIT_SCRIPT" uplink 2>/dev/null || echo none; }
 lan_net() { "$EXIT_SCRIPT" lan 2>/dev/null || true; }    # the LAN, 192.168.1.0/24 (nothing: none)
+own_lan_net() { "$EXIT_SCRIPT" own-lan 2>/dev/null || true; }    # the puck's own LAN, 10.20.30.0/24 (nothing: none)
 
 FAILED=0
 pass() { printf 'PASS  %s\n' "$*"; }

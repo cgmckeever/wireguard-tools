@@ -1,0 +1,25 @@
+# status-pucklan
+$ tpk-ctl home.boba status
+--- exit 0
+--- stdout
+home: via SSH_LAN
+  uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
+GATEWAY    STATE     LINK                     RTUN                      JUMP
+boba       serving   wgpk_boba 41s ago        wgpke_boba never          home idle
+  its LAN through boba: 10.100.1.0/24 (192.168.3.x as 10.100.1.x)
+  its own LAN through boba: 192.168.101.0/24 (10.20.30.x as 192.168.101.x)
+  CONFIG                       LAST HANDSHAKE RX      TX
+  home.iphone                  41s ago        1.0M    2.0M
+  home-l.mac                   disabled       0       0
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh status  [PUCK_NAME='home']
+wgt-ctl boba jump list
+wgt-ctl boba client list --tsv
+--- files

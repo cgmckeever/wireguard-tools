@@ -39,7 +39,8 @@ one puck; `<puck>.<gateway>` for one gateway):
   screen. `test` says what's wrong, PASS or FAIL.
 - **A device through it:** `client <device>` (the friend's IP), `--lan` (the friend's
   LAN only), `--egress --lan` (both). The friend's LAN is reached as `10.100.n.x`
-  ([2.3](#23-optional-access-mode)).
+  ([2.3](#23-optional-access-mode)). An OpenWrt puck that's also a router: `--puck`,
+  the LAN it serves itself ([The Puck's Own LAN](#the-pucks-own-lan)).
 - **Off and on, nothing deleted:** `disable [<device>]`, `enable [<device>]`
   ([Turning Clients Off and On](#turning-clients-off-and-on)).
 - **Its Wi-Fi:** edit `wifi.conf` (and on OpenWrt `ap.conf`, what it broadcasts), then
@@ -472,8 +473,8 @@ file. It's kept apart from the puck's links to other gateways, and from other pu
 on the same gateway, and gives the jumps their ports and addresses
 ([Fixed values](#fixed-values)). The interfaces are named `wgpk`, tunnel-puck's, and
 then the machine at the other end: on the puck the link to `dengar` is `wgpk_dengar`
-and its jumps `wgpke_dengar` (egress), `wgpka_dengar` (egress + LAN) and `wgpkl_dengar`
-(LAN only); on the gateway the link to `mom` is `wgpk_mom`. `bin/tpk-ctl gateway`
+and its jumps `wgpke_dengar` (egress), `wgpka_dengar` (egress + LAN), `wgpkl_dengar`
+(LAN only) and `wgpkp_dengar` (the puck's own LAN); on the gateway the link to `mom` is `wgpk_mom`. `bin/tpk-ctl gateway`
 lists them. A gateway's name is 9 characters at most, so they fit an interface name.
 
 The gateway's settings (each line of the file has a comment):
@@ -495,6 +496,9 @@ The gateway's settings (each line of the file has a comment):
 | `JUMP_LAN_CODE`, `JUMP_LAN_LABEL` | `wgt`, optional | name that jump yourself (this also turns it on); the label defaults to the jump's with " (egress + LAN)" |
 | `JUMP_LANONLY` | `wgt`, optional | `yes`: a jump with the friend's LAN only, the internet from the gateway, for `client <device> --lan` ([2.3](#23-optional-access-mode)), coded as the jump's with `-l` (`mom`: `mom-l`; `grandma`: `gran-l`) |
 | `JUMP_LANONLY_CODE`, `JUMP_LANONLY_LABEL` | `wgt`, optional | name that jump yourself (this also turns it on); the label defaults to the jump's with " (LAN only)" |
+| `JUMP_PUCKLAN` | `wgt`, optional, OpenWrt | `yes`: a jump with the puck's own LAN only (the one it serves as a router), the internet from the gateway, for `client <device> --puck` ([The Puck's Own LAN](#the-pucks-own-lan)), coded as the jump's with `-p` (`fruit`: `frui-p`) |
+| `JUMP_PUCKLAN_CODE`, `JUMP_PUCKLAN_LABEL` | `wgt`, optional | name that jump yourself (this also turns it on); the label defaults to the jump's with " (puck's LAN)" |
+| `JUMP_PUCKLAN_MAP` | `wgt`, optional | the addresses that LAN has to your devices: a private /24 (`192.168.101.0/24`: the puck's `10.20.30.x` is `192.168.101.x`). Empty: `10.101.n.0/24`. Two pucks on one gateway need different ones, and it must not overlap your devices' own LANs |
 
 Among `gateway add`'s output with `wgt`, `wgt jump add` also tests the new jump and prints
 `jump '<code>' works: ip=... warp=on`. That IP is **Cloudflare's, not your
@@ -544,6 +548,7 @@ by config, and can have one of each. For a puck called `mom`:
 | egress (the default) | the friend's internet: sites see their IP | nothing | `client laptop` (or `--egress`) | `mom.laptop` |
 | egress + LAN | the friend's internet and their LAN | `JUMP_LAN="yes"`, then `exit` | `client laptop --egress --lan` | `mom-a.laptop` |
 | LAN only | the friend's LAN; its internet stays on the gateway | `JUMP_LANONLY="yes"`, then `exit` | `client laptop --lan` | `mom-l.laptop` |
+| the puck's own LAN | the LAN the puck serves as a router (OpenWrt); its internet stays on the gateway | `JUMP_PUCKLAN="yes"`, then `exit` | `client laptop --puck` | `mom-p.laptop` |
 
 The settings go in `~/wg-tunnels/fleet/appliances/<puck>/puck/gateways/<gateway>.conf`; [2.3](#23-optional-access-mode) has
 the details, and what "the LAN" is. On the server `dengar`:
@@ -551,6 +556,7 @@ the details, and what "the LAN" is. On the server `dengar`:
 ```sh
 bin/tpk-ctl mom client iphone          # mom.iphone on dengar
 bin/tpk-ctl mom client laptop --lan    # with JUMP_LANONLY=yes: mom-l.laptop, the LAN only (2.3)
+bin/tpk-ctl mom client laptop --puck   # with JUMP_PUCKLAN=yes: mom-p.laptop, the puck's own LAN
 bin/tpk-ctl mom.ig88 client iphone     # when mom serves several gateways: on that one
 ```
 
@@ -654,6 +660,42 @@ OpenWrt: `logread -e tunnel-puck-exit` (the exit logs there, tagged `tunnel-puck
 jump <code> sends 10.100.n.0/24 into the puck: its LAN 192.168.1.0/24, 192.168.1.x as
 10.100.n.x`. **[client]** on a LAN-only config, ping a LAN device at `10.100.n.<its
 last number>`.
+
+### The Puck's Own LAN
+
+Everything above reaches the LAN the puck is *on*: it's a guest on the friend's network,
+beside the devices you want. An OpenWrt puck can also be a router (wrt-ctl,
+[Appliances](../README.md)) with devices *behind* it, on the LAN it serves (its Wi-Fi,
+its LAN port). `JUMP_PUCKLAN="yes"` adds a jump to that LAN: **the puck's own LAN**,
+`wgpkp_<gateway>`, coded the jump's with `-p` (`fruit`: `frui-p`), for
+`client <device> --puck`. Like the LAN-only jump, the gateway sends only that LAN into it,
+and the device's internet leaves from the gateway.
+
+```
+your device ──▶ gateway ──▶ puck (router) ── its LAN ──▶ the computer behind it
+                            wgpkp_<gateway>     10.20.30.x, reached as 192.168.101.x
+```
+
+- **Its addresses:** `10.101.n.0/24`, mapped one to one onto the puck's own LAN, like
+  the LAN-only jump's `10.100.n` (the puck's `10.20.30.50` is `10.101.n.50`). Or pick
+  them: `JUMP_PUCKLAN_MAP="192.168.101.0/24"` in the gateway file, a private /24 that
+  doesn't overlap your devices' own LANs; each puck on a gateway needs its own.
+- **One way**, as with the LAN jumps: devices on the puck's LAN can't reach yours, and
+  see each connection as from the jump's address (`10.98.n.14`). Give a computer you
+  reach this way a fixed address on the puck's LAN (a DHCP reservation).
+- **On a puck that's a wrt router too,** the router sends what comes from its LAN into
+  its own tunnel: a rule (`ip rule` priority 2590, to `10.98.0.0/16` by the main
+  table's own routes) sends the replies back over the jump instead, so the router's
+  tunnel and kill switch stay as they are for everything else.
+- **What it changes on the puck:** fw4 forwards tunnel-puck's zone to `lan`
+  (`tpk_fwd_lan`); tunnel-puck's own table still lets only this jump past, into that
+  LAN alone. A Pi puck has no LAN of its own, and refuses it.
+
+**Check [Puck]:** `logread -e tunnel-puck-exit` shows `wgpkp_<gateway> -> br-lan, LAN
+10.20.30.1/24 reachable (as 192.168.101.0/24: 10.20.30.x is 192.168.101.x), no internet`.
+`bin/tpk-ctl test` shows `PASS  the puck-LAN jump <code> sends ... into the puck`.
+**[client]** on a `-p` config, `ssh` or `ping` a computer behind the puck at its mapped
+address.
 
 ## 2.4 [Optional] More Pucks, More Gateways
 
@@ -1014,9 +1056,9 @@ asks):
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
 | `link` | one gateway. The gateway picks a free subnet (apart from the puck's other links) and port the first time. The puck: WireGuard, IP forwarding, a retry at boot, its key, and a hook that moves the exit rules when the network changes. The gateway: its key, its end of the link (`wgpk_<puck>`), `PUCK_PORT/udp` in ufw if active, and with `tpk` the routing and kill switch for `CLIENT_IPS`. Then the puck's end (`wgpk_<gateway>`) |
-| `exit` | one gateway. `tpk`: the DNS resolver (unbound) on the puck. `wgt`: the reverse tunnel(s) on the puck (`wgpke_<gateway>`, and `wgpka_<gateway>`, `wgpkl_<gateway>` when on), piped into `wgt jump add` on the gateway; the LAN-only jump's routes set to the link's `10.100.n.0/24` |
+| `exit` | one gateway. `tpk`: the DNS resolver (unbound) on the puck. `wgt`: the reverse tunnel(s) on the puck (`wgpke_<gateway>`, and `wgpka_<gateway>`, `wgpkl_<gateway>`, `wgpkp_<gateway>` when on), piped into `wgt jump add` on the gateway; the LAN-only jump's routes set to the link's `10.100.n.0/24`, the puck-LAN jump's to its map |
 | `all` | `link` and `exit` for each gateway (or the one named), then `wifi sync` (only with a `wifi.conf`), `test` |
-| `client <device> [--egress] [--lan]` | `wgt`, one gateway: a config for the device: the internet (no flags, `--egress`), the internet and the LAN (`--egress --lan`: `JUMP_LAN`), or the LAN only (`--lan`: `JUMP_LANONLY`) ([2.2](#22-device-configs)) |
+| `client <device> [--egress] [--lan] \| --puck` | `wgt`, one gateway: a config for the device: the internet (no flags, `--egress`), the internet and the LAN (`--egress --lan`: `JUMP_LAN`), the LAN only (`--lan`: `JUMP_LANONLY`), or the puck's own LAN only (`--puck`: `JUMP_PUCKLAN`) ([2.2](#22-device-configs)) |
 | `mode [--egress [--lan]] [<interface>]` | one gateway, every client: the internet only, or the friend's LAN too (default `wgpk_<gateway>` or `wgpke_<gateway>`); no flags: show it. `--lan` alone is per device (`client --lan`) |
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
 | `status` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs |
@@ -1152,8 +1194,10 @@ links. They're chosen to avoid wgt's numbers (tables `100`, `200`–`250`, rules
 | link interface on the puck | `wgpk_<gateway>` | `wgpk_dengar` | the link, at the puck's end |
 | link addresses | `TPK_LINK`: gateway `+1`, puck `+2` | gateway `10.99.0.9`, puck `10.99.0.10` | the two ends of the link |
 | jumps on the puck (egress, egress + LAN, LAN only) | `wgpke_<gateway>`, `wgpka_<gateway>`, `wgpkl_<gateway>`, UDP `51822 + 3n`, `51823 + 3n`, `51824 + 3n` | `wgpke_dengar` on `51828`, `wgpka_dengar` on `51829`, `wgpkl_dengar` on `51830` | `wgt`: what the gateway reaches in through (its jumps) |
-| jump addresses | `10.98.n.0/28`, a /30 per jump: puck `.1`, gateway `.2`; the LAN jumps `.5`, `.6` (egress + LAN) and `.9`, `.10` (LAN only) | `10.98.2.1`, `10.98.2.2` | `wgt`: the ends of the reverse tunnels |
+| the puck-LAN jump on the puck | `wgpkp_<gateway>`, UDP `52014 + n` (past the 64 links' three each) | `wgpkp_dengar` on `52016` | `wgt`: the gateway's way into the puck's own LAN |
+| jump addresses | `10.98.n.0/28`, a /30 per jump: puck `.1`, gateway `.2`; the LAN jumps `.5`, `.6` (egress + LAN), `.9`, `.10` (LAN only) and `.13`, `.14` (the puck's own LAN) | `10.98.2.1`, `10.98.2.2` | `wgt`: the ends of the reverse tunnels |
 | the LAN, as clients reach it | `10.100.n.0/24` (`LAN_MAP`), mapped on the puck onto the /24 of the LAN it's on | `10.100.2.0/24`: the friend's `192.168.1.x` is `10.100.2.x` | the LAN jumps: what the LAN-only jump's routes are, whatever LAN the puck is on |
+| the puck's own LAN, as clients reach it | `10.101.n.0/24` (`PUCK_MAP`), or `JUMP_PUCKLAN_MAP`; mapped on the puck onto its own LAN's /24 | `10.101.2.0/24`: the puck's `10.20.30.x` is `10.101.2.x` | the puck-LAN jump's routes |
 | routing table | `260 + n` | `262` | `tpk`: the table that goes to the puck |
 | rule priorities | `900 + 2n`, `901 + 2n` | `904`, `905` | `tpk`: the rule sending a listed client to the table, and the kill switch that drops its traffic when the first can't apply |
 | kill switch | `tunnel-puck-killswitch-<puck>` | `tunnel-puck-killswitch-home` | `tpk`: its script and service on the gateway |

@@ -1,0 +1,10 @@
+# client-puck-missing
+$ TPK_YES=1 tpk-ctl home.boba client mac --puck
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
+tpk-ctl: no puck-LAN jump for --puck: set JUMP_PUCKLAN="yes" in <T>/store/fleet/appliances/home/puck/gateways/boba.conf, then tpk-ctl home.boba exit
+--- calls
+--- files

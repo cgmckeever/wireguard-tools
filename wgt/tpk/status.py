@@ -91,7 +91,7 @@ class Status(GatewayCmds):
             return ago(a or "missing")
 
         out(f"{self.puck_name}: via {self.puck_via}")
-        lan, wifi = get("LAN"), get("WIFI")
+        lan, own_lan, wifi = get("LAN"), get("OWN_LAN"), get("WIFI")
         out(f"  uplink {get('UPLINK')}{f' (LAN {lan})' if lan else ''}, public IP {get('IP')}, saved Wi-Fi: "
             f"{wifi or 'none'}")
         names = self.the_gateways()
@@ -145,6 +145,9 @@ class Status(GatewayCmds):
             if g["TPK_ROUTING"] == "wgt" and (g["JUMP_LAN_CODE"] or g["JUMP_LANONLY_CODE"]) and ids["LAN_MAP"]:
                 seen = lan_as(lan, ids["LAN_MAP"])
                 out(f"  its LAN through {v}: {ids['LAN_MAP']}" + (f" ({seen})" if seen else ""))
+            if g["TPK_ROUTING"] == "wgt" and g["JUMP_PUCKLAN_CODE"] and ids["PUCK_MAP"]:
+                seen = lan_as(own_lan, ids["PUCK_MAP"])
+                out(f"  its own LAN through {v}: {ids['PUCK_MAP']}" + (f" ({seen})" if seen else ""))
             out(configs)
 
     def status_watch(self, bell: bool, args: List[str]) -> None:

@@ -45,7 +45,8 @@ from .core import (
 SENT = [
     "PUCK_NAME", "GATEWAY_NAME", "TPK_LINK", "TPK_LINK_AVOID", "GATEWAY_HOST", "PUCK_PORT", "TPK_ROUTING",
     "TPK_DISABLED",
-    "WG_IF", "JUMP_CODE", "JUMP_LAN_CODE", "JUMP_LANONLY_CODE", "CLIENT_IPS", "CLIENT_IP6S", "WG_SUBNET",
+    "WG_IF", "JUMP_CODE", "JUMP_LAN_CODE", "JUMP_LANONLY_CODE", "JUMP_PUCKLAN_MAP", "CLIENT_IPS", "CLIENT_IP6S",
+    "WG_SUBNET",
     "SSH_CLOUDFLARE", "PUCK_PUBKEY", "GATEWAY_PUBKEY", "CF_TOKEN", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST",
     "WIFI_CAPTIVE", "AP_LIST", "AP_SSID",
 ]
@@ -116,7 +117,7 @@ class Session:
         return text + (f"TPK_RENEW={q(renew)}\n" if renew else "")
 
     def link_ids(self) -> None:
-        self.ids = self.idsh.link_ids(self.puck_name, self.g["TPK_LINK"], self.gw_name)
+        self.ids = self.idsh.link_ids(self.puck_name, self.g["TPK_LINK"], self.gw_name, self.g["JUMP_PUCKLAN_MAP"])
 
     # --- settings ---
 
@@ -184,6 +185,9 @@ class Session:
         g["JUMP_LANONLY_CODE"] = lan_code(g["JUMP_LANONLY_CODE"], g["JUMP_LANONLY"], g["JUMP_CODE"], "l")
         if g["JUMP_LANONLY_CODE"]:
             g["JUMP_LANONLY_LABEL"] = g["JUMP_LANONLY_LABEL"] or f"{g['JUMP_LABEL']} (LAN only)"
+        g["JUMP_PUCKLAN_CODE"] = lan_code(g["JUMP_PUCKLAN_CODE"], g["JUMP_PUCKLAN"], g["JUMP_CODE"], "p")
+        if g["JUMP_PUCKLAN_CODE"]:
+            g["JUMP_PUCKLAN_LABEL"] = g["JUMP_PUCKLAN_LABEL"] or f"{g['JUMP_LABEL']} (puck's LAN)"
         self.link_ids()
         if g["TPK_ROUTING"] == "wgt":
             self.wgt_gateway_settings(quiet)
@@ -288,7 +292,8 @@ class Session:
     # --- the loaded gateway's jumps ---
 
     def jump_codes(self) -> List[str]:
-        return [c for c in (self.g["JUMP_CODE"], self.g["JUMP_LAN_CODE"], self.g["JUMP_LANONLY_CODE"]) if c]
+        return [c for c in (self.g["JUMP_CODE"], self.g["JUMP_LAN_CODE"], self.g["JUMP_LANONLY_CODE"],
+                            self.g["JUMP_PUCKLAN_CODE"]) if c]
 
     def rtun_ifs(self) -> str:
         ifs = [self.ids["RTUN_IF"]]
@@ -296,6 +301,8 @@ class Session:
             ifs.append(self.ids["RTUN_LAN_IF"])
         if self.g["JUMP_LANONLY_CODE"]:
             ifs.append(self.ids["RTUN_LO_IF"])
+        if self.g["JUMP_PUCKLAN_CODE"]:
+            ifs.append(self.ids["RTUN_PL_IF"])
         return " ".join(ifs)
 
     # --- checking the settings ---
@@ -320,7 +327,7 @@ class Session:
             for code in self.jump_codes():      # wgt's own rule for a new jump's code
                 if not wgt_store.new_exit_code(code):
                     die(f"jump code '{code}' won't do: {wgt_store.EXIT_CODE_RULE}. "
-                        "Set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE) yourself")
+                        "Set JUMP_CODE (or JUMP_LAN_CODE, JUMP_LANONLY_CODE, JUMP_PUCKLAN_CODE) yourself")
         elif not g["CLIENT_IPS"]:
             log(f"note: CLIENT_IPS is empty, so no client goes through the puck on {self.gw_name} yet (README 2.2)")
         self.check_others()
@@ -363,13 +370,18 @@ class Session:
                 if g["PUCK_PORT"] and t["PUCK_PORT"] == g["PUCK_PORT"]:
                     die(f"puck '{p}' on the same gateway also uses PUCK_PORT {g['PUCK_PORT']}: empty it, and link "
                         "picks a free one")
+                if g["JUMP_PUCKLAN_MAP"] and t.get("JUMP_PUCKLAN_MAP") == g["JUMP_PUCKLAN_MAP"]:
+                    die(f"puck '{p}' on the same gateway also uses JUMP_PUCKLAN_MAP {g['JUMP_PUCKLAN_MAP']}: "
+                        "each puck's own LAN needs a /24 of its own there")
                 if t["TPK_ROUTING"] != g["TPK_ROUTING"]:
                     continue
                 if g["TPK_ROUTING"] == "wgt":
-                    mine, fix = self.jump_codes(), "set JUMP_CODE, JUMP_LAN_CODE or JUMP_LANONLY_CODE"
+                    mine = self.jump_codes()
+                    fix = "set JUMP_CODE, JUMP_LAN_CODE, JUMP_LANONLY_CODE or JUMP_PUCKLAN_CODE"
                     ocode = jump_code(t["JUMP_CODE"], p)
                     other = [c for c in (ocode, lan_code(t["JUMP_LAN_CODE"], t["JUMP_LAN"], ocode, "a"),
-                                         lan_code(t["JUMP_LANONLY_CODE"], t["JUMP_LANONLY"], ocode, "l")) if c]
+                                         lan_code(t["JUMP_LANONLY_CODE"], t["JUMP_LANONLY"], ocode, "l"),
+                                         lan_code(t["JUMP_PUCKLAN_CODE"], t["JUMP_PUCKLAN"], ocode, "p")) if c]
                 else:
                     mine, other, fix = g["CLIENT_IPS"].split(), t["CLIENT_IPS"].split(), "take it out of one CLIENT_IPS"
                 for x in mine:

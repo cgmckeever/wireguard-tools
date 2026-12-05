@@ -75,7 +75,7 @@ def test_gateway_name_ok_refuses_the_rest(name, error):
     assert r.returncode == 1 and r.stdout == "" and r.stderr == error + "\n"
 
 
-LINK = [*NAMES, func(IDS, "link_ids"), func(IDS, "need_link")]
+LINK = [*NAMES, func(IDS, "link_ids"), func(IDS, "need_link"), func(IDS, "map_ok")]
 
 
 def test_need_link_stops_a_step_until_the_link_is_picked():
@@ -108,9 +108,10 @@ def test_current_mode_reads_the_exits_line_else_egress(tmp_path, conf, mode):
 
 
 @pytest.mark.parametrize("mode, args", [("egress", "egress"), ("lan", "lan 10.100.2.0/24"),
-                                        ("egress+lan", "egress+lan 10.100.2.0/24")])
+                                        ("egress+lan", "egress+lan 10.100.2.0/24"),
+                                        ("puck", "puck 192.168.101.0/24")])
 def test_exit_args_adds_the_lan_map_where_the_lan_is_reached(mode, args):
-    r = sh(f"LAN_MAP=10.100.2.0/24; exit_args {mode}", *PUCK)
+    r = sh(f"LAN_MAP=10.100.2.0/24 PUCK_MAP=192.168.101.0/24; exit_args {mode}", *PUCK)
     assert (r.returncode, r.stdout) == (0, args + "\n"), r.stderr
 
 
@@ -121,6 +122,7 @@ SHOW_JUMP = 'echo "$JIF $JADDR $JPEER $JPORT $JFILE $JMODE"'
     ("main", "wgpke_boba 10.98.2.1/30 10.98.2.2 51828 jump-for-gateway2.conf egress"),
     ("lan", "wgpka_boba 10.98.2.5/30 10.98.2.6 51829 jump-for-gateway2-lan.conf egress+lan"),
     ("lanonly", "wgpkl_boba 10.98.2.9/30 10.98.2.10 51830 jump-for-gateway2-lanonly.conf lan"),
+    ("pucklan", "wgpkp_boba 10.98.2.13/30 10.98.2.14 52016 jump-for-gateway2-pucklan.conf puck"),
 ])
 def test_jump_vars_names_each_reverse_tunnel_from_the_link(which, got):
     r = sh(f"PUCK_NAME=home TPK_LINK=10.99.0.8/30 GATEWAY_NAME=boba; link_ids; jump_vars {which}; {SHOW_JUMP}",
@@ -131,9 +133,26 @@ def test_jump_vars_names_each_reverse_tunnel_from_the_link(which, got):
 def test_jump_vars_needs_a_link_and_a_known_jump():
     r = sh(f"PUCK_NAME=home TPK_LINK=10.99.0.8/30 GATEWAY_NAME=boba; link_ids; jump_vars other; {SHOW_JUMP}",
            *LINK, *PUCK)
-    assert r.returncode == 1 and r.stderr == "puck.sh: jump needs main, lan or lanonly\n"
+    assert r.returncode == 1 and r.stderr == "puck.sh: jump needs main, lan, lanonly or pucklan\n"
     r = sh(f"PUCK_NAME=home TPK_LINK= GATEWAY_NAME=boba; link_ids; jump_vars main; {SHOW_JUMP}", *LINK, *PUCK)
     assert r.returncode == 1 and r.stdout == "" and "TPK_LINK isn't set yet" in r.stderr
+
+
+@pytest.mark.parametrize("n, given, got", [
+    (2, "", "10.101.2.0/24"), (63, "", "10.101.63.0/24"), (2, "192.168.101.0/24", "192.168.101.0/24"),
+    (2, "172.31.9.0/24", "172.31.9.0/24"), (2, "10.101.7.0/24", "10.101.7.0/24")])
+def test_the_puck_lan_map_is_the_links_or_the_one_you_pick(n, given, got):
+    r = sh(f'PUCK_NAME=home TPK_LINK=10.99.0.{4 * n}/30 GATEWAY_NAME=boba JUMP_PUCKLAN_MAP="{given}"; '
+           'link_ids; echo "$PUCK_MAP $RTUN_PL_PORT"', *LINK)
+    assert (r.returncode, r.stdout) == (0, f"{got} {52014 + n}\n"), r.stderr
+
+
+@pytest.mark.parametrize("given", ["192.168.101.5/24", "192.168.1.0/25", "8.8.8.0/24", "10.100.3.0/24",
+                                   "10.98.0.0/24", "10.99.0.0/24", "10.9.8.0/24", "172.32.0.0/24",
+                                   "192.169.1.0/24", "10..1.0/24", "10.300.1.0/24", "a.b.c.0/24", "10.1.0/24"])
+def test_a_puck_lan_map_that_isnt_a_private_24_clear_of_the_tools_ranges_is_refused(given):
+    r = sh(f'PUCK_NAME=home TPK_LINK=10.99.0.8/30 GATEWAY_NAME=boba JUMP_PUCKLAN_MAP="{given}"; link_ids', *LINK)
+    assert r.returncode == 1 and "JUMP_PUCKLAN_MAP must be a private /24" in r.stderr
 
 
 # --- router.sh ---

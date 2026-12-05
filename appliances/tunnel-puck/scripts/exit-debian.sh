@@ -1,6 +1,10 @@
 # exit-debian.sh: tunnel-puck-exit's rules on Debian and Raspberry Pi OS: iptables.
 # bin/tpk-ctl puts this in at tunnel-puck-exit's @rules@ line.
 
+# own_lan_dev: nothing: a Pi puck has no LAN of its own (it's a guest on the friend's),
+# so a puck-LAN jump reaches nothing on it (tunnel-puck-exit says so).
+own_lan_dev() { :; }
+
 # ensure <table> <-I|-A> <rule...>: add the rule unless it's there already.
 ensure() { t="$1" op="$2"; shift 2; iptables -t "$t" -C "$@" 2>/dev/null || iptables -t "$t" "$op" "$@"; }
 

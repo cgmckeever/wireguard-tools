@@ -25,6 +25,10 @@ gateway boba: <T>/store/fleet/appliances/home/puck/gateways/boba.conf
   JUMP_LANONLY    yes
   JUMP_LANONLY_CODE home-l
   JUMP_LANONLY_LABEL Home (LAN only)
+  JUMP_PUCKLAN    (empty)
+  JUMP_PUCKLAN_CODE (empty)
+  JUMP_PUCKLAN_LABEL (empty)
+  JUMP_PUCKLAN_MAP (empty)
   TPK_DISABLED    (empty)
   TPK_DISABLED_CONFIGS (empty)
   (on the puck)   wgpk_boba wgpke_boba wgpkl_boba
@@ -47,6 +51,10 @@ gateway vps: <T>/store/fleet/appliances/home/puck/gateways/vps.conf
   JUMP_LANONLY    (empty)
   JUMP_LANONLY_CODE (empty)
   JUMP_LANONLY_LABEL (empty)
+  JUMP_PUCKLAN    (empty)
+  JUMP_PUCKLAN_CODE (empty)
+  JUMP_PUCKLAN_LABEL (empty)
+  JUMP_PUCKLAN_MAP (empty)
   TPK_DISABLED    (empty)
   TPK_DISABLED_CONFIGS (empty)
 --- stderr

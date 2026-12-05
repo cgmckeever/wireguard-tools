@@ -181,6 +181,16 @@ target_dns() {
     die "TPK_ROUTING=tpk (its DNS resolver) isn't on OpenWrt pucks yet: use TPK_ROUTING=wgt"
 }
 
+# target_own_lan_setup: the puck-LAN jump reaches the router's own LAN: fw4 forwards the
+# links' zone to lan too (tunnel_puck's table still lets each interface reach only what
+# its mode allows: only a puck-mode jump gets past it into the LAN).
+target_own_lan_setup() {
+    uci show firewall | grep -q "\.name='lan'$" || die "this router has no firewall zone named lan, for its own LAN"
+    [ -n "$(own_lan_net)" ] || die "this router's lan network has no IPv4 address: the puck-LAN jump has nothing to reach"
+    fw_forward tpk_fwd_lan tpk lan
+    fw_commit
+}
+
 # --- Wi-Fi: the shared Travelmate code, as the target's steps ---
 
 target_has_wifi() { owrt_has_wifi; }
@@ -274,9 +284,10 @@ target_undo() {
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload    # LuCI's tunnel-puck page gone from its menu
     rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
     # The links' zone goes; the box's Wi-Fi (owrt_*) stays: it isn't the puck's alone.
-    for s in tpk_fwd_wan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done
+    for s in tpk_fwd_wan tpk_fwd_lan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
     nft delete table inet tunnel_puck 2>/dev/null || true
+    ip rule del to 10.98.0.0/16 lookup main suppress_prefixlength 0 pref 2590 2>/dev/null || true    # exit-openwrt.sh's PUCK_RULE
     ! uci -q show travelmate 2>/dev/null | grep -Eq '^travelmate\.(owrt|tpk|wr)_up_' || log "kept: the box's Wi-Fi (Travelmate's owrt_up_*; wifi remove all takes it)"
 }

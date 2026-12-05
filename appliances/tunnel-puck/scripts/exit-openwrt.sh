@@ -4,7 +4,16 @@
 # uplink's) and does the NAT. bin/tpk-ctl puts this in at tunnel-puck-exit's @rules@ line.
 
 NFT_TABLE="inet tunnel_puck"
-EXIT_IFS="wgpke wgpka wgpkl"      # ids.sh's jumps' prefixes (egress, egress+lan, lan), each <prefix>_*
+EXIT_IFS="wgpke wgpka wgpkl wgpkp"      # ids.sh's jumps' prefixes (egress, egress+lan, lan, puck), each <prefix>_*
+# The puck-LAN jumps' replies: a router (wrt) sends what comes from its LAN into its own
+# tunnel (an ip rule on iif br-lan), and a reply to the jump's peer (10.98.n.14) must go
+# back over the jump instead. This rule, ahead of wrt's (2599 and up), sends anything to
+# tunnel-puck's jump range by the main table's own routes (each jump's /30), never its
+# default route; it stands while any puck exit is up.
+PUCK_RULE="to 10.98.0.0/16 lookup main suppress_prefixlength 0 pref 2590"
+
+# own_lan_dev: the device of the router's lan network (br-lan), the puck's own LAN.
+own_lan_dev() { ubus call network.interface.lan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null || true; }
 
 # The table: a forward chain that sends each interface to its own chain (the exits map),
 # and drops anything from a wgpk* interface that has none yet; an input chain sending each
@@ -50,7 +59,7 @@ EOF
 
 rules_base() { nft_base; }
 
-# rules_up <interface> <uplink> <mode> <LAN or ->: that interface's chain, made afresh in
+# rules_up <interface> <way out> <mode> <LAN or ->: that interface's chain, made afresh in
 # one transaction (nft -f), so a chain already in use never stands empty; then the map's
 # element for it (the same each time: adding it again is no error).
 rules_up() {
@@ -60,7 +69,7 @@ rules_up() {
     {
         echo "flush chain $NFT_TABLE $c"
         [ "$4" = - ] || echo "add rule $NFT_TABLE $c oifname \"$2\" ip daddr $4 accept"
-        if [ "$3" = lan ]; then
+        if [ "$3" = lan ] || [ "$3" = puck ]; then
             echo "add rule $NFT_TABLE $c drop"
         else
             echo "add rule $NFT_TABLE $c ip daddr { $PRIVATE } drop"
@@ -91,6 +100,8 @@ rules_up() {
         nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true
         nft delete chain $NFT_TABLE "$m" 2>/dev/null || true
     fi
+    # shellcheck disable=SC2086
+    [ "$3" != puck ] || ip rule show pref 2590 | grep -q . || ip rule add $PUCK_RULE
 }
 
 rules_down() {
@@ -100,4 +111,14 @@ rules_down() {
     nft delete chain $NFT_TABLE "m_$1" 2>/dev/null || true
     nft delete element $NFT_TABLE exits "{ $1 }" 2>/dev/null || true
     nft delete chain $NFT_TABLE "x_$1" 2>/dev/null || true
+    # The puck-LAN rule goes with the last puck exit: no other exit's state is in mode puck.
+    [ "$3" = puck ] || return 0
+    for f in "$STATE".*; do
+        case "$f" in "$STATE.$1"|"$STATE.lock") continue ;; esac
+        [ -r "$f" ] || continue
+        read -r _ _ other _ < "$f" || true
+        [ "$other" != puck ] || return 0
+    done
+    # shellcheck disable=SC2086
+    ip rule del $PUCK_RULE 2>/dev/null || true
 }

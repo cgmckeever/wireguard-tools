@@ -21,9 +21,10 @@ just that one.
   tpk-ctl [<puck>] gateway remove <gateway>  stop serving one: its configs and jumps (wgt), its link, its settings file
   tpk-ctl [<puck>[.<gateway>]] link          the link to the gateway (puck and gateway), keys exchanged for you
   tpk-ctl [<puck>[.<gateway>]] exit          by TPK_ROUTING: tpk's DNS resolver, or the wgt jump(s)
-  tpk-ctl [<puck>[.<gateway>]] client <device> [--egress] [--lan]   2.2, TPK_ROUTING=wgt: a config for <device> through
-                                                the puck: the internet (no flags, or --egress), the internet and the
-                                                friend's LAN (--egress --lan: JUMP_LAN), or the LAN only (--lan: JUMP_LANONLY)
+  tpk-ctl [<puck>[.<gateway>]] client <device> [--egress] [--lan] | --puck   2.2, TPK_ROUTING=wgt: a config for <device>
+                                                through the puck: the internet (no flags, or --egress), the internet and the
+                                                friend's LAN (--egress --lan: JUMP_LAN), the LAN only (--lan: JUMP_LANONLY),
+                                                or the puck's own LAN only, a router's (--puck: JUMP_PUCKLAN)
   tpk-ctl [<puck>[.<gateway>]] mode [--egress [--lan]] [<interface>]   2.3: the internet only, or the friend's LAN too
                                                 (default: wgpk_<gateway> or wgpke_<gateway>); no flags: show it
   tpk-ctl [<puck>[.<gateway>]] disable [<device>]   the puck's clients (or one device's) on each gateway, or that one, off;

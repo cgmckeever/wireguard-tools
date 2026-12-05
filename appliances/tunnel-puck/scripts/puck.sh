@@ -14,15 +14,18 @@
 #   link                 WireGuard and the link to one gateway, wgpk_<gateway> (ids.sh).
 #                        Prints PUBKEY=<the puck's public key>; with GATEWAY_PUBKEY set it also
 #                        writes and starts wgpk_<gateway>
-#   jump main|lan|lanonly   TPK_ROUTING=wgt: that link's jump: wgpke_<gateway> (egress),
-#                        wgpka_<gateway> (the LAN jump: egress+lan) or wgpkl_<gateway> (the LAN-only
-#                        jump: lan). Prints JUMPFILE=<path> when it made a new jump file, else
-#                        JUMP=exists; lanonly also LAN=<the LAN>, which the gateway routes into it
-#   jump-done main|lan|lanonly   delete the jump file once the gateway has it
+#   jump main|lan|lanonly|pucklan   TPK_ROUTING=wgt: that link's jump: wgpke_<gateway> (egress),
+#                        wgpka_<gateway> (the LAN jump: egress+lan), wgpkl_<gateway> (the LAN-only
+#                        jump: lan) or wgpkp_<gateway> (the puck-LAN jump: puck, the puck's own LAN).
+#                        Prints JUMPFILE=<path> when it made a new jump file, else JUMP=exists;
+#                        lanonly and pucklan also LAN=<its map>, which the gateway routes into it,
+#                        and PUCK_LAN=<the LAN it maps onto>
+#   jump-done main|lan|lanonly|pucklan   delete the jump file once the gateway has it
 #   dns                  TPK_ROUTING=tpk: the DNS resolver for that link's puck-exit clients
 #   mode <interface> [egress|egress+lan]   switch an exit interface's mode (2.3); none: print it.
-#                        wgpkl_<gateway> keeps lan, the LAN-only jump's
+#                        wgpkl_<gateway> keeps lan and wgpkp_<gateway> puck, their jumps'
 #   lan                  LAN=<the uplink's subnet, as a network: 192.168.1.0/24>
+#   own-lan              LAN=<the puck's own LAN, as a network: 10.20.30.0/24; empty: none>
 #   wifi-list            the saved Wi-Fi networks, and which one is in use
 #   wifi-add             save the Wi-Fi network WIFI_SSID (password WIFI_PSK; empty: open)
 #   wifi-remove          remove the saved Wi-Fi network WIFI_SSID (all: every one)
@@ -36,7 +39,7 @@
 #                        (PASS/INFO/WARN/CLASH; reads only, changes nothing)
 #   port [wan|lan]       the ethernet port: PORT=wan (the uplink) or lan; or move it (OpenWrt:
 #                        out of the LAN bridge to be the uplink, or back)
-#   status               the puck at a glance, as lines for tpk-ctl status: UPLINK=, LAN=,
+#   status               the puck at a glance, as lines for tpk-ctl status: UPLINK=, LAN=, OWN_LAN=,
 #                        WIFI=, IP=, then "HS <interface> <seconds since its handshake, none, or down>"
 #   test                 PASS/FAIL for the puck itself (cloudflared, uplink, Wi-Fi, public IP)
 #   test-link            PASS/FAIL for one link (TPK_LINK) and its rtuns
@@ -67,6 +70,7 @@ main() {
         dns) need_link; target_dns ;;
         mode) do_mode "${1:-}" "${2:-}" ;;
         lan) echo "LAN=$(lan_net)" ;;
+        own-lan) echo "LAN=$(own_lan_net)" ;;
         wifi-list) target_wifi_list ;;
         wifi-add) target_wifi_add ;;
         wifi-sync) target_wifi_sync ;;
@@ -129,10 +133,12 @@ EOF
 do_jump() {
     jump_vars "$1"
     [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl link installs it)"
-    # What the gateway sends into the LAN-only jump: the LAN as it reaches it, fixed for the
-    # link (the puck maps it onto its LAN, whichever that is now); and the LAN itself.
-    [ "$JMODE" != lan ] || echo "LAN=$LAN_MAP"
-    [ "$JMODE" != lan ] || echo "PUCK_LAN=$(lan_net)"
+    # What the gateway sends into the LAN-only and puck-LAN jumps: the LAN as it reaches it,
+    # fixed for the link (the puck maps it onto that LAN, whichever it is now); and the LAN itself.
+    case "$JMODE" in
+        lan) echo "LAN=$LAN_MAP"; echo "PUCK_LAN=$(lan_net)" ;;
+        puck) target_own_lan_setup; echo "LAN=$PUCK_MAP"; echo "PUCK_LAN=$(own_lan_net)" ;;
+    esac
     if [ -f "$WG/$JIF.conf" ] && [ "${TPK_RENEW:-}" != 1 ]; then
         # One made before LAN_MAP: its exit line gains the map (the same mode).
         want="PostUp = $EXIT_SCRIPT up %i $(exit_args "$(current_mode "$JIF")")"
@@ -185,11 +191,12 @@ EOF
 do_mode() {
     ifc="$1" mode="$2"
     grep -q "^PostUp = $EXIT_SCRIPT up %i " "$WG/$ifc.conf" 2>/dev/null \
-        || die "$ifc has no exit (it's wgpk_<gateway> with TPK_ROUTING=tpk, or wgpke_ / wgpka_ / wgpkl_<gateway>)"
+        || die "$ifc has no exit (it's wgpk_<gateway> with TPK_ROUTING=tpk, or wgpke_ / wgpka_ / wgpkl_ / wgpkp_<gateway>)"
     if [ -z "$mode" ]; then echo "MODE=$(current_mode "$ifc")"; return 0; fi
     case "$mode" in egress|egress+lan) ;; *) die "mode <interface> [egress|egress+lan]" ;; esac
-    # The gateway sends only the LAN into the LAN-only jump: another mode there gives nothing more.
+    # The gateway sends only the LAN into the LAN-only and puck-LAN jumps: another mode there gives nothing more.
     [ "$(current_mode "$ifc")" != lan ] || die "$ifc is the LAN-only jump's: it stays lan"
+    [ "$(current_mode "$ifc")" != puck ] || die "$ifc is the puck-LAN jump's: it stays puck"
     sed -i "s|^PostUp = $EXIT_SCRIPT up %i .*|PostUp = $EXIT_SCRIPT up %i $(exit_args "$mode")|" "$WG/$ifc.conf"
     target_wg_restart "$ifc"
 }
@@ -216,6 +223,7 @@ do_test() {
 do_status() {
     echo "UPLINK=$(uplink)"
     echo "LAN=$(lan_net)"
+    echo "OWN_LAN=$(own_lan_net)"
     if target_has_wifi; then echo "WIFI=$(target_wifi_names)"; fi
     echo "IP=$(curl -4 -s -m 8 https://ifconfig.me || true)"
     for f in "$WG"/wgpk*.conf; do
@@ -234,11 +242,14 @@ do_test_link() {
     age=$(handshake_age "$PK_IF")
     if [ "$age" -lt 180 ]; then pass "$PK_IF handshake ${age}s ago"; else fail "$PK_IF has no recent handshake (is PUCK_PORT/udp open on the gateway?)"; fi
     check "the gateway answers on the link (ping $GATEWAY_LINK)" "ping -c 2 -W 2 $GATEWAY_LINK"
-    for ifc in "$RTUN_IF" "$RTUN_LAN_IF" "$RTUN_LO_IF"; do
+    for ifc in "$RTUN_IF" "$RTUN_LAN_IF" "$RTUN_LO_IF" "$RTUN_PL_IF"; do
         [ -f "$WG/$ifc.conf" ] || continue
         check "$ifc is up ($(current_mode "$ifc"))" "ip link show $ifc"
         if [ "$ifc" = "$RTUN_LO_IF" ] && [ "$(current_mode "$ifc")" != lan ]; then
             fail "$ifc (the LAN-only jump) isn't in mode lan: TPK_RENEW=1 tpk-ctl exit makes it again"
+        fi
+        if [ "$ifc" = "$RTUN_PL_IF" ] && [ "$(current_mode "$ifc")" != puck ]; then
+            fail "$ifc (the puck-LAN jump) isn't in mode puck: TPK_RENEW=1 tpk-ctl exit makes it again"
         fi
         age=$(handshake_age "$ifc")
         if [ "$age" -lt 180 ]; then pass "$ifc handshake ${age}s ago"
@@ -254,18 +265,18 @@ do_test_link() {
 # do_undo_link: one link (TPK_LINK), its rtuns and its DNS.
 do_undo_link() {
     need_link
-    for ifc in "$RTUN_LO_IF" "$RTUN_LAN_IF" "$RTUN_IF" "$PK_IF"; do
+    for ifc in "$RTUN_PL_IF" "$RTUN_LO_IF" "$RTUN_LAN_IF" "$RTUN_IF" "$PK_IF"; do
         target_wg_down "$ifc"
         rm -f "${WG:?}/${ifc:?}.conf" "${WG:?}/${ifc:?}.key" "${WG:?}/${ifc:?}.pub"
     done
-    for m in main lan lanonly; do jump_vars "$m"; rm -f "${WG:?}/${JFILE:?}"; done
+    for m in main lan lanonly pucklan; do jump_vars "$m"; rm -f "${WG:?}/${JFILE:?}"; done
     target_undo_link
     log "$PK_IF removed"
 }
 
 # do_undo [all]: every link, and what they share.
 do_undo() {
-    for f in "$WG"/wgpk[eal]_*.conf "$WG"/wgpk_*.conf; do
+    for f in "$WG"/wgpk[ealp]_*.conf "$WG"/wgpk_*.conf; do
         [ -e "$f" ] || continue
         target_wg_down "$(basename "$f" .conf)"
     done

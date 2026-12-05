@@ -40,7 +40,8 @@ class Puck(Box):
             (self.bin / name).write_text(text)
             (self.bin / name).chmod(0o755)
         self.write(EXIT[1:], '#!/bin/sh\necho "exit $*" >> "$OWRT_ROOT/calls.log"\n'
-                             'case "$1" in lan) echo 192.168.7.0/24 ;; uplink) echo phy0-sta0 ;; esac\n', 0o755)
+                             'case "$1" in lan) echo 192.168.7.0/24 ;; own-lan) echo 10.20.30.0/24 ;; '
+                             'uplink) echo phy0-sta0 ;; esac\n', 0o755)
         if zone:
             self.uci("set firewall.tpk_zone=zone", "set firewall.tpk_zone.name=tpk")   # made by link's setup
 
@@ -110,6 +111,30 @@ def test_jump_lanonly_says_the_lan_and_its_map(puck):
     assert value(puck.wg("wgpkl_bossk.conf"), "Address") == "10.98.2.9/30"
 
 
+def test_jump_pucklan_says_its_map_and_lets_the_links_zone_into_the_lan(puck):
+    """The puck's own LAN: the jump .13/.14 on its own port, mode puck with PUCK_MAP (or
+    JUMP_PUCKLAN_MAP), and fw4 forwards tunnel-puck's zone to lan."""
+    puck.uci("set firewall.lan_zone=zone", "set firewall.lan_zone.name=lan")
+    rc, out, err = puck.step("jump", "pucklan")
+    assert rc == 0, err
+    assert out.splitlines()[:2] == ["LAN=10.101.2.0/24", "PUCK_LAN=10.20.30.0/24"]
+    conf = puck.wg("wgpkp_bossk.conf")
+    assert f"PostUp = {puck.root}{EXIT} up %i puck 10.101.2.0/24\n" in conf
+    assert value(conf, "Address") == "10.98.2.13/30" and value(conf, "ListenPort") == "52016"
+    assert value(puck.wg("jump-for-gateway2-pucklan.conf"), "Endpoint") == "10.99.0.10:52016"
+    assert (puck.get("firewall.tpk_fwd_lan.src"), puck.get("firewall.tpk_fwd_lan.dest")) == ("tpk", "lan")
+    assert "wgpkp_bossk" in (puck.get("firewall.tpk_zone.network") or "").split()
+    rc, out, err = puck.step("jump", "pucklan", TPK_RENEW="1", JUMP_PUCKLAN_MAP="192.168.101.0/24")
+    assert rc == 0 and out.splitlines()[0] == "LAN=192.168.101.0/24", err
+    assert " up %i puck 192.168.101.0/24\n" in puck.wg("wgpkp_bossk.conf")
+
+
+def test_jump_pucklan_needs_a_lan_zone(puck):
+    rc, _, err = puck.step("jump", "pucklan")
+    assert rc == 1 and "no firewall zone named lan" in err
+    assert not puck.wg("wgpkp_bossk.conf")
+
+
 def test_a_jump_from_before_the_map_gains_it_on_the_next_jump(puck):
     assert puck.step("jump", "lan")[0] == 0
     conf = puck.root / "etc/wireguard/wgpka_bossk.conf"
@@ -132,6 +157,10 @@ def test_mode_switches_an_exit_and_refuses_what_it_cant(puck):
     assert rc == 0 and "up %i egress\n" in puck.wg("wgpke_bossk.conf"), err     # and back, the map gone
     rc, _, err = puck.step("mode", "wgpkl_bossk", "egress")
     assert rc == 1 and "it stays lan" in err
+    puck.uci("set firewall.lan_zone=zone", "set firewall.lan_zone.name=lan")
+    assert puck.step("jump", "pucklan")[0] == 0
+    rc, _, err = puck.step("mode", "wgpkp_bossk", "egress+lan")
+    assert rc == 1 and "it stays puck" in err
     rc, _, err = puck.step("mode", "wgpke_bossk", "everything")
     assert rc == 1 and "mode <interface> [egress|egress+lan]" in err
     rc, _, err = puck.step("mode", "wgpk_bossk", "egress")
@@ -230,6 +259,46 @@ def test_openwrt_refresh_points_the_lan_map_at_the_new_lan(puck):
     down = calls.index('nft delete chain inet tunnel_puck m_wgpka_bossk')
     assert down < calls.index("nft add chain inet tunnel_puck m_wgpka_bossk")     # the old map, gone first
     assert puck.file("run/tunnel-puck-exit.wgpka_bossk").split()[:2] == ["eth1", "192.168.50.7/24"]
+
+
+def test_a_puck_exit_maps_its_own_lan_and_keeps_replies_off_the_routers_tunnel(puck):
+    """Mode puck on OpenWrt: the map dnats onto the router's own LAN (br-lan), only that is
+    let out of the jump, and the reply rule (pref 2590, to 10.98/16 by main's own routes)
+    stands while any puck exit is up: the last one's down takes it away. A new uplink
+    changes nothing for it."""
+    script = openwrt_exit(puck)
+    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n", l3_lan="br-lan",
+               **{"addr_phy0-sta0": "192.168.3.2/24", "addr_br-lan": "10.20.30.1/24"})
+    run = lambda *a: puck._run([*SHELL, str(script), *a])             # noqa: E731
+    rule = "to 10.98.0.0/16 lookup main suppress_prefixlength 0 pref 2590"
+    for ifc in ("wgpkp_bossk", "wgpkp_ig88"):
+        puck.write(f"etc/wireguard/{ifc}.conf", f"[Interface]\nPostUp = {script} up %i puck 192.168.101.0/24\n")
+        puck.up(ifc)
+        rc, _, err = run("up", ifc, "puck", "192.168.101.0/24")
+        assert rc == 0, err
+    rules = puck.file("state/rules")
+    assert rules == rule + "\n"                                          # once, for both
+    nft = puck.file("nft.in")
+    assert "ip daddr 192.168.101.0/24 dnat ip prefix to 10.20.30.0/24" in nft
+    assert 'oifname "br-lan" ip daddr 10.20.30.1/24 accept' in nft and "phy0-sta0" not in nft
+    assert puck.file("run/tunnel-puck-exit.wgpkp_bossk").split()[:3] == ["br-lan", "10.20.30.1/24", "puck"]
+    before = puck.file("nft.in")
+    puck.state(route="default via 192.168.50.1 dev eth1\n", addr_eth1="192.168.50.7/24")
+    assert run("refresh")[0] == 0
+    assert puck.file("nft.in") == before                                  # its LAN didn't move
+    assert run("down", "wgpkp_bossk")[0] == 0
+    assert puck.file("state/rules") == rule + "\n"                       # ig88's still needs it
+    assert run("down", "wgpkp_ig88")[0] == 0
+    assert puck.file("state/rules") == ""
+
+
+def test_a_puck_exit_with_no_lan_of_its_own_forwards_nothing(puck):
+    script = openwrt_exit(puck)
+    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n", **{"addr_phy0-sta0": "192.168.3.2/24"})
+    rc, _, err = puck._run([*SHELL, str(script), "up", "wgpkp_bossk", "puck", "192.168.101.0/24"])
+    assert rc == 1 and "no LAN of the puck's own" in err
+    assert "x_wgpkp_bossk" not in (puck.file("nft.in") or "")
+    assert not (puck.file("state/rules") or "")
 
 
 def test_a_lan_jump_on_an_uplink_with_no_address_gets_no_map(puck):

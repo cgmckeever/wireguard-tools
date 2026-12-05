@@ -7,6 +7,7 @@ from __future__ import annotations
 from .harness import gateway, settings
 
 YES = {"TPK_YES": "1"}
+PUCKLAN = {"JUMP_PUCKLAN": "yes", "JUMP_PUCKLAN_MAP": "192.168.101.0/24"}
 DRY = {"TPK_DRY_RUN": "1"}
 
 
@@ -152,6 +153,16 @@ SCENARIOS = {
     "client-lan": (["home.boba", "client", "mac", "--lan"], YES, "", None),
     "client-egress-lan-missing": (["home.boba", "client", "mac", "--egress", "--lan"], YES, "", None),
     "client-tpk": (["home.vps", "client", "mac"], YES, "", None),
+    # The puck's own LAN (a router's): its jump, -p, mapped onto a /24 you pick.
+    "exit-wgt-pucklan": (["home.boba", "exit"], YES, "", _boba(**PUCKLAN)),
+    "test-pucklan": (["home.boba", "test"], {}, "", _boba(**PUCKLAN)),
+    "status-pucklan": (["home.boba", "status"], {}, "", _boba(**PUCKLAN)),
+    "client-puck": (["home.boba", "client", "mac", "--puck"], YES, "", _boba(JUMP_PUCKLAN="yes")),
+    "client-puck-missing": (["home.boba", "client", "mac", "--puck"], YES, "", None),
+    "client-puck-and-lan": (["home.boba", "client", "mac", "--puck", "--lan"], YES, "", _boba(JUMP_PUCKLAN="yes")),
+    "config-bad-puck-map": (["home.boba", "config"], {}, "",
+                            _boba(JUMP_PUCKLAN="yes", JUMP_PUCKLAN_MAP="10.100.4.0/24")),
+    "config-clash-puck-map": (["home.boba", "config"], {}, "", _both(_boba(**PUCKLAN), _mom_on_boba(**PUCKLAN))),
     "client-no-device": (["home.boba", "client"], YES, "", None),
     "mode-show": (["home.boba", "mode"], {}, "", None),
     "mode-set": (["home.boba", "mode", "--egress", "--lan"], {}, "", None),
