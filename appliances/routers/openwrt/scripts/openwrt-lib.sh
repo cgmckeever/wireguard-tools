@@ -1,6 +1,6 @@
 # openwrt-lib.sh: what OpenWrt targets share (tunnel-puck's puck-openwrt.sh, and wrt's
 # router script): packages and the clock, netifd's protocols, firewall helpers, Wi-Fi
-# through Travelmate, and the ethernet port. Streamed by tpk-ctl and wrt-ctl ahead of the
+# through Travelmate, the ethernet port and the LAN's address. Streamed by tpk-ctl and wrt-ctl ahead of the
 # target's own script, which defines first: log, die, need, put and uplink, and these names of its own:
 #   OWN       its uci prefix (tpk, wr) for its own sections; the box's Wi-Fi is W's (owrt),
 #             whichever tool writes it
@@ -873,8 +873,8 @@ owrt_port_undo() {
 
 # --- the web page: HTTPS (LuCI's web server, uhttpd) ---
 #
-# The one setting of the router's own that both tools change, and only when asked
-# (https on|off): uhttpd.main, a named section (so uci never renames it). On: HTTPS on
+# One of the two settings of the router's own that both tools change, and only when asked
+# (https on|off; lan is the other): uhttpd.main, a named section (so uci never renames it). On: HTTPS on
 # 443, and plain HTTP sent there. Off: plain HTTP only, nothing on 443. A small router
 # does TLS in software (0.3-1 s a connection on a 580 MHz MIPS), so off is much quicker.
 
@@ -948,4 +948,57 @@ owrt_https_off() {
     uci set uhttpd.main.redirect_https=0
     https_restart
     log "HTTPS off: $(https_url http) (a browser that remembers https:// gets no answer there: type http://)"
+}
+
+# --- the box's LAN address (network lan) ---
+#
+# The other setting of the router's own that both tools change only when asked (lan
+# <address/bits>), as https is. tpk-ctl and wrt-ctl check the address against the tools'
+# ranges (NETWORKS.md); here, against the uplink's network, which only the box knows. The
+# DHCP pool (dhcp.lan's start and limit) is relative to the network, so it follows.
+
+# bits_of <netmask>: 255.255.255.0 -> 24.
+bits_of() {
+    printf '%s\n' "$1" | awk -F. '{n = 0; for (i = 1; i <= 4; i++) {v = $i; while (v > 0) {n += v % 2; v = int(v / 2)}} print n}'
+}
+
+# net_range <address/bits>: "<first> <last>" of its network, as numbers.
+net_range() {
+    printf '%s\n' "$1" | awk -F '[./]' '{a = (($1 * 256 + $2) * 256 + $3) * 256 + $4; s = 2 ^ (32 - $5)
+        n = a - a % s; printf "%d %d\n", n, n + s - 1}'
+}
+
+# nets_overlap <address/bits> <address/bits>: true when their networks share an address.
+nets_overlap() {
+    # shellcheck disable=SC2046    # two numbers each, split on purpose
+    set -- $(net_range "$1") $(net_range "$2")
+    awk -v a="$1" -v b="$2" -v c="$3" -v d="$4" 'BEGIN {exit !(a <= d && c <= b)}'
+}
+
+# owrt_lan [<address/bits>]: none: LAN=<the lan network's address/bits>. Else set it:
+# LAN=<new> and WAS=<old>; netifd applies it two seconds after this returns, so a session
+# over the LAN ends then, and the LAN's devices need a new DHCP lease. Undo leaves it.
+owrt_lan() {
+    now=$(uci -q get network.lan.ipaddr || true)
+    case "$now" in
+        */*|'') ;;
+        *) m=$(uci -q get network.lan.netmask || true); now="$now/$(bits_of "${m:-255.255.255.0}")" ;;
+    esac
+    if [ -z "${1:-}" ]; then echo "LAN=$now"; return 0; fi
+    [ -n "$now" ] || die "this box has no network lan with an address (uci network.lan.ipaddr)"
+    if [ "$1" = "$now" ]; then echo "LAN=$1"; echo "WAS=$now"; log "the LAN is $1 already"; return 0; fi
+    up=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')
+    upnet=""
+    [ -z "$up" ] || upnet=$(ip -4 -o addr show dev "$up" | awk '{print $4; exit}')
+    if [ -n "$upnet" ] && nets_overlap "$1" "$upnet"; then
+        die "$1 overlaps the uplink's network ($upnet on $up): pick another"
+    fi
+    uci set "network.lan.ipaddr=$1"
+    uci -q delete network.lan.netmask || true
+    uci commit network
+    # Detached, after this session has said its piece: the reload moves the address under it.
+    ( sleep 2; /etc/init.d/network reload ) </dev/null >/dev/null 2>&1 &
+    echo "LAN=$1"
+    echo "WAS=$now"
+    log "the LAN moves from $now to $1 in two seconds"
 }

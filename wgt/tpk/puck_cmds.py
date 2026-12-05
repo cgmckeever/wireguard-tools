@@ -241,6 +241,11 @@ class PuckCmds(Status):
         if applwifi.cmd_port(self, args) and self.puck_route == "lan":
             log(f"{self.puck_name} may now answer only through a gateway's link: tpk-ctl finds it there next time")
 
+    def cmd_lan(self, args: List[str]) -> None:
+        """The box's own LAN address (applwifi.cmd_lan, wrt-ctl's too); puck.conf's SSH_LAN
+        follows it, so tpk-ctl finds the puck there next time."""
+        applwifi.cmd_lan(self, args)
+
     def auto_wifi(self) -> None:
         """In all: the puck's Wi-Fi follows its list when there is one; with none, it stays."""
         w = wifi_file(self.puck_name)

@@ -1,0 +1,11 @@
+# lan-bad
+$ TPK_YES=1 tpk-ctl home lan 192.168.100.1/33
+--- exit 1
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+tpk-ctl: lan wants the box's address and its network's size, a private one like 192.168.100.1/24 (got: 192.168.100.1/33)
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+--- files

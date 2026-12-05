@@ -1,0 +1,11 @@
+# lan-set-hostname
+$ WRT_YES=1 wrt-ctl r1 lan 192.168.100.1/24
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+==> r1's LAN is 192.168.100.1/24 in a moment; on its LAN, unplug and replug (or renew the lease) to get an address there
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh box-lan 192.168.100.1/24  [DEVICE='r1']
+--- files

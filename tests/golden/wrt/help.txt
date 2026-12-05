@@ -23,6 +23,8 @@ wrt-ctl [<router>] https [on|off]           the web page over HTTPS (on: HTTP se
                                           (off, much quicker on a small router); none: which it is
 wrt-ctl [<router>] port [wan|lan]           the ethernet port: one port, the LAN or the uplink (asks first);
                                           two, the wan port the uplink or a second LAN port; none: which
+wrt-ctl [<router>] lan [<address>/<bits>]  its LAN's address (192.168.100.1/24: asks first; router.conf's SSH
+                                          follows); none: what it is
 wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router
 wrt-ctl [<router>] reboot                  restart it
 wrt-ctl [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay

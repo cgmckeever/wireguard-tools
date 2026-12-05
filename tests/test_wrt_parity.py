@@ -38,6 +38,13 @@ def _no_configs(b):
     shutil.rmtree(b.store / "devices" / "r1" / "config")
 
 
+def _ssh_at(addr):
+    def setup(b):
+        (b.store / "fleet" / "appliances" / "r1" / "router" / "router.conf").write_text(
+            f'SSH="root@{addr}"           # how ssh reaches it\n')
+    return setup
+
+
 def _both(*fns):
     def setup(b):
         for f in fns:
@@ -137,6 +144,16 @@ SCENARIOS = {
     "port-wan": (["r1", "port", "wan"], YES, "", _reply("script", "router.sh port", "PORT=lan\n")),
     "port-wan-no-tty": (["r1", "port", "wan"], {}, "", _reply("script", "router.sh port", "PORT=lan\n")),
     "port-bad": (["r1", "port", "up"], {}, "", None),
+    # The box's LAN address (applwifi.cmd_lan, tpk-ctl's too): shown, set (asked first; router.conf's
+    # SSH follows an address, never a hostname), refused (not an address/bits, the tools' ranges).
+    "lan": (["r1", "lan"], {}, "", _reply("script", "router.sh box-lan", "LAN=10.10.10.10/24\n")),
+    "lan-set": (["r1", "lan", "192.168.100.1/24"], YES, "", _both(
+        _ssh_at("10.10.10.10"), _reply("script", "router.sh box-lan", "LAN=192.168.100.1/24\nWAS=10.10.10.10/24\n"))),
+    "lan-set-hostname": (["r1", "lan", "192.168.100.1/24"], YES, "", _reply(
+        "script", "router.sh box-lan", "LAN=192.168.100.1/24\nWAS=10.10.10.10/24\n")),
+    "lan-no-tty": (["r1", "lan", "192.168.100.1/24"], {}, "", None),
+    "lan-bad": (["r1", "lan", "192.168.100.1"], {}, "", None),
+    "lan-tools-range": (["r1", "lan", "10.101.3.1/24"], YES, "", None),
     "undo-no-tty": (["r1", "undo"], {}, "", None),
     "undo": (["r1", "undo"], YES, "", None),
     "unknown": (["r1", "bogus"], {}, "", None),
@@ -245,3 +262,30 @@ def test_status_says_travelmates_wifi_uplink():
     assert "Wi-Fi uplink: running, not connected" in status_text(base + "TRM_SSID=\nTRM_STATE=running, not connected\n")
     assert "Wi-Fi uplink: no status from Travelmate" in status_text(base + "TRM_SSID=\nTRM_STATE=\n")
     assert "Wi-Fi uplink" not in status_text(base)
+
+
+def test_lan_set_follows_router_conf(tmp_path):
+    """lan-set's router.conf: SSH names the new address, its comment kept."""
+    args, env, stdin, setup = SCENARIOS["lan-set"]
+    bench = fresh(tmp_path / "bench")
+    setup(bench)
+    bench.run(args, env, stdin, prog="wrt-ctl")
+    conf = (bench.store / "fleet" / "appliances" / "r1" / "router" / "router.conf").read_text()
+    assert conf == 'SSH="root@192.168.100.1"           # how ssh reaches it\n'
+
+
+def test_lan_address_keeps_clear_of_puck_maps(tmp_path, monkeypatch):
+    """A puck's own-LAN map (JUMP_PUCKLAN_MAP) is what devices reach through a tunnel: no box's
+    LAN may be it. Also refused: public, too small or large, the network's own address."""
+    from wgt.ctl import applwifi
+    from wgt.ctl.applctl import Stop
+    monkeypatch.setenv("WG_CONFIG_HOME", str(tmp_path))
+    gws = tmp_path / "fleet" / "appliances" / "fruit" / "puck" / "gateways"
+    gws.mkdir(parents=True)
+    (tmp_path / "fleet" / "appliances" / "fruit" / "puck" / "puck.conf").write_text("")
+    (gws / "dengar.conf").write_text('JUMP_PUCKLAN_MAP="192.168.101.0/24"\n')
+    assert str(applwifi.lan_address("192.168.100.1/24")) == "192.168.100.1/24"
+    for bad in ("192.168.101.1/24", "192.168.100.1/16", "8.8.8.1/24", "192.168.100.0/24",
+                "192.168.100.1/31", "10.9.8.1/24", "192.168.100.1", "fd00::1/64"):
+        with pytest.raises(Stop):
+            applwifi.lan_address(bad)

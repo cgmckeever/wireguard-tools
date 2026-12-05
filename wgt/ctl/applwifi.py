@@ -1,5 +1,5 @@
-"""The Wi-Fi, access-point, web-page and port commands both appliance tools run (tpk-ctl
-and wrt-ctl: wifi, ap, https, port), one implementation. A tool hands over its box (Box): its name, what it is
+"""The Wi-Fi, access-point, web-page, port and LAN commands both appliance tools run (tpk-ctl
+and wrt-ctl: wifi, ap, https, port, lan), one implementation. A tool hands over its box (Box): its name, what it is
 (puck, router), how it runs one of the box's own steps (puck.sh or router.sh: wifi-list,
 ap-sync, ...) with the values it sends (extra), and whether Travelmate takes the
 stations over there. What the steps do on the box is openwrt-lib.sh's (or a Pi's
@@ -8,17 +8,23 @@ asked for, the takeover asked about."""
 
 from __future__ import annotations
 
+import ipaddress
 import os
+import re
 from typing import Dict, List, Protocol, Tuple
 
+from ..const import DEVICE_NET, TPK_NETS
 from . import home
 from .applctl import (
     OPEN_FLAG,
     ask_yes,
     die,
+    log,
     out,
     prog,
     read_list,
+    read_settings,
+    replace_file,
     result,
     shown,
     wifi_captive,
@@ -146,3 +152,76 @@ def cmd_port(box: Box, args: List[str]) -> bool:
         die("stopped; the port is as it was")
     box.must(box.box_step("port", where)[0])
     return moves and one_port and where == "wan"
+
+
+def lan_address(text: str) -> ipaddress.IPv4Interface:
+    """A box's new LAN address, <address>/<bits>: private IPv4, a /16 to /30, the box's own
+    address (not the network's or its broadcast), clear of the tools' ranges (NETWORKS.md:
+    the devices' and tunnel-puck's) and of every puck's own-LAN map, which devices reach
+    through a tunnel and so mustn't have as their own LAN. The box checks its uplink's."""
+    try:
+        a = ipaddress.ip_interface(text)
+    except ValueError:
+        a = None
+    if (not isinstance(a, ipaddress.IPv4Interface) or "/" not in text or not a.ip.is_private
+            or not 16 <= a.network.prefixlen <= 30 or a.ip in (a.network.network_address, a.network.broadcast_address)):
+        die(f"lan wants the box's address and its network's size, a private one like 192.168.100.1/24 (got: {text})")
+    taken = [("the devices' static addresses", DEVICE_NET)] + [("tunnel-puck's", n) for n in TPK_NETS]
+    for puck in home.with_role("puck"):
+        gws = os.path.join(home.puck_dir(puck), "gateways")
+        for n in sorted(os.listdir(gws)) if os.path.isdir(gws) else []:
+            m = read_settings(os.path.join(gws, n)).get("JUMP_PUCKLAN_MAP", "") if n.endswith(".conf") else ""
+            if m:
+                taken.append((f"{puck}'s own LAN as its devices reach it (JUMP_PUCKLAN_MAP, {n[:-5]})", m))
+    for what, net in taken:
+        if a.network.overlaps(ipaddress.ip_network(net, strict=False)):
+            die(f"{a.network} overlaps {net}, {what} (NETWORKS.md): pick another")
+    return a
+
+
+def follow_lan(name: str, old: str, new: str) -> List[str]:
+    """The box's settings that reach it at its old LAN address (router.conf's SSH, puck.conf's
+    SSH_LAN: user@<old>) now say the new one. Each line keeps its comment; one naming the box
+    another way (a hostname) is left as it is. The files changed."""
+    done = []
+    for path, key in ((os.path.join(home.router_dir(name), "router.conf"), "SSH"),
+                      (os.path.join(home.puck_dir(name), "puck.conf"), "SSH_LAN")):
+        if not old or not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        pat = re.compile(rf'^(\s*{key}="[^"@]*@){re.escape(old)}(")', re.M)
+        if pat.search(text):
+            replace_file(path, pat.sub(lambda m: m.group(1) + new + m.group(2), text, count=1))
+            done.append(path)
+    return done
+
+
+def cmd_lan(box: Box, args: List[str]) -> None:
+    """The box's LAN address (OpenWrt, openwrt-lib.sh's owrt_lan): show it, or set it. Asks
+    first (TPK_YES=1 or WRT_YES=1: yes): a session over the LAN ends, and its devices need a
+    new lease. Then its settings follow (follow_lan)."""
+    if len(args) > 1:
+        die(f"{prog()} lan [<address>/<bits>]")
+    if not args:
+        rc, said = box.box_step("box-lan", capture=True)
+        box.must(rc)
+        out(f"{box.box_name()}: its LAN is {result('LAN', said) or 'unknown'}")
+        return
+    want = lan_address(args[0])
+    if box.dry:
+        box.box_step("box-lan", want.with_prefixlen)
+        return
+    if (os.environ.get("TPK_YES") != "1" and os.environ.get("WRT_YES") != "1" and not ask_yes(
+            f"{box.box_name()}'s LAN becomes {want.with_prefixlen}: a session over it ends, and devices on it "
+            "need a new address (unplug and replug, or renew the lease). Continue?")):
+        die("stopped; the LAN is as it was")
+    rc, said = box.box_step("box-lan", want.with_prefixlen, capture=True)
+    box.must(rc)
+    old = result("WAS", said).split("/")[0]
+    if old == str(want.ip):
+        return
+    for path in follow_lan(box.box_name(), old, str(want.ip)):
+        log(f"{shown(path)} now reaches {box.box_name()} at {want.ip}")
+    log(f"{box.box_name()}'s LAN is {want.with_prefixlen} in a moment; on its LAN, unplug and replug "
+        "(or renew the lease) to get an address there")

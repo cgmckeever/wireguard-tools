@@ -38,6 +38,7 @@ just that one.
                                                 jump and each config's (tpk: each client's) last handshake; --watch: redrawn
                                                 every 5s; --alert: and a bell when one connects
   tpk-ctl [<puck>] port [wan|lan]            OpenWrt's ethernet: one port, the uplink (wan) or the LAN; two ports, the wan port the uplink or a second LAN port (4.1)
+  tpk-ctl [<puck>] lan [<address>/<bits>]    OpenWrt: the box's own LAN address (192.168.100.1/24: asks first; puck.conf's SSH_LAN follows); none: what it is
   tpk-ctl [<puck>] wifi [list]               the puck's saved Wi-Fi networks, and its uplink now
   tpk-ctl [<puck>] wifi add <name> [--open]  save a Wi-Fi network on the puck (asks for the password; --open: none)
   tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)

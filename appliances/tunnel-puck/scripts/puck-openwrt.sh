@@ -206,6 +206,7 @@ target_https() { "owrt_https_$1"; }
 # --- the ethernet port: the router's LAN, or the uplink (Phase 4): the box's, openwrt-lib.sh's ---
 
 target_port() { owrt_port ${1:+"$1"}; }
+target_box_lan() { owrt_lan "${1:-}"; }
 
 # --- check: what's here, and what would clash (reads only) ---
 

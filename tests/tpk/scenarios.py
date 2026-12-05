@@ -52,6 +52,12 @@ def _probe(target, rc):
     return setup
 
 
+def _ssh_lan(addr):
+    def setup(b):
+        b.put("home/puck.conf", settings(SSH_LAN=f"root@{addr}", SSH_CLOUDFLARE="", CF_TOKEN_FILE=""))
+    return setup
+
+
 def _both(*fns):
     def setup(b):
         for f in fns:
@@ -245,6 +251,11 @@ SCENARIOS = {
     "port-wan-no-tty": (["home", "port", "wan"], {}, "", None),
     "port-wan": (["home", "port", "wan"], YES, "", None),
     "port-bad": (["home", "port", "up"], {}, "", None),
+    # The box's own LAN address (applwifi.cmd_lan, wrt-ctl's too): puck.conf's SSH_LAN follows an address.
+    "lan-show": (["home", "lan"], {}, "", _reply("script", "puck.sh box-lan", "LAN=10.10.10.10/24\n")),
+    "lan-set": (["home", "lan", "192.168.100.1/24"], YES, "", _both(
+        _ssh_lan("10.10.10.10"), _reply("script", "puck.sh box-lan", "LAN=192.168.100.1/24\nWAS=10.10.10.10/24\n"))),
+    "lan-bad": (["home", "lan", "192.168.100.1/33"], YES, "", None),
     "missing-gateway": (["home.nope", "link"], YES, "", None),
     "wgt-server-missing": (["home.boba", "config"], {}, "", _boba(WGT_SERVER="ghost")),
 }

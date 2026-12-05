@@ -37,6 +37,7 @@
 #   https-show | https-on | https-off   OpenWrt: the web page's HTTPS (uhttpd.main, the router's own: only when asked)
 #   check                what's on the puck, and anything that clashes with tunnel-puck
 #                        (PASS/INFO/WARN/CLASH; reads only, changes nothing)
+#   box-lan [<address/bits>]   the box's own LAN address: LAN=, or set it (LAN=, WAS=; OpenWrt)
 #   port [wan|lan]       the ethernet port: PORT=wan (the uplink) or lan; or move it (OpenWrt:
 #                        out of the LAN bridge to be the uplink, or back)
 #   status               the puck at a glance, as lines for tpk-ctl status: UPLINK=, LAN=, OWN_LAN=,
@@ -83,6 +84,7 @@ main() {
         https-on) target_https on ;;
         https-off) target_https off ;;
         port) target_port "${1:-}" ;;
+        box-lan) target_box_lan "${1:-}" ;;
         check) target_check ;;
         status) do_status ;;
         test) do_test ;;

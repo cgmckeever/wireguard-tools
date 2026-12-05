@@ -1065,7 +1065,8 @@ asks):
 | `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only; `add` asks for the password, `--open` for none; `remove` refuses the uplink, `all` too) |
 | `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
-| `https [on\|off]` | OpenWrt: LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. The one setting of the router's own (`uhttpd.main`) tunnel-puck changes, and only when asked; no argument shows which it is |
+| `https [on\|off]` | OpenWrt: LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the two settings of the router's own (`uhttpd.main`) tunnel-puck changes, and only when asked (`lan` is the other); no argument shows which it is |
+| `lan [<address>/<bits>]` | OpenWrt: the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`puck.conf`'s `SSH_LAN`, and `router.conf`'s `SSH` on a box that's a wrt router too); one naming it by hostname is left. wrt-ctl's `lan` is the same |
 | `test` | PASS/FAIL: the puck, then each gateway (or the one named) on both ends; with `wgt`, the LAN-only jump's routes (the link's `10.100.n.0/24`), then a client's way out end to end (`wgt jump test`: the IP must be the puck's) |
 | `ssh [<command>]` | a shell (or one command) on the puck, the first way that answers |
 | `reboot` | restart the puck, and wait until it answers again |
@@ -1163,6 +1164,7 @@ the gateway through a pipe.
 | `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` |
 | uci `network.owrt_wan`, `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
+| uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the box's LAN address, only when asked; `undo` leaves it |
 | LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |
 
 **On the gateway:**

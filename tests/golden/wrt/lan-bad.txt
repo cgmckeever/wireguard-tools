@@ -1,0 +1,9 @@
+# lan-bad
+$ wrt-ctl r1 lan 192.168.100.1
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: lan wants the box's address and its network's size, a private one like 192.168.100.1/24 (got: 192.168.100.1)
+--- calls
+--- files

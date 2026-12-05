@@ -1,0 +1,9 @@
+# lan-tools-range
+$ WRT_YES=1 wrt-ctl r1 lan 10.101.3.1/24
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: 10.101.3.0/24 overlaps 10.101.0.0/16, tunnel-puck's (NETWORKS.md): pick another
+--- calls
+--- files

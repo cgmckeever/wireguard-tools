@@ -18,6 +18,7 @@
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
 #   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked)
 #   port [wan|lan]        the box's ethernet port: which it is (PORT=, WANPORT=), or move it (owrt-port)
+#   box-lan [<address/bits>]   the box's LAN address: LAN=, or set it (LAN=, WAS=; openwrt-lib.sh's owrt_lan)
 #   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
 #                         older wrt switched off of the router's, as it was); the box's
 #                         Wi-Fi and port stay
@@ -25,8 +26,9 @@
 # wrt changes only what's its own: its tunnels (interfaces wg_* whose peer it described,
 # "wrt: ..."), uci sections named wr_*, and /etc/wrt; and the box's, shared with tunnel-puck
 # (openwrt-lib.sh): its Wi-Fi and its port (owrt_*, owrt-port). Everything else is read, never
-# written: the kill switch is wrt's own rules, put ahead of the router's. The one exception
-# is asked for by name: https on|off sets the router's web server (uhttpd.main).
+# written: the kill switch is wrt's own rules, put ahead of the router's. The exceptions
+# are asked for by name: https on|off sets the router's web server (uhttpd.main), and lan
+# <address/bits> its LAN's address (network.lan).
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'router.sh: %s\n' "$*" >&2; exit 1; }
@@ -432,6 +434,7 @@ main() {
         https-on) owrt_https_on ;;
         https-off) owrt_https_off ;;
         port) owrt_port "${1:-}" ;;
+        box-lan) owrt_lan "${1:-}" ;;
         undo) do_undo ;;
         *) die "unknown step '$step' (see the top of router.sh)" ;;
     esac

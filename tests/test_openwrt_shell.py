@@ -728,3 +728,29 @@ def test_check_says_where_the_port_is(tmp_path):
     assert "INFO  the ethernet port is in the LAN (port wan makes it the uplink)" in b.router("check")[1]
     b.router("port", "wan")
     assert "INFO  the ethernet port is the uplink (port lan puts it back in the LAN)" in b.router("check")[1]
+
+
+def test_the_boxs_lan_address_is_shown_set_and_kept_clear_of_its_uplink(tmp_path):
+    """router.sh box-lan (both tools' lan): LAN= as uci has it (an old-style netmask read as
+    its bits); a new address set as <address/bits>, netmask dropped, WAS= the old; the same
+    address again changes nothing; one overlapping the uplink's network refused, uci untouched."""
+    b = fresh_router(tmp_path)
+    b.uci("set network.lan.ipaddr=10.10.10.10", "set network.lan.netmask=255.255.255.0")
+    b.state(**{"addr/phy0-sta0": "192.168.3.2/24"})
+    assert b.router("box-lan")[1] == "LAN=10.10.10.10/24\n"
+    rc, out, err = b.router("box-lan", "192.168.100.1/24")
+    assert rc == 0, err
+    assert out == "LAN=192.168.100.1/24\nWAS=10.10.10.10/24\n" and "moves from 10.10.10.10/24" in err
+    assert b.get("network.lan.ipaddr") == "192.168.100.1/24" and b.get("network.lan.netmask") is None
+    rc, out, err = b.router("box-lan", "192.168.100.1/24")
+    assert rc == 0 and "already" in err and "WAS=192.168.100.1/24" in out
+    rc, _, err = b.router("box-lan", "192.168.3.1/24")
+    assert rc != 0 and "overlaps the uplink's network (192.168.3.2/24 on phy0-sta0)" in err, err
+    assert b.get("network.lan.ipaddr") == "192.168.100.1/24"
+
+
+def test_a_pucks_box_lan_is_openwrts_only(tmp_path):
+    """puck.sh box-lan runs the same owrt_lan on OpenWrt; a Pi has no LAN of its own."""
+    lib = (TPK / "puck-debian.sh").read_text()
+    assert 'target_box_lan() { die "a Pi puck has no LAN of its own' in lib
+    assert "target_box_lan() { owrt_lan" in (TPK / "puck-openwrt.sh").read_text()

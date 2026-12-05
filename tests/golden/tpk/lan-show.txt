@@ -1,0 +1,15 @@
+# lan-show
+$ tpk-ctl home lan
+--- exit 0
+--- stdout
+home: its LAN is 10.10.10.10/24
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh box-lan  [PUCK_NAME='home']
+--- files

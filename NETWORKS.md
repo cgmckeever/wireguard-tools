@@ -84,6 +84,8 @@ replies to its jumps back over them, ahead of wrt's.
 - wgt refuses a `WG_SUBNET` that overlaps `10.9.8.0/24`, tunnel-puck's ranges
   (`10.98.0.0/16`, `10.99.0.0/24`, `10.100.0.0/16`, `10.101.0.0/16`: `TPK_NETS`), a jump's routes, or
   a route the host already has.
+- `tpk-ctl`/`wrt-ctl lan` refuses a box LAN that overlaps the devices' network,
+  tunnel-puck's ranges, a puck's `JUMP_PUCKLAN_MAP`, or the box's uplink network.
 - `wgt jump routes` refuses routes that overlap the server's own subnet or the
   devices' network.
 - A new range goes here first, and in the code that owns it (wgt's `const.py`,

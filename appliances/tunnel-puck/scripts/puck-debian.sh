@@ -249,6 +249,9 @@ target_check() {
 }
 
 # A Pi's ethernet is its uplink already (its LAN is the friend's network).
+# target_box_lan: a Pi has no LAN of its own to address: it's a guest on the one it joins.
+target_box_lan() { die "a Pi puck has no LAN of its own: its address is the network's it joins (lan is for OpenWrt)"; }
+
 target_port() {
     case "${1:-}" in
         '') echo "PORT=wan" ;;

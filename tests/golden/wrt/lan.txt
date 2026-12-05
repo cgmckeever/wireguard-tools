@@ -1,0 +1,11 @@
+# lan
+$ wrt-ctl r1 lan
+--- exit 0
+--- stdout
+r1: its LAN is 10.10.10.10/24
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh box-lan  [DEVICE='r1']
+--- files

@@ -1,0 +1,20 @@
+# lan-set
+$ TPK_YES=1 tpk-ctl home lan 192.168.100.1/24
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: root@10.10.10.10, via SSH_LAN
+==> <T>/store/fleet/appliances/home/puck/puck.conf now reaches home at 192.168.100.1
+==> home's LAN is 192.168.100.1/24 in a moment; on its LAN, unplug and replug (or renew the lease) to get an address there
+--- calls
+probe root@10.10.10.10 (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh root@10.10.10.10 ()
+  on root@10.10.10.10: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh root@10.10.10.10 ()
+  on root@10.10.10.10: puck.sh box-lan 192.168.100.1/24  [PUCK_NAME='home']
+--- files
+store/fleet/appliances/home/puck/puck.conf:
+SSH_LAN="root@192.168.100.1"
+SSH_CLOUDFLARE=""
+CF_TOKEN_FILE=""

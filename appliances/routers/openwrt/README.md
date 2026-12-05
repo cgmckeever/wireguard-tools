@@ -156,7 +156,8 @@ and back in: a new page shows from the next login.
 | `status` | the tunnels, the one in use, the kill switch, the uplink, the Wi-Fi uplink Travelmate reports |
 | `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` asks for the password (or reads one line of stdin); an open network takes `--open`. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
-| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. The one setting of the router's own (`uhttpd.main`) wrt changes, and only when asked; no argument shows which it is |
+| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the two settings of the router's own (`uhttpd.main`) wrt changes, and only when asked (`lan` is the other); no argument shows which it is |
+| `lan [<address>/<bits>]` | the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`router.conf`'s `SSH`, and `puck.conf`'s `SSH_LAN` on a box that's a puck too); one naming it by hostname is left. tunnel-puck's `lan` is the same |
 | `port [wan\|lan]` | the box's ethernet port (tunnel-puck's `port` is the same): one port, in the LAN or the uplink (`wan` asks first: a session over that cable ends); two, the wan port the uplink or a second LAN port; no argument: which it is. The page has the button, and System > Startup `owrt-port` (Start: the uplink, Stop: the LAN) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi, the port as it's set, and the settings stay |
@@ -215,6 +216,7 @@ for now, another WireGuard interface that takes the default route
 | `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port` | `sync` (tunnel-puck's `link` too) | the box's port helper and its Startup switch; `undo` leaves them while the port is moved, or the other tool is there |
 | uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
+| uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the router's LAN address, only when asked; `undo` leaves it |
 
 ## A Router That's Also a Tunnel Puck
 
