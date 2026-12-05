@@ -2,7 +2,7 @@
 # puck.sh, and run by tpk-ctl and `wgt gateway`, so all three agree.
 #
 # The interfaces are named wgpk (tunnel-puck's) and then the machine at the other end:
-# on the gateway wgpk_<puck> (PUCK_NAME, its fleet/appliances/<name>/ folder); on the puck the
+# on the gateway wgpk_<puck> (PUCK_NAME: puck.conf's, else its fleet/appliances/<name>/ folder's); on the puck the
 # link wgpk_<gateway> (GATEWAY_NAME, its gateways/<gateway>.conf) and the jumps wgpke_
 # (egress), wgpka_ (egress+lan), wgpkl_ (lan) and wgpkp_ (puck: the puck's own LAN) <gateway>. Everything else comes from
 # the link's subnet (TPK_LINK, in that gateway file), a /30 in 10.99.0.0/24 that

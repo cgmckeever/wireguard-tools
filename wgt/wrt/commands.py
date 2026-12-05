@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from typing import List
 
 from ..ctl import home
@@ -120,7 +119,7 @@ def cmd_new(args: List[str], repo: str) -> None:
     if not rest:
         die(f"{PROG} new <router> [<address>] [--wifi] (the router's device name in ~/wg-tunnels/devices/)")
     name, address = rest[0], (rest[1] if len(rest) > 1 else "<address>")
-    if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
+    if not home.box_name_ok(name):
         die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
     if name in COMMANDS or name in ("help", "list"):
         die(f"'{name}' is one of {PROG}'s commands: name the router something else")

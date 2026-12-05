@@ -12,7 +12,7 @@ import sys
 from typing import Dict, List
 
 from .. import store as wgt_store
-from ..ctl import remote
+from ..ctl import home, remote
 from ..errors import WgtError
 from .core import (
     GATEWAY_VARS,
@@ -36,6 +36,8 @@ from .core import (
     read_settings,
     save_setting,
     server_of,
+    short_default,
+    short_name,
     shown,
     tty_line,
 )
@@ -60,7 +62,8 @@ class Session:
         self.idsh = Ids(here)
         self.dry = dry_run()
         self.gateway_pick = ""
-        self.puck_name = ""
+        self.puck_name = ""                       # the box's: its folder, and what tpk-ctl is told
+        self.short = ""                           # the puck's on its links (PUCK_NAME)
         self.puck_conf = ""
         self.p: Dict[str, str] = {"SSH_LAN": "", "SSH_CLOUDFLARE": "", "CF_TOKEN_FILE": ""}
         self.puck_user = ""
@@ -97,7 +100,7 @@ class Session:
     def var(self, name: str) -> str:
         """A setting or value by its shell name (for vars, require and show_settings)."""
         if name == "PUCK_NAME":
-            return self.puck_name
+            return self.short
         if name == "GATEWAY_NAME":
             return self.gw_name
         if name == "TPK_LINK_AVOID":
@@ -117,7 +120,7 @@ class Session:
         return text + (f"TPK_RENEW={q(renew)}\n" if renew else "")
 
     def link_ids(self) -> None:
-        self.ids = self.idsh.link_ids(self.puck_name, self.g["TPK_LINK"], self.gw_name, self.g["JUMP_PUCKLAN_MAP"])
+        self.ids = self.idsh.link_ids(self.short, self.g["TPK_LINK"], self.gw_name, self.g["JUMP_PUCKLAN_MAP"])
 
     # --- settings ---
 
@@ -138,7 +141,8 @@ class Session:
         return [self.gateway_pick] if self.gateway_pick else self.gateways()
 
     def load_puck(self) -> None:
-        self.idsh.puck_name_ok(self.puck_name)
+        if not home.box_name_ok(self.puck_name):
+            die(f"a box's name is up to 32 of a-z, 0-9 and -, starting with a letter (got: {self.puck_name})")
         self.puck_conf = puck_file(self.puck_name)
         if not os.access(self.puck_conf, os.R_OK):
             die(f"no puck '{self.puck_name}': {shown(self.puck_conf)} doesn't exist (configured: {' '.join(pucks())})")
@@ -148,11 +152,45 @@ class Session:
         self.p = {"SSH_LAN": "", "SSH_CLOUDFLARE": "", "CF_TOKEN_FILE": ""}
         found = read_settings(self.puck_conf)
         self.p.update({k: found[k] for k in self.p if k in found})
+        self.short = self.puck_short(found.get("PUCK_NAME", ""))
         lan = self.p["SSH_LAN"]
         self.puck_user = lan.split("@", 1)[0] if "@" in lan else ""
         self.reset_gateway()
         self.extra = {"CF_TOKEN": "", "WIFI_SSID": "", "WIFI_PSK": "", "WIFI_LIST": "", "WIFI_CAPTIVE": "",
                       "AP_LIST": "", "AP_SSID": ""}
+
+    def puck_short(self, saved: str, new: bool = False, save: bool = True) -> str:
+        """The puck's name on its links: PUCK_NAME (saved), else the box's own when it fits a
+        puck's name. A longer one is asked for once (Enter: the box's first 10 characters) and
+        saved (unless not save: new saves it itself); with no terminal, new takes that default,
+        and anything else stops."""
+        box, short = self.puck_name, saved
+        if not short and len(box) <= 10:
+            short = box
+        if not short:
+            default = short_default(box)
+            if have_tty():
+                print(f"'{box}' is longer than a puck's name can be (10 characters: it names the puck's "
+                      "interfaces). The puck's name on its links, saved as PUCK_NAME:", file=sys.stderr)
+                short = tty_line(f"[Enter for {default}]: ") or default
+            elif new:
+                short = default
+            else:
+                die(f"'{box}' is longer than a puck's name can be: set PUCK_NAME in {shown(self.puck_conf)} "
+                    f"(up to 10 of a-z, 0-9 and -, e.g. PUCK_NAME=\"{default}\")")
+        self.idsh.puck_name_ok(short)
+        for p in pucks():
+            if p != box and short_name(p) == short:
+                die(f"puck '{p}' goes by '{short}' on its links too, and a gateway tells its pucks apart by it: "
+                    f"set PUCK_NAME in {shown(self.puck_conf)} to another")
+        if short != saved and save:
+            if short == box:
+                pass                              # the box's own name: nothing to save
+            elif self.dry:
+                log(f"[dry-run] would save PUCK_NAME=\"{short}\" in {shown(self.puck_conf)}")
+            else:
+                save_setting(self.puck_conf, "PUCK_NAME", short)
+        return short
 
     def reset_gateway(self) -> None:
         """No gateway loaded: its settings empty, saves go to the puck's file."""
@@ -177,8 +215,8 @@ class Session:
         g.update({k: found[k] for k in GATEWAY_VARS if k in found})
         g["TPK_ROUTING"] = g["TPK_ROUTING"] or "tpk"
         g["WG_IF"] = g["WG_IF"] or "wg0"
-        g["JUMP_CODE"] = jump_code(g["JUMP_CODE"], self.puck_name)
-        g["JUMP_LABEL"] = g["JUMP_LABEL"] or self.puck_name
+        g["JUMP_CODE"] = jump_code(g["JUMP_CODE"], self.short)
+        g["JUMP_LABEL"] = g["JUMP_LABEL"] or self.short
         g["JUMP_LAN_CODE"] = lan_code(g["JUMP_LAN_CODE"], g["JUMP_LAN"], g["JUMP_CODE"], "a")
         if g["JUMP_LAN_CODE"]:
             g["JUMP_LAN_LABEL"] = g["JUMP_LAN_LABEL"] or f"{g['JUMP_LABEL']} (egress + LAN)"
@@ -378,7 +416,7 @@ class Session:
                 if g["TPK_ROUTING"] == "wgt":
                     mine = self.jump_codes()
                     fix = "set JUMP_CODE, JUMP_LAN_CODE, JUMP_LANONLY_CODE or JUMP_PUCKLAN_CODE"
-                    ocode = jump_code(t["JUMP_CODE"], p)
+                    ocode = jump_code(t["JUMP_CODE"], short_name(p))
                     other = [c for c in (ocode, lan_code(t["JUMP_LAN_CODE"], t["JUMP_LAN"], ocode, "a"),
                                          lan_code(t["JUMP_LANONLY_CODE"], t["JUMP_LANONLY"], ocode, "l"),
                                          lan_code(t["JUMP_PUCKLAN_CODE"], t["JUMP_PUCKLAN"], ocode, "p")) if c]

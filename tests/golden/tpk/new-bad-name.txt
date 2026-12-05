@@ -3,6 +3,6 @@ $ tpk-ctl new Bad_Name
 --- exit 1
 --- stdout
 --- stderr
-a puck's name starts with a lowercase letter (got: Bad_Name)
+tpk-ctl: a box's name is up to 32 of a-z, 0-9 and -, starting with a letter (got: Bad_Name)
 --- calls
 --- files

@@ -232,7 +232,8 @@ LAN. They keep out of each other's way:
 - **A puck on the LAN** (a Pi plugged into the router) is a LAN device like any other:
   with a tunnel up, its clients exit where that tunnel does; with the kill switch on
   and no tunnel, it has no internet (its link goes down too).
-- **One box, one folder:** its name (10 characters at most, a puck's limit), and its
+- **One box, one folder:** its name (a puck goes by a short one on its links when it's
+  over 10 characters, `PUCK_NAME`), and its
   one Wi-Fi list, are the box's ([appliances](../../README.md)); every uplink is in the
   wan zone ([the shared code](#the-shared-code)), so either serves both.
 - **Either order:** `tpk-ctl <box> init` and `gateway add`, or `wrt-ctl <box> init` and

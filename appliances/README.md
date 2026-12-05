@@ -43,8 +43,9 @@ fleet/appliances/glmini1/
 
 - **One name per box:** the folder's name is the puck's name for `tpk-ctl` and the
   device's name for `wrt-ctl` (its tunnels are `devices/<name>/config/`). A puck's name
-  is 10 characters at most (its interfaces' names hold it), so a box that's a puck too
-  keeps to that.
+  on its links is 10 characters at most (its interfaces' names hold it): a box with a
+  longer name goes by a shorter one there, `PUCK_NAME` in `puck/puck.conf`, which `tpk-ctl`
+  asks for once (Enter takes the first 10 characters).
 - **One Wi-Fi list:** `wifi.conf` (`name::password` lines, most preferred first; an
   empty password is an open network; the example is [wifi.conf.example](wifi.conf.example)).
   Either tool's `wifi sync` turns it into the box's Wi-Fi, to the same result: on

@@ -56,8 +56,12 @@ main() {
     [ "$(id -u)" = 0 ] || die "run as root"
     # shellcheck disable=SC1090    # a settings file, by design wherever TPK_CONF says
     if [ -n "${TPK_CONF:-}" ]; then . "$TPK_CONF"; fi
-    # By hand, the names come from TPK_CONF's path, fleet/appliances/<puck>/puck/gateways/<gateway>.conf.
+    # By hand, the names come from TPK_CONF's path, fleet/appliances/<box>/puck/gateways/<gateway>.conf:
+    # the puck's is puck.conf's PUCK_NAME beside them, else the box's.
     if [ -n "${TPK_CONF:-}" ]; then
+        pconf="$(dirname "$(dirname "$TPK_CONF")")/puck.conf"
+        # shellcheck disable=SC1090
+        [ -n "${PUCK_NAME:-}" ] || [ ! -f "$pconf" ] || PUCK_NAME=$(. "$pconf"; printf '%s' "${PUCK_NAME:-}")
         : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$(dirname "$TPK_CONF")")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
     fi
     link_ids

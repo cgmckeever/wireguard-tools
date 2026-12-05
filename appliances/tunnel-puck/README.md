@@ -339,8 +339,11 @@ Three parts, in this order: the settings, the emergency door if you want one
 
 Each puck gets a folder named for it, `~/wg-tunnels/fleet/appliances/<puck>/puck/`,
 with its settings file `puck.conf` (folders 700, files 600; nothing goes in this repo).
-The name is up to 10 characters of `a-z`, `0-9` and `-`, starting with a
-letter. `new` asks for it and makes the file from the template, and offers a
+The name is `a-z`, `0-9` and `-`, starting with a letter. The puck goes by it
+on its links too (its interface on each gateway is `wgpk_<name>`), so there it's
+10 characters at most: for a longer one, `tpk-ctl` asks once for a shorter one
+(Enter takes the first 10) and saves it as `PUCK_NAME` in `puck.conf`; you type the
+box's own name either way. `new` asks for the name and makes the file from the template, and offers a
 Wi-Fi list too ([4.1](#41-network-connectivity-computer)). This
 file holds the puck's own settings; each gateway it serves gets its own file in
 [2.1](#21-add-a-gateway-computer).

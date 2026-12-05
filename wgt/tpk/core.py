@@ -202,6 +202,18 @@ def shorten(text: str, n: int) -> str:
     return text[:n].rstrip("-")
 
 
+def short_name(box: str) -> str:
+    """The puck's name on its links (wgpk_<name> on each gateway, its jump codes unless a
+    gateway file sets them): puck.conf's PUCK_NAME, else the box's own name."""
+    return read_settings(puck_file(box)).get("PUCK_NAME", "") or box
+
+
+def short_default(box: str) -> str:
+    """What PUCK_NAME is offered as for a box whose name won't do: its first 10 characters
+    (ids.sh's limit for a puck's name)."""
+    return shorten(box, 10)
+
+
 def jump_code(code: str, puck: str) -> str:
     return code or shorten(puck, 6)
 

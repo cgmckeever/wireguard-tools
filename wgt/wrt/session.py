@@ -49,7 +49,7 @@ class Wrt:
         self.extra: Dict[str, str] = dict.fromkeys(SENT, "")
 
     def load(self, name: str) -> None:
-        if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name):
+        if not home.box_name_ok(name):
             die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
         self.name, self.conf = name, os.path.join(store(home.router_dir, name), "router.conf")
         if not os.path.exists(self.conf):

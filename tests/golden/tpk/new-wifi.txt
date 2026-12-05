@@ -11,8 +11,8 @@ $ tpk-ctl new kid --wifi
 store/fleet/appliances/kid/puck/puck.conf:
 # tunnel-puck settings for one puck: the puck itself. Make yours with
 # bin/tpk-ctl new (or copy this file to ~/wg-tunnels/fleet/appliances/<name>/puck/puck.conf)
-# and fill it in. The name is the puck's: up to 10 of a-z, 0-9 and -, starting
-# with a letter, e.g. fleet/appliances/home/puck/puck.conf. Shell syntax: NAME="value".
+# and fill it in. The folder's name is the box's: a-z, 0-9 and -, starting with
+# a letter, e.g. fleet/appliances/home/puck/puck.conf. Shell syntax: NAME="value".
 # bin/tpk-ctl reads it on your computer: tpk-ctl <name> <command> (the name
 # can be left out while there's only one). No secrets go in here: the Cloudflare
 # token stays in its own file.
@@ -21,6 +21,13 @@ store/fleet/appliances/kid/puck/puck.conf:
 # its own file, fleet/appliances/<name>/puck/gateways/<gateway>.conf (puck.gateway.conf.example):
 # tpk-ctl <name> gateway add <gateway> makes it. The Wi-Fi list, if any, is
 # fleet/appliances/<name>/wifi.conf (appliances/wifi.conf.example: one list per box, whatever its roles).
+
+# The puck's name on its links: its interface on each gateway (wgpk_<name>) and,
+# unless a gateway file sets JUMP_CODE, its jumps' codes. Up to 10 of a-z, 0-9 and
+# -, starting with a letter, and no other puck's. Empty: the box's own name, which
+# then must fit; tpk-ctl asks for one when it doesn't (Enter: its first 10) and saves
+# it here. Set it before the puck's first link: its gateways know it by this name.
+PUCK_NAME=""
 
 # tpk-ctl reaches the puck the first way that answers, and says which it used:
 #   1. SSH_LAN, on your home network while you build it

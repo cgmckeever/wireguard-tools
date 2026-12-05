@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import re
 
 from ..errors import WgtError
 
@@ -80,6 +81,13 @@ def wifi_example(repo: str) -> str:
 def appliances_dir() -> str:
     """Hardware you own and place: one folder each, named for the box, its roles inside."""
     return os.path.join(root(), "fleet", "appliances")
+
+
+def box_name_ok(name: str) -> bool:
+    """A box's name (its fleet/appliances/ folder, and as a router its device's): up to 32
+    of a-z, 0-9 and -, starting with a letter. As a puck it may go by a shorter one on its
+    links (puck.conf's PUCK_NAME, tpk-ctl)."""
+    return re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name) is not None
 
 
 def appliance_dir(name: str) -> str:

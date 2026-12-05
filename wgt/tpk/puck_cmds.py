@@ -26,6 +26,7 @@ from .core import (
     puck_file,
     pucks,
     read_settings,
+    save_setting,
     shown,
     tty_line,
     wifi_file,
@@ -47,21 +48,28 @@ def cmd_new(session, args: List[str]) -> None:
     if not name:
         if not have_tty():
             die("tpk-ctl new <name> [--wifi]")
-        name = tty_line("Name for the new puck (up to 10 of a-z, 0-9 and -, starting with a letter): ")
-    session.idsh.puck_name_ok(name)
+        name = tty_line("Name for the new puck (a-z, 0-9 and -, starting with a letter; over 10 characters, "
+                        "it's asked for a shorter one too): ")
+    if not home.box_name_ok(name):
+        die(f"a box's name is up to 32 of a-z, 0-9 and -, starting with a letter (got: {name})")
     if is_command(name):
         die(f"'{name}' is a command word: pick another name")
     f, w = puck_file(name), wifi_file(name)
     if os.path.exists(f):
         die(f"{shown(f)} already exists")
+    session.puck_name, session.puck_conf = name, f
+    short = session.puck_short("", new=True, save=False)
     if session.dry:
-        log(f"[dry-run] would make {shown(f)}" + (f" and {shown(w)}" if wifi else ""))
+        log(f"[dry-run] would make {shown(f)}" + (f" and {shown(w)}" if wifi else "")
+            + (f", PUCK_NAME=\"{short}\" in it" if short != name else ""))
         return
     try:
         home.make_dir(os.path.dirname(f))
     except WgtError as e:
         raise Stop(1, f"tpk-ctl: {e}") from None
     _copy_private(os.path.join(session.examples, "puck.conf.example"), f)
+    if short != name:
+        save_setting(f, "PUCK_NAME", short)
     log(f"made {shown(f)}: fill it in, then bin/tpk-ctl {name} config")
     if not wifi and have_tty() and not os.path.exists(w):
         wifi = ask_yes(f"A Wi-Fi list for it too ({shown(w)})?")
