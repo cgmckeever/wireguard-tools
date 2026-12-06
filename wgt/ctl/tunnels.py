@@ -241,15 +241,29 @@ def refuse_taken(actions: List[Action]) -> List[Action]:
 BACKUPS = "backups"   # config/backups/: the .bak copies delivery keeps
 
 
+def backups_of(path: str) -> str:
+    """The backups/ folder beside <path>. Refused if it's a link (the copies hold
+    private keys: they'd be written wherever it leads) or anything but a folder."""
+    d = os.path.join(os.path.dirname(path), BACKUPS)
+    if os.path.islink(d) or (os.path.lexists(d) and not os.path.isdir(d)):
+        raise WgtError(f"{home.shown(d)} isn't a folder (a link or a file), so old copies "
+                       "can't be kept there: move it aside and sync again")
+    return d
+
+
 def bak_path(path: str) -> str:
     """backups/<name>.<YYYYmmdd-HHMMSS>.bak beside <path> (made 0700 if missing),
     never an earlier copy's name (system.free_bak)."""
-    d = home.make_dir(os.path.join(os.path.dirname(path), BACKUPS))
+    d = home.make_dir(backups_of(path))
     return system.free_bak(os.path.join(d, os.path.basename(path)), time.time())
 
 
 def apply(actions: List[Action]) -> None:
-    """Retires first: a new copy may take a name one of them frees (Phone for phone)."""
+    """Retires first: a new copy may take a name one of them frees (Phone for phone).
+    Every backups/ folder it will use is checked before anything is written."""
+    for a in actions:
+        if a.kind in ("update", "retire"):
+            backups_of(a.path)
     for a in sorted(actions, key=lambda a: a.kind != "retire"):
         if a.kind in ("new", "update"):
             home.make_dir(os.path.dirname(a.path))

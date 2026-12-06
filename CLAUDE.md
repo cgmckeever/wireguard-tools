@@ -21,7 +21,8 @@ everything private this machine keeps, and the checkout holds none of it (no
   is the server's own SERVER_NAME from that line). Folders 0700, files 0600.
   Replaced text and copies the server no longer has become
   `config/backups/<file>.<YYYYmmdd-HHMMSS>.bak` (`.<n>.bak` for the nth more
-  within that second; `backups/` 0700). Older `.bak` files beside the configs
+  within that second; `backups/` 0700, and a link or file by that name is
+  refused before anything changes). Older `.bak` files beside the configs
   stay where they are. A file of that name that isn't a copy is
   refused, never overwritten.
 - **Its own, beside them:** `fleet/servers/<server>/login` (the server list:

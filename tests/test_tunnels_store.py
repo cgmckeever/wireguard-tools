@@ -176,6 +176,26 @@ def test_bak_files_are_not_copies(store):
         ("new", "dengar.warp.iphone.conf", "warp.iphone")]
 
 
+@pytest.mark.parametrize("what", ["file", "link", "dangling link"])
+def test_a_backups_that_isnt_a_folder_refuses_before_anything_changes(store, tmp_path, what):
+    # A link would put copies (private keys) wherever it leads; a file would fail part-way.
+    path = put(store, "iphone", "dengar.iphone.conf", conf("iphone", "K1"))
+    gone = put(store, "iphone", "dengar.old.iphone.conf", conf("old.iphone", "GONE"))
+    bad = path.parent / "backups"
+    elsewhere = tmp_path / "elsewhere"
+    if what == "file":
+        bad.write_text("not a folder\n")
+    else:
+        if what == "link":
+            elsewhere.mkdir()
+        os.symlink(elsewhere, bad)
+    with pytest.raises(WgtError, match="isn't a folder"):
+        run(store, {"iphone": conf("iphone", "K1", body="MTU = 1280\n"), "new.iphone": conf("new.iphone", "K3")})
+    assert path.read_text() == conf("iphone", "K1") and gone.exists()
+    assert not (path.parent / "dengar.new.iphone.conf").exists()
+    assert not elsewhere.exists() or os.listdir(elsewhere) == []
+
+
 def test_older_bak_files_beside_the_configs_stay_there(store):
     # Before backups/, .bak copies were kept beside the configs: nothing moves them.
     old = put(store, "iphone", "dengar.iphone.conf.20261112-120000.bak", conf("iphone", "K0"))
