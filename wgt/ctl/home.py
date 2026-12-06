@@ -3,6 +3,7 @@ their devices and the pucks, shared with wireguard-tunnels. Nothing private is
 kept in the checkout. Folders are 0700, files 0600.
 
   devices/<device>/config/           client configs as the servers issued them (tunnels.py)
+    backups/                         the .bak copies delivery keeps (tunnels.bak_path)
   fleet/servers/<server>/login       how wgt-ctl reaches it: "user@host [/checkout/dir]"
   fleet/servers/<server>/backups/    archives fetched by backup and move (private keys)
   fleet/servers/<server>/carriers/   jump files staged for it (tunnels.py, jumpfiles.py)
@@ -317,6 +318,9 @@ _READMES = {"devices": "devices.md", "fleet": "fleet.md"}     # in readmes/, bes
 # Earlier versions of the templates (sha256): a README-tools.md that's still one of them,
 # unedited, is replaced by the current one; one the person changed is kept.
 _OLD_READMES = {
+    "devices": {
+        "bac496eecbb49e33a0684367386af9a1c0f3a274868bc1bd9e4da37860797a8a",
+    },
     "fleet": {
         "f5f6a29d0d480cdf7244c9049630effaefc4b4d38ecbf33a1a895885a90857ff",
         "a9e400f5bad187f413162ee8545bf363bc748d20fbaa244b0d38364f3e019c1a",

@@ -57,9 +57,9 @@ def test_a_copy_under_another_name_is_matched_by_key_and_keeps_its_name(store):
     actions = run(store, {"chi-us.iphone": conf("chi-us.iphone", "K1")})
     assert kinds(actions) == [("update", "dengar.chicago.iphone.conf", "chi-us.iphone")]
     assert old.read_text() == conf("chi-us.iphone", "K1")
-    baks = [f for f in os.listdir(old.parent) if f.endswith(".bak")]
-    assert len(baks) == 1 and baks[0].startswith("dengar.chicago.iphone.conf.")
-    assert "MTU = 1280" in (old.parent / baks[0]).read_text()
+    baks = os.listdir(old.parent / "backups")
+    assert len(baks) == 1 and baks[0].startswith("dengar.chicago.iphone.conf.") and baks[0].endswith(".bak")
+    assert "MTU = 1280" in (old.parent / "backups" / baks[0]).read_text()
 
 
 def test_an_identical_copy_is_left_alone(store):
@@ -96,7 +96,8 @@ def test_a_name_freed_by_a_retire_takes_the_new_copy_in_the_same_sync(store):
     assert kinds(actions) == [("new", "dengar.old.iphone.conf", "old.iphone"),
                               ("retire", "dengar.Old.iphone.conf", "Old.iphone")]
     assert (old.parent / "dengar.old.iphone.conf").read_text() == conf("old.iphone", "K2")
-    assert any(f.startswith("dengar.Old.iphone.conf.") and f.endswith(".bak") for f in os.listdir(old.parent))
+    assert any(f.startswith("dengar.Old.iphone.conf.") and f.endswith(".bak")
+               for f in os.listdir(old.parent / "backups"))
 
 
 def test_a_hand_copied_config_leaves_the_real_copy_updated_and_is_warned_about(store, monkeypatch):
@@ -140,7 +141,11 @@ def test_a_copy_the_server_no_longer_has_retires_to_bak(store):
     actions = run(store, {})
     assert kinds(actions) == [("retire", "dengar.old.iphone.conf", "old.iphone")]
     assert not gone.exists()
-    assert sorted(f.endswith(".bak") for f in os.listdir(gone.parent)) == [False, False, True]
+    assert sorted(os.listdir(gone.parent)) == ["backups", "ig88.warp.iphone.conf", "proton.conf"]
+    baks = os.listdir(gone.parent / "backups")
+    assert len(baks) == 1 and baks[0].startswith("dengar.old.iphone.conf.") and baks[0].endswith(".bak")
+    assert (gone.parent / "backups" / baks[0]).read_text() == conf("old.iphone", "GONE")
+    assert oct((gone.parent / "backups").stat().st_mode & 0o777) == "0o700"
 
 
 def test_a_folder_two_device_names_reach_is_read_once(store):
@@ -169,6 +174,16 @@ def test_bak_files_are_not_copies(store):
     put(store, "iphone", "x.conf.20261112-120000.bak", conf("warp.iphone", "K1"))
     assert kinds(run(store, {"warp.iphone": conf("warp.iphone", "K1")})) == [
         ("new", "dengar.warp.iphone.conf", "warp.iphone")]
+
+
+def test_older_bak_files_beside_the_configs_stay_there(store):
+    # Before backups/, .bak copies were kept beside the configs: nothing moves them.
+    old = put(store, "iphone", "dengar.iphone.conf.20261112-120000.bak", conf("iphone", "K0"))
+    path = put(store, "iphone", "dengar.iphone.conf", conf("iphone", "K1"))
+    run(store, {"iphone": conf("iphone", "K1", body="MTU = 1280\n")})
+    assert old.read_text() == conf("iphone", "K0")
+    assert sorted(os.listdir(path.parent)) == ["backups", "dengar.iphone.conf", old.name]
+    assert [f.endswith(".bak") for f in os.listdir(path.parent / "backups")] == [True]
 
 
 SWEPT = "[Peer]\nAllowedIPs = 162.159.192.1/32, 10.9.8.0/24\n"   # a warped carrier: WARP only
@@ -293,9 +308,9 @@ def test_two_updates_in_one_second_keep_both_old_copies(store, monkeypatch):
     path = put(store, "iphone", "dengar.iphone.conf", conf("iphone", "K1"))
     run(store, {"iphone": conf("iphone", "K1", body="MTU = 1280\n")})
     run(store, {"iphone": conf("iphone", "K1", body="MTU = 1300\n")})
-    baks = sorted(f for f in os.listdir(path.parent) if f.endswith(".bak"))
+    baks = sorted(os.listdir(path.parent / "backups"))
     assert len(baks) == 2
-    assert {(path.parent / b).read_text() for b in baks} == {conf("iphone", "K1"),
+    assert {(path.parent / "backups" / b).read_text() for b in baks} == {conf("iphone", "K1"),
                                                             conf("iphone", "K1", body="MTU = 1280\n")}
 
 
@@ -345,7 +360,7 @@ def test_a_config_without_a_header_keeps_its_copy(store, monkeypatch):
     assert issued == {} and keys == {"K1"}
     tunnels.deliver(remote.Server("dengar", "root@h"))
     assert kept.read_text() == conf("iphone", "K1")
-    assert not [f for f in os.listdir(kept.parent) if f.endswith(".bak")]
+    assert os.listdir(kept.parent) == ["dengar.iphone.conf"]
 
 
 def test_the_delivered_copy_wins_over_a_hand_copy_in_another_folder(store):

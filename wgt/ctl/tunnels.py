@@ -13,7 +13,8 @@ config. A local file is the same config when it has the same private key
 <server>" line. A matched file keeps its name; a new one is <server>.<config>.conf.
 A file that would be overwritten but isn't a copy of that config is left alone.
 A copy whose config the server no longer has becomes a .bak, as does the old
-text of a copy that changes.
+text of a copy that changes: both go in config/backups/ (bak_path), out of the
+way of the configs. Older .bak files beside the configs are left where they are.
 
 warped.* and warp.<device>.conf are wireguard-tunnels' own (its sweep writes
 them; store.sweep_owned there): a warped.* is a carrier it swept, which keeps the
@@ -237,9 +238,14 @@ def refuse_taken(actions: List[Action]) -> List[Action]:
     return actions
 
 
+BACKUPS = "backups"   # config/backups/: the .bak copies delivery keeps
+
+
 def bak_path(path: str) -> str:
-    """<path>.<YYYYmmdd-HHMMSS>.bak, never an earlier copy's name (system.free_bak)."""
-    return system.free_bak(path, time.time())
+    """backups/<name>.<YYYYmmdd-HHMMSS>.bak beside <path> (made 0700 if missing),
+    never an earlier copy's name (system.free_bak)."""
+    d = home.make_dir(os.path.join(os.path.dirname(path), BACKUPS))
+    return system.free_bak(os.path.join(d, os.path.basename(path)), time.time())
 
 
 def apply(actions: List[Action]) -> None:
@@ -257,8 +263,8 @@ def apply(actions: List[Action]) -> None:
 
 
 def report(server: str, actions: List[Action]) -> None:
-    words = {"new": "added", "update": "updated (old copy kept as .bak)",
-             "retire": "retired to .bak (the server no longer has it)"}
+    words = {"new": "added", "update": "updated (old copy kept in backups/)",
+             "retire": "retired to backups/ (the server no longer has it)"}
     for a in actions:
         if a.kind in words:
             out.info(f"{server} {a.config}: {words[a.kind]}: {home.shown(a.path)}")

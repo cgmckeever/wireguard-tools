@@ -20,8 +20,9 @@ everything private this machine keeps, and the checkout holds none of it (no
   as is, starting `# wireguard-tools client: <config> on <server>` (`<server>`
   is the server's own SERVER_NAME from that line). Folders 0700, files 0600.
   Replaced text and copies the server no longer has become
-  `<file>.<YYYYmmdd-HHMMSS>.bak` (`<file>.<YYYYmmdd-HHMMSS>.<n>.bak` for the
-  nth more within that second). A file of that name that isn't a copy is
+  `config/backups/<file>.<YYYYmmdd-HHMMSS>.bak` (`.<n>.bak` for the nth more
+  within that second; `backups/` 0700). Older `.bak` files beside the configs
+  stay where they are. A file of that name that isn't a copy is
   refused, never overwritten.
 - **Its own, beside them:** `fleet/servers/<server>/login` (the server list:
   one `user@host [/checkout]` line; listed when present, in name order; nord.sh
@@ -128,8 +129,8 @@ server, bossk too.
    as that reason is gone. Properly means everywhere they went:
    - on the server: `wgt-ctl <server> client remove <config>` (that also drops
      the device's number once it has no configs left);
-   - on this machine: wgt-ctl renames the copy in `~/wg-tunnels` to `.bak`;
-     delete those, and the device's folder once nothing else is in it;
+   - on this machine: wgt-ctl moves the copy in `~/wg-tunnels` to
+     `config/backups/` as a `.bak`; delete those, and the device's folder once nothing else is in it;
    - what the test added for them: a jump, a tunnel-puck gateway (`tpk-ctl
      <puck> gateway remove <gateway>`), a wrt test router's settings and tunnels
      (`wrt-ctl <router> undo`, then `fleet/appliances/<router>/`, or only its `router/`
