@@ -273,7 +273,7 @@ do_sync() {
             else log "the tunnel in use ($active) changed: bringing it up again"; ifup "$active"; fi ;;
     esac
     services
-    helper killswitch apply          # held off with no tunnels; as chosen again with one
+    helper killswitch apply          # held off with no tunnels or a split one in use; as chosen again with a full one
     if [ -n "$wanted" ]; then log "tunnels:$wanted (wrt-ctl use <tunnel> brings one up)"
     else log "no tunnels (no configs in the device's folder)"; fi
 }

@@ -67,8 +67,9 @@ function ago(age) {
 }
 
 // What a jump is for, from its ROLE line (the mode its PostUp gives tunnel-puck-exit): a
-// name, and in plain words what the gateway's devices reach through it. The letter in its
-// interface name says the same (wgpke_, wgpka_, wgpkl_, wgpkp_).
+// name, and in plain words what the gateway's devices reach through it. The name follows
+// the mode (tpk-ctl mode moves wgpke_/wgpka_ between egress and egress+lan); the letter in
+// the interface's name is the jump it was made as (wgpke_, wgpka_, wgpkl_, wgpkp_).
 function dotx(net) {                    // 10.20.30.0/24 -> 10.20.30.x (a /24); else as is
 	var m = /^(\d+\.\d+\.\d+)\.0\/24$/.exec(net || '');
 	return m ? m[1] + '.x' : net;

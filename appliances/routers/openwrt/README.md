@@ -2,7 +2,8 @@
 
 `bin/wrt-ctl` sets up an OpenWrt router as a **WireGuard client router**: its LAN
 goes out through one WireGuard tunnel at a time, with a **kill switch** (with
-it on, the LAN reaches the internet only through a tunnel). The
+it on, the LAN reaches the internet only through a tunnel; a
+[split tunnel](#split-tunnels) in use lets the rest out the uplink). The
 tunnels are the configs your wgt servers issue for the router, so wgt-ctl keeps
 them current. A travel router (like fruitsalad-tm) that sends a hotel's network
 through your own server or Cloudflare WARP is the case it's for.
@@ -27,7 +28,8 @@ Once the router is set up ([Steps](#steps)), from the repository's top
   off …)`), so a router with nothing to go through never blocks its LAN unseen; your
   choice comes back with the first tunnel. It's also held off while a
   [split tunnel](#split-tunnels) is in use, and comes back when you switch to a full one.
-  Leave it on, and switching tunnels sets it.
+  Leave it set on: switching tunnels then turns it on for a full tunnel and holds it off
+  for a split one.
 - **Its tunnels:** `add <server>` (a config from that server, then `sync`), `remove <server>
   <config>`, `sync` after a server changed them. Removing the last one, or syncing an
   empty folder, takes `--allow-empty`.
@@ -102,11 +104,16 @@ path says `some routes` for a routes-only jump, a puck-LAN or LAN-only one, and
 `(split: …)` for a narrowed `AllowedIPs`.)
 
 ```sh
-# a new config with only those networks (wgt client add's options pass through), then sync:
+# a new config with only those networks (wgt client add's options pass through; add syncs by itself):
 bin/wrt-ctl mcnugget add dengar --exit frui-p --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
 # or an existing config: new keys with the narrower list, then sync:
 bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
 bin/wrt-ctl mcnugget sync
+# put it in use (or the page's Start): the kill switch steps aside
+bin/wrt-ctl mcnugget use wg_dengar_fruip
+# a full config beside it, to switch to: everything through dengar, the kill switch back on
+bin/wrt-ctl mcnugget add dengar --warp off
+bin/wrt-ctl mcnugget use wg_dengar
 ```
 
 - **The kill switch steps aside by itself.** While a split tunnel is in use, it's held off
@@ -116,7 +123,8 @@ bin/wrt-ctl mcnugget sync
   back. So keep it **on**: one router can then have a split tunnel and a full one, and
   switching between them on the page is the whole toggle, the kill switch following.
   With it set **off**, everything goes out unprotected whenever no tunnel is up or none
-  is in use.
+  is in use. With it **on**, **Stop** (none in use) leaves the LAN with no internet: to
+  drop a split tunnel and keep the internet, **Start** a full one, or set it off first.
 - **Which is which:** `status` adds `(split: <networks>)` to a split tunnel's path; the
   page says **Split: only … through it** or **Full: all traffic through it** under each.
 - **DNS goes out the uplink, the hotel's network seeing the names.** The LAN asks the
@@ -152,8 +160,8 @@ From the checkout's top folder:
 bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/appliances/fruitsalad-tm/router/router.conf
 bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
 bin/wrt-ctl fruitsalad-tm init                 # packages; the network restarts once for WireGuard
-bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); then sync
-bin/wrt-ctl fruitsalad-tm sync                 # the device's configs become its tunnels
+bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); it syncs:
+                                               # the device's configs become its tunnels (sync again after a server changes them)
 bin/wrt-ctl fruitsalad-tm use wg_dengar_wpchi  # the LAN goes out through it
 bin/wrt-ctl fruitsalad-tm killswitch on        # and only through a tunnel
 ```
@@ -188,7 +196,9 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
   Start or a reboot brings it back.
 - **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
   every tunnel down until Start or the page's Start, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
-  Stop off; it shows Enabled while it's on, and keeps its state across reboots).
+  Stop off; it shows Enabled while it's on, and keeps its state across reboots. While it's
+  held off, with no tunnels or a split tunnel in use, it shows Disabled even when set on,
+  and Start only records the choice).
 
 Both run the helper `wrt-ctl` installs on the router, `/usr/local/sbin/wrt`, which is
 also what `use`, `killswitch` and `status` run. After installing, log out of LuCI

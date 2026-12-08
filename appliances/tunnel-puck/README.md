@@ -229,8 +229,16 @@ with these differences:
   `wifi add` and `wifi sync` ask first.
 - **A page in LuCI,** Services > **Tunnel Puck**: whether it's on and starts at boot,
   the ethernet port's role, the uplink, the Wi-Fi uplink as Travelmate reports it (the
-  network it's on and its status; `net cp` is a captive portal), and each link and jump with its last
-  handshake and traffic (received, sent, up for, address); with buttons for on and off, at boot, and the port (it asks before
+  network it's on and its status; `net cp` is a captive portal), then one section per
+  gateway: **The link** (this router's own connection to it: last handshake; traffic
+  received, sent, up for, its address), and under it each jump, named for what that
+  gateway's devices get through it: **Using router's internet** (egress, `wgpke_`),
+  **Using router's internet + uplink's LAN** (egress + LAN, `wgpka_`), **On uplink's
+  LAN** (LAN only, `wgpkl_`), **On router's LAN** (the puck's own LAN, `wgpkp_`), with
+  the LAN it reaches (`10.20.30.x here, 192.168.101.x to them`). The name follows the
+  jump's mode, so after `tpk-ctl mode --egress --lan` the `wgpke_` jump reads "… +
+  uplink's LAN". A jump with no handshake since it came up says **idle: no device using
+  it**. With buttons for on and off, at boot, and the port (it asks before
   making the port the uplink, as your browser may be on that cable). After the first
   `link`, log out of LuCI and back in to see it. The same
   switches are in System > Startup: `tunnel-puck` (Start and Stop its links and
@@ -665,6 +673,8 @@ jump <code> sends 10.100.n.0/24 into the puck: its LAN 192.168.1.0/24, 192.168.1
 last number>`.
 
 ### The Puck's Own LAN
+
+(The Tunnel Puck page calls its jump **On router's LAN**.)
 
 Everything above reaches the LAN the puck is *on*: it's a guest on the friend's network,
 beside the devices you want. An OpenWrt puck can also be a router (wrt-ctl,
