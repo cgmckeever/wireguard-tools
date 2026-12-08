@@ -111,7 +111,7 @@ function gatewaySection(gw, ifs, s) {
 	jumps.forEach(function(l) {
 		var role = jumpRole(s.roles[l.name], gw), idle = l.age == 'none';
 		rows.push(E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td' }, '\u00a0\u00a0' + role[0]), E('td', { 'class': 'td' }, l.name),
+			E('td', { 'class': 'td' }, role[0]), E('td', { 'class': 'td' }, l.name),
 			E('td', { 'class': 'td' }, l.up), E('td', { 'class': 'td' }, idle ? _('idle: no device using it') : ago(l.age)),
 			E('td', { 'class': 'td' }, idle ? '' : statsCell(s.stats[l.name], true)), E('td', { 'class': 'td' }, role[1])
 		]));
