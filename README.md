@@ -351,13 +351,18 @@ What to list, comma-separated:
 
 - **What the tunnel is for.** A jump's routes (`wgt jump list`: a LAN-only or puck-LAN
   jump's /24, like `192.168.101.0/24`), your server's subnet (`WG_SUBNET`) to reach the
-  server itself, or your own networks.
+  server itself (a device in its `server` [group](#groups-who-can-reach-what)), or your
+  own networks.
 - **`10.9.8.0/24`,** to keep reaching other devices by their
   [static addresses](#static-device-addresses) and to be reached by them.
-- **IPv6:** without `::/0` (or your IPv6 subnet) the device's IPv6 leaves directly.
+- **IPv6:** without `::/0` (or your IPv6 subnet) the device's IPv6 leaves directly, if
+  the local network has any. Many hotels' have none: then the device has no IPv6 to the
+  internet and uses IPv4.
 - **DNS:** the config's `DNS` (`WG_DNS`, `1.1.1.1` by default) goes through the tunnel
   only if it's in the list; otherwise it's asked over the local network, which can see
-  the names asked.
+  the names asked. On a router, listing it isn't enough: the router also has the uplink's
+  DNS server and mostly asks whichever answers faster, the local one
+  ([OpenWrt: Split Tunnels](appliances/routers/openwrt/README.md#split-tunnels)).
 
 Going back to full: `wgt client rotate <config> --allowed-ips "0.0.0.0/0, ::/0"` (and,
 on a router, `sync` and `killswitch on`).

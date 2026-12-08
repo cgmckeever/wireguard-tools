@@ -81,7 +81,7 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   10.2.0.1 inside the tunnel) or any other, and the uplink's network sees none of them.
   With no tunnel up, they go out the uplink as before, which a hotel's login page needs.
   A [split tunnel](#split-tunnels) takes only its own networks, so its lookups go out
-  the uplink unless the DNS server is one of them.
+  the uplink, mostly even when the DNS server is one of them (below).
 - **The device network.** A config's `# device-network:` line (wgt's static
   addresses, `10.9.8.0/24`) lets ssh and ping reach the router through its tunnel.
 
@@ -109,10 +109,14 @@ bin/wrt-ctl mcnugget killswitch off
   outside a tunnel, so the LAN would reach the tunnel's networks and nothing else, with
   no sign why. Off, `wr_bypass` lets the rest out the uplink, and also everything,
   unprotected, whenever no tunnel is up or none is in use.
-- **DNS:** the LAN asks the router, and the router's lookups follow wrt's table too, so
-  they go out the uplink unless the DNS server is in the list (wgt's default `1.1.1.1`
-  isn't).
-- **IPv6** leaves through the uplink unless the list has `::/0` or your IPv6 subnet.
+- **DNS goes out the uplink, the hotel's network seeing the names.** The LAN asks the
+  router, and dnsmasq asks two servers: the tunnel's (`DNS`, wgt's default `1.1.1.1`)
+  and the uplink's. The tunnel's goes through the tunnel only if it's in the list, and
+  even then dnsmasq mostly asks whichever answers faster, the uplink's. A split tunnel
+  is for reaching networks, not for keeping lookups private.
+- **IPv6** leaves through the uplink unless the list has `::/0` or your IPv6 subnet, if
+  the uplink has any. A hotel's often has none: the LAN has only the router's own
+  addresses (`fd..`), the router has no IPv6 route out, and devices use IPv4.
 - **Going back:** `rotate` with `--allowed-ips "0.0.0.0/0, ::/0"`, `sync`, `killswitch on`.
 
 What to list, and the other ways to set it: the main README's
