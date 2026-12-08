@@ -25,12 +25,14 @@ Once the router is set up ([Steps](#steps)), from the repository's top
 - **The kill switch:** `killswitch on` (all traffic required through WireGuard) or `off`.
   With no tunnels at all it's **held off**, whatever you chose (status: `off (set on: held
   off …)`), so a router with nothing to go through never blocks its LAN unseen; your
-  choice comes back with the first tunnel.
+  choice comes back with the first tunnel. It's also held off while a
+  [split tunnel](#split-tunnels) is in use, and comes back when you switch to a full one.
+  Leave it on, and switching tunnels sets it.
 - **Its tunnels:** `add <server>` (a config from that server, then `sync`), `remove <server>
   <config>`, `sync` after a server changed them. Removing the last one, or syncing an
   empty folder, takes `--allow-empty`.
 - **Only some networks through the tunnel** (the internet from the uplink):
-  [Split Tunnels](#split-tunnels) (kill switch off).
+  [Split Tunnels](#split-tunnels) (the kill switch steps aside by itself while one is in use).
 - **Its Wi-Fi:** edit `fleet/appliances/<router>/wifi.conf` (what it joins) or `ap.conf`
   (what it broadcasts), then `wifi sync` or `ap sync`; `wifi add <name>` (`--open` for no
   password). [Appliances](../../README.md#in-the-store) has both files.
@@ -75,6 +77,10 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
     (`/etc/wrt/killswitch`) and comes back with the first tunnel's `sync`; meanwhile
     `status` and the page say "set on, held off". A tunnel that's down, or none in use
     (**Stop**), doesn't count: with tunnels there, on means on.
+  - **With a split tunnel in use, it's held off too,** since the rest of a split tunnel's
+    traffic is meant to go straight out the uplink. `use` (or the page's **Start**) of a
+    full tunnel, or **Stop**, brings your choice back; status says "held off while a split
+    tunnel is in use".
 - **DNS goes through the tunnel too.** LAN devices ask the router, and the router's
   own lookups (dnsmasq asking upstream for them) are marked and follow wrt's table:
   with a tunnel in use they go through it, to its DNS server (WARP's 1.1.1.1, Proton's
@@ -92,8 +98,8 @@ are the tunnel's routes in table 2600. With the default `0.0.0.0/0, ::/0` that's
 everything. With a narrower list (a puck's LAN, your home network) only those go
 through it, and everything else the LAN sends finds no route in table 2600, so it falls
 through to the main table and out the uplink, like the router's own traffic. (`status`'s
-path says `some routes` only for a routes-only jump, a puck-LAN or LAN-only one; it
-doesn't show a narrowed `AllowedIPs`.)
+path says `some routes` for a routes-only jump, a puck-LAN or LAN-only one, and
+`(split: …)` for a narrowed `AllowedIPs`.)
 
 ```sh
 # a new config with only those networks (wgt client add's options pass through), then sync:
@@ -101,14 +107,18 @@ bin/wrt-ctl mcnugget add dengar --exit frui-p --allowed-ips "192.168.101.0/24, 1
 # or an existing config: new keys with the narrower list, then sync:
 bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
 bin/wrt-ctl mcnugget sync
-# either way, the kill switch off:
-bin/wrt-ctl mcnugget killswitch off
 ```
 
-- **The kill switch has to be off.** On, `wr_block` rejects whatever the LAN sends
-  outside a tunnel, so the LAN would reach the tunnel's networks and nothing else, with
-  no sign why. Off, `wr_bypass` lets the rest out the uplink, and also everything,
-  unprotected, whenever no tunnel is up or none is in use.
+- **The kill switch steps aside by itself.** While a split tunnel is in use, it's held off
+  whatever you chose (on, `wr_block` would reject everything outside the tunnel, so the LAN
+  would reach only the tunnel's networks), and `wr_bypass` lets the rest out the uplink.
+  Switch to a full tunnel (`use`, or the page's **Start**) or **Stop** and your choice is
+  back. So keep it **on**: one router can then have a split tunnel and a full one, and
+  switching between them on the page is the whole toggle, the kill switch following.
+  With it set **off**, everything goes out unprotected whenever no tunnel is up or none
+  is in use.
+- **Which is which:** `status` adds `(split: <networks>)` to a split tunnel's path; the
+  page says **Split: only … through it** or **Full: all traffic through it** under each.
 - **DNS goes out the uplink, the hotel's network seeing the names.** The LAN asks the
   router, and dnsmasq asks two servers: the tunnel's (`DNS`, wgt's default `1.1.1.1`)
   and the uplink's. The tunnel's goes through the tunnel only if it's in the list, and
@@ -117,7 +127,8 @@ bin/wrt-ctl mcnugget killswitch off
 - **IPv6** leaves through the uplink unless the list has `::/0` or your IPv6 subnet, if
   the uplink has any. A hotel's often has none: the LAN has only the router's own
   addresses (`fd..`), the router has no IPv6 route out, and devices use IPv4.
-- **Going back:** `rotate` with `--allowed-ips "0.0.0.0/0, ::/0"`, `sync`, `killswitch on`.
+- **Going back:** `rotate` with `--allowed-ips "0.0.0.0/0, ::/0"`, then `sync`; or keep
+  both, a split config and a full one (`add <server>` without `--allowed-ips`), and switch.
 
 What to list, and the other ways to set it: the main README's
 [Split tunnels](../../../README.md#split-tunnels).
@@ -165,7 +176,9 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
   - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down.
   - **Stop:** on the one that's up. No tunnel is up after.
   - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
-    is not required through WireGuard.
+    is not required through WireGuard. Held off while a split tunnel is in use (above).
+  - **Split or full:** under each tunnel's path: **Split: only … through it** (the rest
+    straight out) or **Full: all traffic through it**.
   - **Switch tunnels here, not under Network > Interfaces:** starting one there doesn't
     take the others down, and the router loses track of the one in use.
   - **Errors:** a command that fails stays on the page in red, with what the router said.

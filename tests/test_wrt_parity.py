@@ -315,3 +315,12 @@ def test_lan_set_carries_the_host_key(tmp_path, monkeypatch):
     kh.write_text("10.10.10.10 ssh-ed25519 AAAAgl\n192.168.102.1 ssh-ed25519 AAAAold\n")
     applwifi.follow_host_key("10.10.10.10", "192.168.102.1")
     assert "192.168.102.1 ssh-ed25519 AAAAgl" not in kh.read_text()
+
+
+def test_status_says_a_split_tunnel_and_the_kill_switch_it_holds_off():
+    from wgt.wrt.status import status_text
+    got = status_text("TUNNEL wg_a up 5 active wrt: a\nPATH wg_a LAN -> dengar -> fruit LAN (frui-p)\n"
+                      "SPLIT wg_a 192.168.101.0/24, 10.9.8.0/24\n"
+                      "ACTIVE=wg_a\nKILLSWITCH=off\nKILLSWITCH_SET=on\nKILLSWITCH_HELD=split\nUPLINK=wan\n")
+    assert "LAN → dengar → fruit LAN (frui-p) (split: 192.168.101.0/24, 10.9.8.0/24)" in got
+    assert "kill switch: off (set on: held off while a split tunnel is in use)" in got

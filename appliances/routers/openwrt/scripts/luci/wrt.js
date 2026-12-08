@@ -13,11 +13,13 @@ var WRT = '/usr/local/sbin/wrt',
 
 function readStatus() {
 	return fs.exec(WRT, [ 'status' ]).then(function(r) {
-		var s = { tunnels: [], stats: {}, paths: {} };
+		var s = { tunnels: [], stats: {}, paths: {}, splits: {} };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
 			if (f[0] == 'STATS')
 				s.stats[f[1]] = { rx: f[2], tx: f[3], uptime: f[4], addr: f[5] };
+			else if (f[0] == 'SPLIT')
+				s.splits[f[1]] = f.slice(2).join(' ');
 			else if (f[0] == 'PATH')
 				s.paths[f[1]] = f.slice(2).join(' ').replace(/ -> /g, ' \u2192 ');
 			else if (f[0] == 'TUNNEL')
@@ -123,7 +125,14 @@ return view.extend({
 		var rows = s.tunnels.map(function(t) {
 			return E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td' }, t.active ? E('strong', t.name) : t.name),
-				E('td', { 'class': 'td', 'title': t.desc }, s.paths[t.name] || t.desc),
+				// What it carries: a split one only its networks (the rest straight out, the
+				// kill switch held off while it's in use), a full one everything.
+				E('td', { 'class': 'td', 'title': t.desc }, [
+					s.paths[t.name] || t.desc, E('br'),
+					E('small', s.splits[t.name]
+						? _('Split: only %s through it; the rest straight out (kill switch held off while in use)').format(s.splits[t.name])
+						: _('Full: all traffic through it'))
+				]),
 				E('td', { 'class': 'td' }, t.up),
 				E('td', { 'class': 'td' }, ago(t.age)),
 				E('td', { 'class': 'td' }, statsCell(s.stats[t.name])),
@@ -152,6 +161,7 @@ return view.extend({
 						E('td', { 'class': 'td left', 'width': '33%' }, _('Kill switch')),
 						E('td', { 'class': 'td left' }, [
 							on ? _('on: all traffic required through WireGuard')
+								: set && s.KILLSWITCH_HELD == 'split' ? _('off for now: set to on, but held off while a split tunnel is in use (it comes on with a full one)')
 								: set ? _('off for now: set to on, but held off while there are no tunnels (it comes on with the first)')
 								: _('off: traffic is not required through WireGuard'), ' ',
 							E('button', {

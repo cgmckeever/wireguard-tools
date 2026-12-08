@@ -36,7 +36,8 @@ def usage() -> str:
                                           any other WireGuard interface taking the default route)
 {PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
-                                          (with no tunnels it's held off; on comes back with the first)
+                                          (held off with no tunnels, or a split one in use; on comes back
+                                          with the first, or a full one)
 {PROG} [<router>] status [--watch [s]]   the tunnels (path, traffic), the one in use and up, the kill switch,
                                           the uplink, the web page's HTTPS; --watch: redrawn every 5s (or s)
 {PROG} [<router>] wifi [list] | add <name> [--open] | remove <name>|all | sync   its Wi-Fi, through Travelmate

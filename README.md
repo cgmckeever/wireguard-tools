@@ -338,7 +338,7 @@ Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <
 | a new config | `wgt client add <device> --allowed-ips "<cidrs>"` (with `--exit`, `--warp` as usual) |
 | an existing config | `wgt client rotate <config> --allowed-ips "<cidrs>"`: new keys, so the old file stops working; re-send it (`wgt-ctl` delivers the new copy to `~/wg-tunnels`) |
 | every new config on a server | `wgt setup --allowed-ips "<cidrs>"`: the server's default (`CLIENT_ALLOWED_IPS`); configs that exist keep their own |
-| an OpenWrt router (wrt-ctl) | `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"` for a new one, or `rotate` as above then `wrt-ctl <router> sync`; then `wrt-ctl <router> killswitch off` ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
+| an OpenWrt router (wrt-ctl) | `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"` for a new one, or `rotate` as above then `wrt-ctl <router> sync`; the kill switch is held off while it's in use ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
 | a puck's LAN (tunnel-puck) | `tpk-ctl client <device> --puck --allowed-ips "<cidrs>"` (or `--lan`) for a new one; an existing one with `rotate` as above ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
 | a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config has the server's list again |
 
@@ -365,7 +365,8 @@ What to list, comma-separated:
   ([OpenWrt: Split Tunnels](appliances/routers/openwrt/README.md#split-tunnels)).
 
 Going back to full: `wgt client rotate <config> --allowed-ips "0.0.0.0/0, ::/0"` (and,
-on a router, `sync` and `killswitch on`).
+on a router, `sync`). A router can also keep both, a split config and a full one, and
+switch between them: its kill switch follows.
 
 Example: a travel router that should reach a puck's LAN through dengar but use the
 hotel's internet for everything else:
@@ -373,7 +374,7 @@ hotel's internet for everything else:
 ```bash
 bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
 bin/wrt-ctl mcnugget sync              # the router takes the new config
-bin/wrt-ctl mcnugget killswitch off    # on, it would block everything outside the tunnel
+bin/wrt-ctl mcnugget add dengar --warp off   # and a full one: switch between them (use, or the page)
 ```
 
 #### Static device addresses

@@ -699,9 +699,9 @@ your device ──▶ gateway ──▶ puck (router) ── its LAN ──▶ t
   `10.101.n.0/24`; and the devices' static addresses). A config
   that exists already keeps its list (`client` doesn't remake it): `bin/wgt-ctl <gateway>
   client rotate <code>.<device> --allowed-ips "…"` (new keys, delivered as usual). If the
-  device is itself a wrt router (a travel router), then `bin/wrt-ctl <device> sync` and
-  `killswitch off` ([OpenWrt: Split Tunnels](../routers/openwrt/README.md#split-tunnels)),
-  on that router, not the puck. The same works
+  device is itself a wrt router (a travel router), then `bin/wrt-ctl <device> sync` on that
+  router, not the puck (its kill switch is held off while a split tunnel is in use:
+  [OpenWrt: Split Tunnels](../routers/openwrt/README.md#split-tunnels)). The same works
   for a LAN-only (`--lan`) config with the link's `10.100.n.0/24`. More:
   [Split tunnels](../../README.md#split-tunnels).
 - **What it changes on the puck:** fw4 forwards tunnel-puck's zone to `lan`

@@ -17,6 +17,7 @@ def status_text(text: str) -> str:
     rows: List[List[str]] = []
     stats: Dict[str, List[str]] = {}
     paths: Dict[str, str] = {}
+    splits: Dict[str, str] = {}
     keys: Dict[str, str] = {}
     for line in text.split("\n"):
         f = line.split(" ")
@@ -26,10 +27,14 @@ def status_text(text: str) -> str:
             stats[f[1]] = f[2:6]
         elif f[0] == "PATH" and len(f) >= 3:
             paths[f[1]] = " ".join(f[2:]).replace(" -> ", " → ")
+        elif f[0] == "SPLIT" and len(f) >= 3:
+            splits[f[1]] = " ".join(f[2:])
         elif "=" in line:
             k, _, v = line.partition("=")
             keys[k] = v
     out_lines = [f"{'TUNNEL':<16} {'STATE':<7} {'HANDSHAKE':<11} {'TRAFFIC (rx/tx)':<17} PATH"]
+    for name, split in splits.items():                # only these through it; the rest straight out
+        paths[name] = f"{paths.get(name, name)} (split: {split})"
     for name, state, age, mark in rows:
         st = stats.get(name, ["0", "0", "-", "-"])
         traffic = f"{size(st[0])}/{size(st[1])}" if st[2] != "-" or st[0] != "0" else "-"
@@ -39,7 +44,8 @@ def status_text(text: str) -> str:
         out_lines.append("  none yet (wrt-ctl <router> add <server> makes a config, and its tunnel)")
     ks = keys.get("KILLSWITCH", "?")
     if ks == "off" and keys.get("KILLSWITCH_SET") == "on":
-        ks = "off (set on: held off while there are no tunnels)"
+        ks = ("off (set on: held off while a split tunnel is in use)" if keys.get("KILLSWITCH_HELD") == "split"
+              else "off (set on: held off while there are no tunnels)")
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
                      f"uplink: {keys.get('UPLINK') or 'none'}")
     up = [(name, age) for name, state, age, _ in rows if state.strip("'") == "up"]

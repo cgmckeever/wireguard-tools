@@ -98,6 +98,46 @@ def test_no_choice_saved_yet_keeps_the_rules_state(tmp_path):
     assert ks(b) == "block=1 bypass=0"
 
 
+def test_a_split_tunnel_in_use_holds_the_kill_switch_off_and_a_full_one_brings_it_back(tmp_path):
+    """The kill switch follows the tunnel in use: a split one (AllowedIPs short of the whole
+    internet) holds it off, since the rest is meant to go straight out; a full one, or none
+    in use, brings back the choice. The choice itself stays on."""
+    b = router_with(tmp_path, tunnels=2, killswitch="1")
+    b.uci("add_list network.wg_t1_peer.allowed_ips=192.168.101.0/24",
+          "add_list network.wg_t1_peer.allowed_ips=10.9.8.0/24",
+          "add_list network.wg_t2_peer.allowed_ips=0.0.0.0/0", "add_list network.wg_t2_peer.allowed_ips=::/0")
+    b.wrt("killswitch", "on")
+    rc, _, err = b.wrt("use", "wg_t1")
+    assert rc == 0, err
+    assert ks(b) == "block=0 bypass=1" and "split tunnel" in err and "192.168.101.0/24, 10.9.8.0/24" in err
+    _, out, _ = b.wrt("status")
+    assert "KILLSWITCH=off" in out and "KILLSWITCH_SET=on" in out and "KILLSWITCH_HELD=split" in out
+    assert "SPLIT wg_t1 192.168.101.0/24, 10.9.8.0/24" in out and "SPLIT wg_t2" not in out
+    rc, _, err = b.wrt("use", "wg_t2")
+    assert rc == 0 and ks(b) == "block=1 bypass=0" and "on again" in err
+    b.wrt("use", "wg_t1")
+    b.wrt("use", "none")
+    assert ks(b) == "block=1 bypass=0" and b.file("etc/wrt/killswitch") == "on\n"
+
+
+def test_killswitch_on_while_a_split_tunnel_is_in_use_is_held_off_and_says_why(tmp_path):
+    b = router_with(tmp_path, tunnels=1)
+    b.uci("add_list network.wg_t1_peer.allowed_ips=192.168.101.0/24")
+    b.wrt("killswitch", "off")
+    b.wrt("use", "wg_t1")
+    rc, _, err = b.wrt("killswitch", "on")
+    assert rc == 0 and ks(b) == "block=0 bypass=1" and "a split tunnel" in err
+    assert b.file("etc/wrt/killswitch") == "on\n"
+
+
+def test_killswitch_off_stays_off_with_a_full_tunnel(tmp_path):
+    b = router_with(tmp_path, tunnels=1)
+    b.uci("add_list network.wg_t1_peer.allowed_ips=0.0.0.0/0")
+    b.wrt("killswitch", "off")
+    b.wrt("use", "wg_t1")
+    assert ks(b) == "block=0 bypass=1"
+
+
 # --- the wrt helper: use ---
 
 def test_use_brings_one_up_and_the_others_down(tmp_path):
