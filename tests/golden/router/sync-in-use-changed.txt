@@ -48,7 +48,7 @@ firewall.wr_block.src='lan'
 firewall.wr_block.dest='*'
 firewall.wr_block.proto='all'
 firewall.wr_block.target='REJECT'
-firewall.wr_block.enabled='0'
+firewall.wr_block.enabled='1'
 firewall.@zone[0]=zone
 firewall.@zone[0].name='lan'
 firewall.@zone[1]=zone
@@ -70,18 +70,22 @@ firewall.wr_fwd_lan.dest='wr_tun'
 firewall.wr_bypass=forwarding
 firewall.wr_bypass.src='lan'
 firewall.wr_bypass.dest='wan'
+firewall.wr_bypass.enabled='0'
 --- service calls (the last step)
 ubus call network reload
 ifup wg_dengar_wp
 init.d/wrt-tunnel enabled
-init.d/wrt-killswitch disable
+init.d/wrt-killswitch enable
 --- files
 0o755 etc/hotplug.d/iface/91-wrt
 0o755 etc/init.d/wrt-killswitch
 0o755 etc/init.d/wrt-tunnel
+enabled etc/rc.d/wrt-killswitch
 enabled etc/rc.d/wrt-tunnel
 0o600 etc/wrt/active
     wg_dengar_wp
+0o600 etc/wrt/killswitch
+    on
 0o600 etc/wrt/tunnels/wg_dengar_wp.conf
 0o600 etc/wrt/tunnels/wg_dengar_wp.desc
     dengar.warp.r1

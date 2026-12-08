@@ -26,10 +26,10 @@ Once the router is set up ([Steps](#steps)), from the repository's top
 - **The kill switch:** `killswitch on` (all traffic required through WireGuard) or `off`.
   With no tunnels at all it's **held off**, whatever you chose (status: `off (set on: held
   off …)`), so a router with nothing to go through never blocks its LAN unseen; your
-  choice comes back with the first tunnel. It's also held off while a
-  [split tunnel](#split-tunnels) is in use, and comes back when you switch to a full one.
-  Leave it set on: switching tunnels then turns it on for a full tunnel and holds it off
-  for a split one.
+  choice comes back with the first tunnel. Picking a tunnel sets it too: a full one
+  (`use`, or the page's **Start**) turns it **on**, and a [split tunnel](#split-tunnels)
+  holds it off while in use. Off by hand after (a hotel's login page) stays off, through
+  reboots and the uplink coming back, until you next pick a full tunnel.
 - **Its tunnels:** `add <server>` (a config from that server, then `sync`), `remove <server>
   <config>`, `sync` after a server changed them. Removing the last one, or syncing an
   empty folder, takes `--allow-empty`.
@@ -81,8 +81,8 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
     (**Stop**), doesn't count: with tunnels there, on means on.
   - **With a split tunnel in use, it's held off too,** since the rest of a split tunnel's
     traffic is meant to go straight out the uplink. `use` (or the page's **Start**) of a
-    full tunnel, or **Stop**, brings your choice back; status says "held off while a split
-    tunnel is in use".
+    full tunnel turns it on; **Stop** brings your choice back. Status says "held off while
+    a split tunnel is in use".
 - **DNS goes through the tunnel too.** LAN devices ask the router, and the router's
   own lookups (dnsmasq asking upstream for them) are marked and follow wrt's table:
   with a tunnel in use they go through it, to its DNS server (WARP's 1.1.1.1, Proton's
@@ -119,12 +119,12 @@ bin/wrt-ctl mcnugget use wg_dengar
 - **The kill switch steps aside by itself.** While a split tunnel is in use, it's held off
   whatever you chose (on, `wr_block` would reject everything outside the tunnel, so the LAN
   would reach only the tunnel's networks), and `wr_bypass` lets the rest out the uplink.
-  Switch to a full tunnel (`use`, or the page's **Start**) or **Stop** and your choice is
-  back. So keep it **on**: one router can then have a split tunnel and a full one, and
-  switching between them on the page is the whole toggle, the kill switch following.
-  With it set **off**, everything goes out unprotected whenever no tunnel is up or none
-  is in use. With it **on**, **Stop** (none in use) leaves the LAN with no internet: to
-  drop a split tunnel and keep the internet, **Start** a full one, or set it off first.
+  Pick a full tunnel (`use`, or the page's **Start**) and it's turned on. So one router
+  can have a split tunnel and a full one, and switching between them on the page is the
+  whole toggle, the kill switch following. Set **off** by hand, everything goes out
+  unprotected whenever no tunnel is up or none is in use. With it **on**, **Stop** (none
+  in use) leaves the LAN with no internet: to drop a split tunnel and keep the internet,
+  **Start** a full one, or set it off first.
 - **Which is which:** `status` adds `(split: <networks>)` to a split tunnel's path; the
   page says **Split: only … through it** or **Full: all traffic through it** under each.
 - **DNS goes out the uplink, the hotel's network seeing the names.** The LAN asks the
@@ -181,7 +181,8 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
     - LAN → bossk → WARP
     - LAN → dengar → Proton Chicago, IL (chi-us) → WARP
     - LAN → proton (chicago-US-IL-802)
-  - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down.
+  - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down; a full
+    one turns the kill switch on, a split one holds it off.
   - **Stop:** on the one that's up. No tunnel is up after.
   - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
     is not required through WireGuard. Held off while a split tunnel is in use (above).

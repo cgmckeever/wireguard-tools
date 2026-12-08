@@ -33,7 +33,8 @@ def usage() -> str:
 {PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
 {PROG} [<router>] remove <server> <config> [{EMPTY_FLAG}]   remove that config on <server> (wgt-ctl), then sync
 {PROG} [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down, and
-                                          any other WireGuard interface taking the default route)
+                                          any other WireGuard interface taking the default route);
+                                          a full one turns the kill switch on, a split one holds it off
 {PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
                                           off: traffic is not required through WireGuard
                                           (held off with no tunnels, or a split one in use; on comes back

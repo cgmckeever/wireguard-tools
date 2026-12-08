@@ -130,12 +130,29 @@ def test_killswitch_on_while_a_split_tunnel_is_in_use_is_held_off_and_says_why(t
     assert b.file("etc/wrt/killswitch") == "on\n"
 
 
-def test_killswitch_off_stays_off_with_a_full_tunnel(tmp_path):
+def test_picking_a_full_tunnel_turns_the_kill_switch_on_and_off_by_hand_holds_till_the_next_pick(tmp_path):
+    """use (the page's Start) of a full tunnel means protect me: the kill switch goes on, as
+    the choice. Off by hand after (a hotel's login page) holds while up brings the same one
+    back (boot, an uplink back), until a tunnel is picked again."""
     b = router_with(tmp_path, tunnels=1)
     b.uci("add_list network.wg_t1_peer.allowed_ips=0.0.0.0/0")
     b.wrt("killswitch", "off")
+    rc, _, err = b.wrt("use", "wg_t1")
+    assert rc == 0 and ks(b) == "block=1 bypass=0" and b.file("etc/wrt/killswitch") == "on\n", err
+    b.wrt("killswitch", "off")
+    b.wrt("down")
+    b.wrt("up")
+    assert ks(b) == "block=0 bypass=1" and b.file("etc/wrt/killswitch") == "off\n"
     b.wrt("use", "wg_t1")
-    assert ks(b) == "block=0 bypass=1"
+    assert ks(b) == "block=1 bypass=0"
+
+
+def test_picking_a_split_tunnel_leaves_the_choice_alone(tmp_path):
+    b = router_with(tmp_path, tunnels=1)
+    b.uci("add_list network.wg_t1_peer.allowed_ips=192.168.101.0/24")
+    b.wrt("killswitch", "off")
+    b.wrt("use", "wg_t1")
+    assert ks(b) == "block=0 bypass=1" and b.file("etc/wrt/killswitch") == "off\n"
 
 
 # --- the wrt helper: use ---

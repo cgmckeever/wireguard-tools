@@ -6,7 +6,9 @@
 #                           <active|-> <description>", a STATS and a PATH line (below) per
 #                           tunnel, and a SPLIT line for a split one (reads only)
 #   use <tunnel>|none       bring that tunnel up (the others down, and any other WireGuard
-#                           interface that takes the default route), noted as the one to use
+#                           interface that takes the default route), noted as the one to use;
+#                           picking a full one turns the kill switch on (the choice: off by
+#                           hand after holds until the next pick), a split one holds it off
 #   up | down               the noted tunnel up, or every tunnel down (wrt-tunnel's Start/Stop)
 #   killswitch [on|off]     on: all traffic required through WireGuard (the blackhole: with
 #                           no tunnel up, no internet); off: traffic is not required through
@@ -172,7 +174,7 @@ ks_said() {
 }
 
 use() {
-    want="$1"
+    want="$1" picked="${2:-}"      # picked: the person chose it (use), not up's bringing it back
     # grep reads them all (no -q): under rpcd (LuCI's buttons) SIGPIPE is ignored, so an
     # echo into a grep that had already quit says "write error" on the page.
     [ "$want" = none ] || tunnels | grep -x "$want" >/dev/null || { say "no tunnel $want (wrt-ctl sync makes them)"; exit 1; }
@@ -196,8 +198,12 @@ use() {
     s=$(split "$want")
     if [ -n "$s" ]; then say "$want up: the LAN reaches $s through it, the rest goes straight out"
     else say "$want up: the LAN goes out through it"; fi
-    # The kill switch follows the tunnel in use: held off for a split one, as chosen for a full one.
-    ! uci -q get firewall.wr_block >/dev/null || ! ks_apply || ks_said
+    # The kill switch follows the tunnel in use: held off for a split one; on for a full one
+    # picked here (the choice, so it stays on), as chosen when up brings one back (boot, an
+    # uplink back): an off set by hand, for a hotel's login page say, holds till the next pick.
+    uci -q get firewall.wr_block >/dev/null || return 0
+    [ -z "$picked" ] || [ -n "$s" ] || echo on > "$KS_SET"
+    ! ks_apply || ks_said
 }
 
 # One change at a time: wrt-ctl, LuCI's page, wrt-tunnel and the hotplug hook can all run
@@ -232,7 +238,7 @@ case "${1:-}" in
         owrt_wifi_state
         [ ! -x /usr/local/sbin/owrt-port ] || /usr/local/sbin/owrt-port     # PORT=, WANPORT=: the box's port
         ;;
-    use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" ;;
+    use) [ -n "${2:-}" ] || { echo "usage: $0 use <tunnel>|none" >&2; exit 2; }; use "$2" picked ;;
     up) rm -f /var/run/wrt.stopped; a=$(cat "$ACTIVE" 2>/dev/null || echo none); [ "$a" = none ] || use "$a" ;;
     down) touch /var/run/wrt.stopped      # until up or use: the hook and sync leave the tunnel down
           for t in $(tunnels); do ! coming "$t" || ifdown "$t"; done; say "every tunnel down" ;;
