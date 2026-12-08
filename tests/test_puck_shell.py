@@ -576,3 +576,11 @@ def test_status_names_a_gateway_switched_off_on_the_page(puck):
     puck.write("etc/tunnel-puck/off/dengar", "clients\n")
     _, out, _ = puck.step("status")
     assert [line for line in out.splitlines() if line.startswith("OFF ")] == ["OFF dengar clients"]
+
+
+def test_clients_off_refuses_a_gateway_with_no_jumps(puck):
+    gw_puck(puck)
+    puck.write("etc/wireguard/wgpk_vps.conf", "[Interface]\n")     # a tpk gateway: the link, no jumps
+    rc, _, err = gw(puck, "vps", "clients-off")
+    assert rc == 1 and "vps has no jumps here" in err
+    assert puck.file("etc/tunnel-puck/off/vps") is None

@@ -63,7 +63,10 @@ case "$1" in
         case "$2" in
             on) rm -f "$OFF/$gw" ;;
             link-off) mkdir -p "$OFF" && echo link > "$OFF/$gw" ;;
-            clients-off) mkdir -p "$OFF" && echo clients > "$OFF/$gw" ;;
+            clients-off)                     # its clients exit through its jumps: none, nothing to switch
+                [ "$(ifs_of "$gw" | grep -vc '^wgpk_')" -gt 0 ] || {
+                    echo "$gw has no jumps here (its clients exit through the link): Disable link instead" >&2; exit 1; }
+                mkdir -p "$OFF" && echo clients > "$OFF/$gw" ;;
             *) usage ;;
         esac
         for i in $(ifs_of "$gw"); do

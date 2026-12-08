@@ -242,7 +242,8 @@ with these differences:
   making the port the uplink, as your browser may be on that cable), and in each
   gateway's section its own two: **Disable clients** (its jumps go down and the link
   stays up: its devices get no exit, since the gateway fails closed, and the router is
-  still reached through it) and **Disable link** (the link and its jumps go down: it asks
+  still reached through it; not offered for a `TPK_ROUTING="tpk"` gateway, whose clients exit
+  through the link itself) and **Disable link** (the link and its jumps go down: it asks
   first, as your browser may be on that link). Either stays off through reboots, and
   through `tpk-ctl link` and `mode`, until its **Enable** button
   (`tunnel-puck-gateway <gateway> on` on the router). This is the puck's side only;

@@ -97,7 +97,8 @@ function jumpRole(r, gw) {
 
 // A gateway's own switches (tunnel-puck-gateway): its clients off (its jumps down, the link
 // up), or its link off (the jumps with it), or back on. Each stays as set through reboots.
-function gatewayButtons(gw, state, run) {
+// No jumps (a tpk gateway: its clients exit through the link itself): no clients switch.
+function gatewayButtons(gw, state, run, hasJumps) {
 	function btn(label, arg, cls, ask) {
 		return E('button', {
 			'class': 'btn cbi-button ' + cls,
@@ -113,6 +114,8 @@ function gatewayButtons(gw, state, run) {
 		return [ btn(_('Enable link'), 'on', 'cbi-button-apply') ];
 	if (state == 'clients')
 		return [ btn(_('Enable clients'), 'on', 'cbi-button-apply'), ' ', linkOff ];
+	if (!hasJumps)
+		return [ linkOff ];
 	return [ btn(_('Disable clients'), 'clients-off', 'cbi-button-reset'), ' ', linkOff ];
 }
 
@@ -155,7 +158,7 @@ function gatewaySection(gw, ifs, s, run) {
 			: _('The link is this router\'s own connection to %s.').format(gw)),
 		state != 'on' ? E('p', E('strong', offSaid(gw, state))) : '',
 		E('table', { 'class': 'table' }, rows),
-		link ? E('div', { 'class': 'cbi-page-actions' }, gatewayButtons(gw, state, run)) : ''
+		link ? E('div', { 'class': 'cbi-page-actions' }, gatewayButtons(gw, state, run, jumps.length > 0)) : ''
 	]);
 }
 
