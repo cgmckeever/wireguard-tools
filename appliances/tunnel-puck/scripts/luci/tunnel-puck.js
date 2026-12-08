@@ -74,18 +74,18 @@ function dotx(net) {                    // 10.20.30.0/24 -> 10.20.30.x (a /24); 
 	return m ? m[1] + '.x' : net;
 }
 
-function lanAs(r, gw) {
+function lanAs(r) {
 	if (r.net == '-') return _('none now');
-	if (r.map == '-') return _('%s').format(dotx(r.net));
-	return _('%s here is %s to %s\'s devices').format(dotx(r.net), dotx(r.map), gw);
+	if (r.map == '-') return dotx(r.net);
+	return _('%s here, %s to them').format(dotx(r.net), dotx(r.map));
 }
 
 function jumpRole(r, gw) {
 	switch (r ? r.mode : '') {
-	case 'egress':     return [ _('Internet exit'), _('%s\'s devices that pick this exit go online from here').format(gw) ];
-	case 'egress+lan': return [ _('Internet exit + the uplink\'s LAN'), _('online from here, and the LAN this router is on: %s').format(lanAs(r, gw)) ];
-	case 'lan':        return [ _('Into the uplink\'s LAN'), _('the LAN this router is on: %s; no internet through here').format(lanAs(r, gw)) ];
-	case 'puck':       return [ _('Into this router\'s LAN'), _('devices on this router (its LAN ports and Wi-Fi): %s; no internet through here').format(lanAs(r, gw)) ];
+	case 'egress':     return [ _('Using router\'s internet'), _('%s\'s devices configured to exit on this router\'s internet').format(gw) ];
+	case 'egress+lan': return [ _('Using router\'s internet + uplink\'s LAN'), _('%s\'s devices configured to exit on this router\'s internet, and to reach the LAN it\'s on (%s)').format(gw, lanAs(r)) ];
+	case 'lan':        return [ _('On uplink\'s LAN'), _('%s\'s devices configured to reach the LAN this router is on (%s); no internet').format(gw, lanAs(r)) ];
+	case 'puck':       return [ _('On router\'s LAN'), _('%s\'s devices configured to reach this router\'s LAN (%s); no internet').format(gw, lanAs(r)) ];
 	default:           return [ _('A jump'), '' ];
 	}
 }
