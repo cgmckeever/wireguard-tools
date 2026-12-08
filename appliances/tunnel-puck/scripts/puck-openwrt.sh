@@ -67,7 +67,7 @@ START=99
 STOP=10
 links() { for f in /etc/wireguard/wgpk*.conf; do [ -e "$f" ] && basename "$f" .conf; done; }
 # held <if>: its gateway's link or clients switched off (tunnel-puck-gateway), so it stays down.
-held() { [ -x /usr/local/sbin/tunnel-puck-gateway ] && /usr/local/sbin/tunnel-puck-gateway held "$1" >/dev/null; }
+held() { /usr/local/sbin/tunnel-puck-gateway held "$1" >/dev/null 2>&1; }
 start() {
 	rm -f /var/run/tunnel-puck.stopped
 	# Fail closed first: nothing is forwarded from an interface until its exit is up.
@@ -119,8 +119,8 @@ EOF
 conf_value() { sed -n "s/^$2 = //p" "$WG/$1.conf" | head -n 1; }    # <if> <key>: the first value
 is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true'; }
 # gw_held <if>: its gateway's link or clients switched off on the puck (tunnel-puck-gateway),
-# saying so on stdout; status 1 when it isn't (or the helper isn't installed yet).
-gw_held() { [ -x "$GATEWAY_SCRIPT" ] && "$GATEWAY_SCRIPT" held "$1"; }
+# saying so on stdout; status 1 when it isn't.
+gw_held() { "$GATEWAY_SCRIPT" held "$1" 2>/dev/null; }
 
 target_wg_apply() {
     i="$1" p="$1_peer"
