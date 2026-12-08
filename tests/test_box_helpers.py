@@ -140,14 +140,14 @@ def test_jump_vars_needs_a_link_and_a_known_jump():
 
 @pytest.mark.parametrize("n, given, got", [
     (2, "", "10.101.2.0/24"), (63, "", "10.101.63.0/24"), (2, "192.168.101.0/24", "192.168.101.0/24"),
-    (2, "172.31.9.0/24", "172.31.9.0/24"), (2, "10.101.7.0/24", "10.101.7.0/24")])
+    (2, "172.31.9.0/24", "172.31.9.0/24")])
 def test_the_puck_lan_map_is_the_links_or_the_one_you_pick(n, given, got):
     r = sh(f'PUCK_NAME=home TPK_LINK=10.99.0.{4 * n}/30 GATEWAY_NAME=boba JUMP_PUCKLAN_MAP="{given}"; '
            'link_ids; echo "$PUCK_MAP $RTUN_PL_PORT"', *LINK)
     assert (r.returncode, r.stdout) == (0, f"{got} {52014 + n}\n"), r.stderr
 
 
-@pytest.mark.parametrize("given", ["192.168.101.5/24", "192.168.1.0/25", "8.8.8.0/24", "10.100.3.0/24",
+@pytest.mark.parametrize("given", ["192.168.101.5/24", "192.168.1.0/25", "8.8.8.0/24", "10.100.3.0/24", "10.101.7.0/24",
                                    "10.98.0.0/24", "10.99.0.0/24", "10.9.8.0/24", "172.32.0.0/24",
                                    "192.169.1.0/24", "10..1.0/24", "10.300.1.0/24", "a.b.c.0/24", "10.1.0/24"])
 def test_a_puck_lan_map_that_isnt_a_private_24_clear_of_the_tools_ranges_is_refused(given):

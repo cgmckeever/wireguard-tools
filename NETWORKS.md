@@ -22,8 +22,8 @@ aren't the tools': they're listed only where something maps onto them.
 n is a link's number, from its `TPK_LINK`: the n-th /30 in `10.99.0.0/24`, 0 to 63.
 `10.98.n`, `10.99.0`, `10.100.n` and `10.101.n` all follow it, so one link's ranges line up.
 `JUMP_PUCKLAN_MAP` replaces a link's `10.101.n` with a private /24 of your choosing
-(`192.168.101.0/24`), checked to stay clear of the ranges here; two pucks on one gateway
-can't share one.
+(`192.168.101.0/24`), checked to stay clear of the ranges here (`10.101` included: it
+would be another link's); two pucks on one gateway can't share one.
 
 ## On a Server (wgt)
 
