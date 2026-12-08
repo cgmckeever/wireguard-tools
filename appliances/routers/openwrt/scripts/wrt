@@ -163,13 +163,13 @@ killswitch() {
     if [ "$1" = off ]; then say "kill switch off: traffic is not required through WireGuard"
     elif killswitch_on; then say "kill switch on: all traffic required through WireGuard"
     elif [ "$(held)" = split ]; then
-        say "kill switch set to on, held off while $(cat "$ACTIVE") (a split tunnel) is in use: it comes on with a full one"
+        say "kill switch not used while $(cat "$ACTIVE") (a split tunnel) is in use: using a full one turns it on"
     else say "kill switch set to on, held off while wrt has no tunnels: it comes on with the first (wrt-ctl add)"; fi
 }
 # ks_said: what ks_apply just did, said.
 ks_said() {
     if killswitch_on; then say "kill switch on again: the tunnel in use is a full one"
-    elif [ "$(held)" = split ]; then say "kill switch held off: $(cat "$ACTIVE") is a split tunnel, so the rest goes straight out (a full one brings it back)"
+    elif [ "$(held)" = split ]; then say "kill switch not used: $(cat "$ACTIVE") is a split tunnel, so the rest goes straight out (using a full one turns it on)"
     else say "kill switch held off: wrt has no tunnels (it comes back on with the first)"; fi
 }
 

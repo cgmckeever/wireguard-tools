@@ -159,9 +159,13 @@ return view.extend({
 				E('table', { 'class': 'table' }, [
 					E('tr', { 'class': 'tr' }, [
 						E('td', { 'class': 'td left', 'width': '33%' }, _('Kill switch')),
-						E('td', { 'class': 'td left' }, [
+						// Not used while held (a split tunnel in use, or no tunnels): no button, as
+						// it would do nothing; a full tunnel's Start turns it on. Otherwise on/off.
+						E('td', { 'class': 'td left' }, s.KILLSWITCH_HELD == 'split'
+							? _('not used with a split tunnel: only its networks go through it, the rest straight out. Starting a full tunnel turns it on.')
+							: s.KILLSWITCH_HELD == 'none' ? _('not used: no tunnels yet')
+							: [
 							on ? _('on: all traffic required through WireGuard')
-								: set && s.KILLSWITCH_HELD == 'split' ? _('off for now: set to on, but held off while a split tunnel is in use (it comes on with a full one)')
 								: set ? _('off for now: set to on, but held off while there are no tunnels (it comes on with the first)')
 								: _('off: traffic is not required through WireGuard'), ' ',
 							E('button', {

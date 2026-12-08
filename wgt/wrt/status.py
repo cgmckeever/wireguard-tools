@@ -43,9 +43,13 @@ def status_text(text: str) -> str:
     if not rows:
         out_lines.append("  none yet (wrt-ctl <router> add <server> makes a config, and its tunnel)")
     ks = keys.get("KILLSWITCH", "?")
-    if ks == "off" and keys.get("KILLSWITCH_SET") == "on":
-        ks = ("off (set on: held off while a split tunnel is in use)" if keys.get("KILLSWITCH_HELD") == "split"
-              else "off (set on: held off while there are no tunnels)")
+    held = keys.get("KILLSWITCH_HELD")
+    if held == "split":                       # as the page: not used, a full tunnel's use turns it on
+        ks = "not used (a split tunnel is in use; using a full one turns it on)"
+    elif held == "none":
+        ks = "not used (no tunnels yet)"
+    elif ks == "off" and keys.get("KILLSWITCH_SET") == "on":
+        ks = "off (set on: held off while there are no tunnels)"
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
                      f"uplink: {keys.get('UPLINK') or 'none'}")
     up = [(name, age) for name, state, age, _ in rows if state.strip("'") == "up"]

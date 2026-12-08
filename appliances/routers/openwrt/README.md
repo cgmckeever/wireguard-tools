@@ -77,12 +77,12 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
     its LAN with nothing to show why, so while wrt has no tunnels (a new router, or the
     last config removed) the switch is off whatever you chose. Your choice is kept
     (`/etc/wrt/killswitch`) and comes back with the first tunnel's `sync`; meanwhile
-    `status` and the page say "set on, held off". A tunnel that's down, or none in use
+    `status` and the page say "not used: no tunnels yet". A tunnel that's down, or none in use
     (**Stop**), doesn't count: with tunnels there, on means on.
   - **With a split tunnel in use, it's held off too,** since the rest of a split tunnel's
     traffic is meant to go straight out the uplink. `use` (or the page's **Start**) of a
-    full tunnel turns it on; **Stop** brings your choice back. Status says "held off while
-    a split tunnel is in use".
+    full tunnel turns it on; **Stop** brings your choice back. `status` says "not used (a
+    split tunnel is in use …)", and the page shows no kill switch button meanwhile.
 - **DNS goes through the tunnel too.** LAN devices ask the router, and the router's
   own lookups (dnsmasq asking upstream for them) are marked and follow wrt's table:
   with a tunnel in use they go through it, to its DNS server (WARP's 1.1.1.1, Proton's
@@ -185,7 +185,9 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
     one turns the kill switch on, a split one holds it off.
   - **Stop:** on the one that's up. No tunnel is up after.
   - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
-    is not required through WireGuard. Held off while a split tunnel is in use (above).
+    is not required through WireGuard. While a split tunnel is in use, or there are no
+    tunnels, there's no button: it says **not used** (above), and a full tunnel's **Start**
+    turns it on.
   - **Split or full:** under each tunnel's path: **Split: only … through it** (the rest
     straight out) or **Full: all traffic through it**.
   - **Switch tunnels here, not under Network > Interfaces:** starting one there doesn't

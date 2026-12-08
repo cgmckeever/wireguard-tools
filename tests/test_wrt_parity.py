@@ -323,4 +323,4 @@ def test_status_says_a_split_tunnel_and_the_kill_switch_it_holds_off():
                       "SPLIT wg_a 192.168.101.0/24, 10.9.8.0/24\n"
                       "ACTIVE=wg_a\nKILLSWITCH=off\nKILLSWITCH_SET=on\nKILLSWITCH_HELD=split\nUPLINK=wan\n")
     assert "LAN → dengar → fruit LAN (frui-p) (split: 192.168.101.0/24, 10.9.8.0/24)" in got
-    assert "kill switch: off (set on: held off while a split tunnel is in use)" in got
+    assert "kill switch: not used (a split tunnel is in use; using a full one turns it on)" in got
