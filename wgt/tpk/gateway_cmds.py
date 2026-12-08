@@ -233,7 +233,7 @@ class GatewayCmds(Reach):
             die("tpk-ctl client is for TPK_ROUTING=wgt; with tpk, list the config's address in CLIENT_IPS and run "
                 "tpk-ctl link")
         device, egress, lan, puck, allowed = "", False, False, False, ""
-        use = "tpk-ctl client <device> [--egress] [--lan] | --puck [--allowed-ips <cidrs>]"
+        use = "tpk-ctl client <device> ([--egress] [--lan] | --puck) [--allowed-ips <cidrs>]"
         rest = list(args)
         while rest:
             a = rest.pop(0)
@@ -282,7 +282,9 @@ class GatewayCmds(Reach):
         if g["TPK_DISABLED"] == "yes":
             log(f"note: {self.gw_name} is disabled, but this new config works now (disable again to turn it off too)")
         if allowed:
-            log(f"{code}.{device}: only {allowed} into the tunnel, the rest from where the device is (a split tunnel)")
+            log(f"{code}.{device}: only {allowed} into the tunnel, the rest from where the device is (a split tunnel; "
+                f"a config that was there already keeps its own: bin/wgt-ctl {g['WGT_SERVER']} client rotate "
+                f"{code}.{device} --allowed-ips ...)")
         elif code == g["JUMP_LANONLY_CODE"]:
             log(f"{code}.{device}: the friend's LAN through the puck, the internet from {self.gw_name}")
         elif code == g["JUMP_PUCKLAN_CODE"]:

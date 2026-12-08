@@ -326,9 +326,12 @@ jump). A **split tunnel** lists only some networks: those go through the tunnel,
 everything else, the internet included, leaves from wherever the device is. It's for a
 device that only needs to reach something through the tunnel (your home LAN, a puck's
 LAN) and is better off with its local internet: quicker, without the round trip to the
-server.
+server. The trade: the local network (a hotel's, say) sees the device's internet traffic
+(still encrypted where the sites use HTTPS), and sites see the local address, not the
+server's.
 
-Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <server> …`):
+Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <server> …`,
+`wrt-ctl`, `tpk-ctl`):
 
 | For | How |
 |---|---|
@@ -337,7 +340,7 @@ Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <
 | every new config on a server | `wgt setup --allowed-ips "<cidrs>"`: the server's default (`CLIENT_ALLOWED_IPS`); configs that exist keep their own |
 | an OpenWrt router (wrt-ctl) | `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"` for a new one, or `rotate` as above then `wrt-ctl <router> sync`; then `wrt-ctl <router> killswitch off` ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
 | a puck's LAN (tunnel-puck) | `tpk-ctl client <device> --puck --allowed-ips "<cidrs>"` (or `--lan`) for a new one; an existing one with `rotate` as above ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
-| a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config is full again |
+| a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config has the server's list again |
 
 A config keeps its own list: `list` shows it (ALLOWED IPS), `rotate` without
 `--allowed-ips` and `setup` keep it, and only `rotate --allowed-ips` changes it. The
@@ -357,9 +360,7 @@ What to list, comma-separated:
   the names asked.
 
 Going back to full: `wgt client rotate <config> --allowed-ips "0.0.0.0/0, ::/0"` (and,
-on a router, `sync` and `killswitch on`). The trade: with a split tunnel the local
-network (a hotel's, say) sees the device's internet traffic (still encrypted where the
-sites use HTTPS) and sites see the local address, not the server's.
+on a router, `sync` and `killswitch on`).
 
 Example: a travel router that should reach a puck's LAN through dengar but use the
 hotel's internet for everything else:

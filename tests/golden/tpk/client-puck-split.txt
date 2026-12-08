@@ -5,7 +5,7 @@ $ TPK_YES=1 tpk-ctl home.boba client mac --puck --allowed-ips 192.168.101.0/24, 
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
-==> home-p.mac: only 192.168.101.0/24, 10.9.8.0/24 into the tunnel, the rest from where the device is (a split tunnel)
+==> home-p.mac: only 192.168.101.0/24, 10.9.8.0/24 into the tunnel, the rest from where the device is (a split tunnel; a config that was there already keeps its own: bin/wgt-ctl boba client rotate home-p.mac --allowed-ips ...)
 ==> made home-p.mac on boba; wgt-ctl put it in ~/wg-tunnels/devices/mac/config/ (or: bin/wgt-ctl boba client show home-p.mac --qr)
 --- calls
 wgt-ctl boba client add mac --exit home-p --warp off --allowed-ips 192.168.101.0/24, 10.9.8.0/24 --no-qr --yes

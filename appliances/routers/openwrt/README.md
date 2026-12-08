@@ -29,8 +29,8 @@ Once the router is set up ([Steps](#steps)), from the repository's top
 - **Its tunnels:** `add <server>` (a config from that server, then `sync`), `remove <server>
   <config>`, `sync` after a server changed them. Removing the last one, or syncing an
   empty folder, takes `--allow-empty`.
-- **Only some networks through the tunnel** (the internet from the uplink): a config with
-  a narrower `AllowedIPs`, and the kill switch off: [Split Tunnels](#split-tunnels).
+- **Only some networks through the tunnel** (the internet from the uplink):
+  [Split Tunnels](#split-tunnels) (kill switch off).
 - **Its Wi-Fi:** edit `fleet/appliances/<router>/wifi.conf` (what it joins) or `ap.conf`
   (what it broadcasts), then `wifi sync` or `ap sync`; `wifi add <name>` (`--open` for no
   password). [Appliances](../../README.md#in-the-store) has both files.
@@ -91,8 +91,9 @@ A tunnel takes what its config's `AllowedIPs` lists, and nothing else: those net
 are the tunnel's routes in table 2600. With the default `0.0.0.0/0, ::/0` that's
 everything. With a narrower list (a puck's LAN, your home network) only those go
 through it, and everything else the LAN sends finds no route in table 2600, so it falls
-through to the main table and out the uplink, like the router's own traffic. `status`
-shows such a tunnel's path with `some routes`.
+through to the main table and out the uplink, like the router's own traffic. (`status`'s
+path says `some routes` only for a routes-only jump, a puck-LAN or LAN-only one; it
+doesn't show a narrowed `AllowedIPs`.)
 
 ```sh
 # a new config with only those networks (wgt client add's options pass through), then sync:
@@ -106,7 +107,8 @@ bin/wrt-ctl mcnugget killswitch off
 
 - **The kill switch has to be off.** On, `wr_block` rejects whatever the LAN sends
   outside a tunnel, so the LAN would reach the tunnel's networks and nothing else, with
-  no sign why. Off, `wr_bypass` lets the rest out the uplink.
+  no sign why. Off, `wr_bypass` lets the rest out the uplink, and also everything,
+  unprotected, whenever no tunnel is up or none is in use.
 - **DNS:** the LAN asks the router, and the router's lookups follow wrt's table too, so
   they go out the uplink unless the DNS server is in the list (wgt's default `1.1.1.1`
   isn't).

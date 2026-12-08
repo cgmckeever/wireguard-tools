@@ -225,7 +225,7 @@ NATed out the same way as IPv4: through WARP via WARP's own IPv6, which works
 even on an IPv4-only server, with the same table 100 route and blackhole
 fallback; plain host configs out the public interface, if the server has IPv6
 (otherwise devices get IPv4 only). `wgt status` shows which. Configs'
-`AllowedIPs` include `::/0` either way, so their IPv6 can't bypass the tunnel.
+`AllowedIPs` include `::/0` by default (a [split tunnel](../README.md#split-tunnels)'s may not), so their IPv6 can't bypass the tunnel.
 Turning IPv6 on for an existing server (`wgt setup --subnet6 <cidr>`, or a
 plain re-run if it was off only because the kernel had IPv6 disabled) adds the
 address to every config; re-send them. `--subnet6 off` disables it.
