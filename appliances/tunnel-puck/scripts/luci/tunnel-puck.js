@@ -50,11 +50,11 @@ function since(sec) {
 }
 
 // The stats column, as LuCI's interface view gives them: received, sent, up for, address.
-function statsCell(st) {
+function statsCell(st, noAddr) {         // noAddr: a jump's, its own address only plumbing
 	if (!st || (st.uptime == '-' && +st.rx == 0 && +st.tx == 0)) return '';     // down, and nothing yet
 	var parts = [ _('received') + ' ' + size(st.rx), _('sent') + ' ' + size(st.tx) ];
 	if (since(st.uptime)) parts.push(_('up') + ' ' + since(st.uptime));
-	if (st.addr != '-') parts.push(st.addr);
+	if (st.addr != '-' && !noAddr) parts.push(st.addr);
 	return parts.join(', ');
 }
 
@@ -67,19 +67,25 @@ function ago(age) {
 }
 
 // What a jump is for, from its ROLE line (the mode its PostUp gives tunnel-puck-exit): a
-// name, and what the gateway's devices reach through it. The letter in its interface
-// name says the same (wgpke_, wgpka_, wgpkl_, wgpkp_).
-function lanAs(r) {
-	if (r.net == '-') return r.map != '-' ? _('a LAN, as %s (none now)').format(r.map) : _('a LAN (none now)');
-	return r.map != '-' ? _('%s, as %s').format(r.net, r.map) : r.net;
+// name, and in plain words what the gateway's devices reach through it. The letter in its
+// interface name says the same (wgpke_, wgpka_, wgpkl_, wgpkp_).
+function dotx(net) {                    // 10.20.30.0/24 -> 10.20.30.x (a /24); else as is
+	var m = /^(\d+\.\d+\.\d+)\.0\/24$/.exec(net || '');
+	return m ? m[1] + '.x' : net;
 }
 
-function jumpRole(r) {
+function lanAs(r, gw) {
+	if (r.net == '-') return _('none now');
+	if (r.map == '-') return _('%s').format(dotx(r.net));
+	return _('%s here is %s to %s\'s devices').format(dotx(r.net), dotx(r.map), gw);
+}
+
+function jumpRole(r, gw) {
 	switch (r ? r.mode : '') {
-	case 'egress':     return [ _('Internet exit'), _('the internet, from this router\'s uplink') ];
-	case 'egress+lan': return [ _('Internet exit + uplink LAN'), _('the internet, and the uplink\'s LAN: %s').format(lanAs(r)) ];
-	case 'lan':        return [ _('Uplink LAN only'), _('the uplink\'s LAN: %s (no internet)').format(lanAs(r)) ];
-	case 'puck':       return [ _('This router\'s own LAN'), _('its LAN: %s (no internet)').format(lanAs(r)) ];
+	case 'egress':     return [ _('Internet exit'), _('%s\'s devices that pick this exit go online from here').format(gw) ];
+	case 'egress+lan': return [ _('Internet exit + the uplink\'s LAN'), _('online from here, and the LAN this router is on: %s').format(lanAs(r, gw)) ];
+	case 'lan':        return [ _('Into the uplink\'s LAN'), _('the LAN this router is on: %s; no internet through here').format(lanAs(r, gw)) ];
+	case 'puck':       return [ _('Into this router\'s LAN'), _('devices on this router (its LAN ports and Wi-Fi): %s; no internet through here').format(lanAs(r, gw)) ];
 	default:           return [ _('A jump'), '' ];
 	}
 }
@@ -102,11 +108,11 @@ function gatewaySection(gw, ifs, s) {
 			E('td', { 'class': 'td' }, statsCell(s.stats[link.name])), E('td', { 'class': 'td' }, _('the gateway, %s').format(link.peer))
 		]));
 	jumps.forEach(function(l) {
-		var role = jumpRole(s.roles[l.name]), idle = l.age == 'none';
+		var role = jumpRole(s.roles[l.name], gw), idle = l.age == 'none';
 		rows.push(E('tr', { 'class': 'tr' }, [
 			E('td', { 'class': 'td' }, '\u00a0\u00a0' + role[0]), E('td', { 'class': 'td' }, l.name),
 			E('td', { 'class': 'td' }, l.up), E('td', { 'class': 'td' }, idle ? _('idle: no device using it') : ago(l.age)),
-			E('td', { 'class': 'td' }, idle ? '' : statsCell(s.stats[l.name])), E('td', { 'class': 'td' }, role[1])
+			E('td', { 'class': 'td' }, idle ? '' : statsCell(s.stats[l.name], true)), E('td', { 'class': 'td' }, role[1])
 		]));
 	});
 	return E('div', { 'class': 'cbi-section' }, [
