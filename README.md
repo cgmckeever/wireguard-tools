@@ -225,7 +225,7 @@ wgt client add warp.par-fr.tablet                 # a full config name: exactly 
 | `--exit host\|<jump>[,…]` | which exit(s): `host` (the WireGuard Server) or a jump's code; one pair of configs per exit |
 | `--warp on\|off` | only the `warp.` config (`on`) or only the plain one (`off`); both by default |
 | `--group <group,group>` | add the device to these [groups](#groups-who-can-reach-what); with none it starts isolated |
-| `--allowed-ips "<cidrs>"` | this config's allowed IPs instead of the default (e.g. your subnets only, for a split tunnel) |
+| `--allowed-ips "<cidrs>"` | this config's allowed IPs instead of the default (e.g. your subnets only, for a [split tunnel](#split-tunnels)) |
 | `--qr` / `--no-qr` | force or skip the QR code (also on `rotate` and `show`) |
 
 Each config is its own WireGuard peer with its own keypair, preshared key and
@@ -318,6 +318,58 @@ Nothing on the device changes: its tunnel just gets no handshake (with a
 full-tunnel config, no internet until its tunnel is switched off). `enable`
 puts it back; the same config works, nothing to re-send.
 
+#### Split tunnels
+
+A config's `AllowedIPs` is what the device sends into the tunnel. By default it's
+everything (`0.0.0.0/0, ::/0`): the device's internet leaves from the server (or its
+jump). A **split tunnel** lists only some networks: those go through the tunnel, and
+everything else, the internet included, leaves from wherever the device is. It's for a
+device that only needs to reach something through the tunnel (your home LAN, a puck's
+LAN) and is better off with its local internet: quicker, without the round trip to the
+server.
+
+Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <server> …`):
+
+| For | How |
+|---|---|
+| a new config | `wgt client add <device> --allowed-ips "<cidrs>"` (with `--exit`, `--warp` as usual) |
+| an existing config | `wgt client rotate <config> --allowed-ips "<cidrs>"`: new keys, so the old file stops working; re-send it (`wgt-ctl` delivers the new copy to `~/wg-tunnels`) |
+| every new config on a server | `wgt setup --allowed-ips "<cidrs>"`: the server's default (`CLIENT_ALLOWED_IPS`); configs that exist keep their own |
+| an OpenWrt router (wrt-ctl) | `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"` for a new one, or `rotate` as above then `wrt-ctl <router> sync`; then `wrt-ctl <router> killswitch off` ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
+| a puck's LAN (tunnel-puck) | `tpk-ctl client` doesn't take `--allowed-ips`: make the config with it, then `wgt-ctl <gateway> client rotate <code>.<device> --allowed-ips "<cidrs>"` ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
+| a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config is full again |
+
+A config keeps its own list: `list` shows it (ALLOWED IPS), `rotate` without
+`--allowed-ips` and `setup` keep it, and only `rotate --allowed-ips` changes it. The
+server's side doesn't change: its peer for the config allows only the config's own
+address, whatever the config sends.
+
+What to list, comma-separated:
+
+- **What the tunnel is for.** A jump's routes (`wgt jump list`: a LAN-only or puck-LAN
+  jump's /24, like `192.168.101.0/24`), your server's subnet (`WG_SUBNET`) to reach the
+  server itself, or your own networks.
+- **`10.9.8.0/24`,** to keep reaching other devices by their
+  [static addresses](#static-device-addresses) and to be reached by them.
+- **IPv6:** without `::/0` (or your IPv6 subnet) the device's IPv6 leaves directly.
+- **DNS:** the config's `DNS` (`WG_DNS`, `1.1.1.1` by default) goes through the tunnel
+  only if it's in the list; otherwise it's asked over the local network, which can see
+  the names asked.
+
+Going back to full: `wgt client rotate <config> --allowed-ips "0.0.0.0/0, ::/0"` (and,
+on a router, `sync` and `killswitch on`). The trade: with a split tunnel the local
+network (a hotel's, say) sees the device's internet traffic (still encrypted where the
+sites use HTTPS) and sites see the local address, not the server's.
+
+Example: a travel router that should reach a puck's LAN through dengar but use the
+hotel's internet for everything else:
+
+```bash
+bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
+bin/wrt-ctl mcnugget sync              # the router takes the new config
+bin/wrt-ctl mcnugget killswitch off    # on, it would block everything outside the tunnel
+```
+
 #### Static device addresses
 
 A config's address belongs to that config, so a device's address changes when
@@ -370,8 +422,7 @@ at the config with the newest handshake in the last 180s. Good to know:
   `10.9.8.1` if the server made it, so firewall rules on a device can rely on it.
 - **IPv4 only.**
 - **Split tunnels:** a config with a narrower `--allowed-ips` must also allow
-  `10.9.8.0/24`: edit the tunnel on the device, or run `wgt client rotate
-  <config> --allowed-ips "…, 10.9.8.0/24"` (new keys, so re-send it).
+  `10.9.8.0/24` ([Split tunnels](#split-tunnels)).
 - **The network is fixed.** A server's subnet can't overlap `10.9.8.0/24` (setup
   refuses one that does), and a device on a LAN using that range will clash.
 - **SSH host keys:** every server answers at `10.9.8.1`, so `ssh 10.9.8.1` warns

@@ -22,7 +22,7 @@ All optional. They're saved in `/etc/wireguard/wg-tools.state`, so re-runs and
 | `--endpoint <host-or-ip>` | `ENDPOINT` | detected public IPv4 | address written into configs (a hostname lets you move servers without re-sending configs) |
 | `--location "<place>"` | | its city, looked up once (ipinfo.io) | where the WireGuard Server is, shown as `host:<place>` in client lists |
 | `--dns <ip>` | `WG_DNS` | `1.1.1.1` | DNS server given to devices |
-| `--allowed-ips <cidrs>` | `CLIENT_ALLOWED_IPS` | `0.0.0.0/0, ::/0` (all traffic) | which traffic a device sends through the tunnel, for new configs (or per config with `add`/`rotate`). Use your subnets (`"10.4.5.0/24, fd…::/64"`) to send only VPN traffic |
+| `--allowed-ips <cidrs>` | `CLIENT_ALLOWED_IPS` | `0.0.0.0/0, ::/0` (all traffic) | which traffic a device sends through the tunnel, for new configs (or per config with `add`/`rotate`). Use your subnets (`"10.4.5.0/24, fd…::/64"`) to send only VPN traffic ([split tunnels](../README.md#split-tunnels)) |
 | `--subnet <cidr>` | `WG_SUBNET` | random `10.<200-255>.<200-255>.0/24` | devices' IPv4 network, /16 to /30 (server is `.1`) |
 | `--subnet6 <cidr>` | `WG_SUBNET6` | random `fd…::/64` | devices' IPv6 network; `off` disables IPv6 for devices |
 | `--mtu <bytes>` | `WG_MTU` | `1280` | tunnel MTU for server and devices (1280 minimum, at most `--warp-mtu`) |

@@ -690,6 +690,17 @@ your device ──▶ gateway ──▶ puck (router) ── its LAN ──▶ t
   its own tunnel: a rule (`ip rule` priority 2590, to `10.98.0.0/16` by the main
   table's own routes) sends the replies back over the jump instead, so the router's
   tunnel and kill switch stay as they are for everything else.
+- **The device's internet from where it is (a split tunnel).** A `-p` config, like a
+  LAN-only one, sends everything into the gateway (`AllowedIPs = 0.0.0.0/0, ::/0`),
+  where only the puck's LAN goes on to the puck and the rest leaves from the gateway.
+  To send only the puck's LAN into the tunnel and keep the device's internet local
+  (quicker away from home), narrow the config: `tpk-ctl client` doesn't take
+  `--allowed-ips`, so after it, `bin/wgt-ctl <gateway> client rotate <code>.<device>
+  --allowed-ips "192.168.101.0/24, 10.9.8.0/24"` (the map, and the devices' static
+  addresses; new keys, delivered as usual). On a wrt router, `sync` and `killswitch off`
+  after it ([OpenWrt: Split Tunnels](../routers/openwrt/README.md#split-tunnels)). The
+  same works for a LAN-only (`--lan`) config with the link's `10.100.n.0/24`. More:
+  [Split tunnels](../../README.md#split-tunnels).
 - **What it changes on the puck:** fw4 forwards tunnel-puck's zone to `lan`
   (`tpk_fwd_lan`); tunnel-puck's own table still lets only this jump past, into that
   LAN alone. A Pi puck has no LAN of its own, and refuses it.
