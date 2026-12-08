@@ -226,6 +226,14 @@ def test_status_says_a_kill_switch_held_off():
     assert "kill switch: off " in status_text("ACTIVE=none\nKILLSWITCH=off\nKILLSWITCH_SET=off\n")
 
 
+def test_status_says_why_there_is_no_internet():
+    """Kill switch on and every tunnel stopped: the LAN has no internet, and status says why."""
+    from wgt.wrt import status_text
+    got = status_text("TUNNEL wg_a down - - wrt: a\nACTIVE=none\nKILLSWITCH=on\n")
+    assert "kill switch: on, and no tunnel up: the LAN has no internet" in got
+    assert "kill switch: on " in status_text("TUNNEL wg_a up 5 active wrt: a\nACTIVE=wg_a\nKILLSWITCH=on\n")
+
+
 def test_a_renamed_config_keeps_its_tunnel_by_its_key(tmp_path):
     """M13: the router knows a tunnel by its key's fingerprint first: a config renamed on the
     server (a new header, a new file name) is the same tunnel, its name and its being in use kept."""

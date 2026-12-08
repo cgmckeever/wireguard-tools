@@ -50,6 +50,8 @@ def status_text(text: str) -> str:
         ks = "not used (no tunnels yet)"
     elif ks == "off" and keys.get("KILLSWITCH_SET") == "on":
         ks = "off (set on: held off while there are no tunnels)"
+    if ks == "on" and rows and not any(state.strip("'") == "up" for _, state, _, _ in rows):
+        ks = "on, and no tunnel up: the LAN has no internet until one starts"   # as the page says
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
                      f"uplink: {keys.get('UPLINK') or 'none'}")
     up = [(name, age) for name, state, age, _ in rows if state.strip("'") == "up"]

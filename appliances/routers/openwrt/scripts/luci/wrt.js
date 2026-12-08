@@ -165,7 +165,9 @@ return view.extend({
 							? _('not used with a split tunnel: only its networks go through it, the rest straight out. Starting a full tunnel turns it on.')
 							: s.KILLSWITCH_HELD == 'none' ? _('not used: no tunnels yet')
 							: [
-							on ? _('on: all traffic required through WireGuard')
+							on && s.tunnels.length && !s.tunnels.some(function(t) { return t.up == 'up'; })
+								? E('strong', _('on, and no tunnel up: the LAN has no internet until one starts (or the kill switch is turned off)'))
+								: on ? _('on: all traffic required through WireGuard')
 								: set ? _('off for now: set to on, but held off while there are no tunnels (it comes on with the first)')
 								: _('off: traffic is not required through WireGuard'), ' ',
 							E('button', {

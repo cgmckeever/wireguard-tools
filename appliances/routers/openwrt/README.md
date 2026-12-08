@@ -78,7 +78,8 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
     last config removed) the switch is off whatever you chose. Your choice is kept
     (`/etc/wrt/killswitch`) and comes back with the first tunnel's `sync`; meanwhile
     `status` and the page say "not used: no tunnels yet". A tunnel that's down, or none in use
-    (**Stop**), doesn't count: with tunnels there, on means on.
+    (**Stop**), doesn't count: with tunnels there, on means on, and the LAN has no internet;
+    `status` and the page say so ("on, and no tunnel up: the LAN has no internet …").
   - **With a split tunnel in use, it's held off too,** since the rest of a split tunnel's
     traffic is meant to go straight out the uplink. `use` (or the page's **Start**) of a
     full tunnel turns it on; **Stop** brings your choice back. `status` says "not used (a
@@ -183,7 +184,8 @@ it can be left out (`WRT_ROUTER=<router>` picks the default with several).
     - LAN → proton (chicago-US-IL-802)
   - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down; a full
     one turns the kill switch on, a split one holds it off.
-  - **Stop:** on the one that's up. No tunnel is up after.
+  - **Stop:** on the one that's up. No tunnel is up after; with the kill switch on, the
+    LAN has no internet, and the kill switch row says so.
   - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
     is not required through WireGuard. While a split tunnel is in use, or there are no
     tunnels, there's no button: it says **not used** (above), and a full tunnel's **Start**
