@@ -246,7 +246,8 @@ with these differences:
   first, as your browser may be on that link). Either stays off through reboots, and
   through `tpk-ctl link` and `mode`, until its **Enable** button
   (`tunnel-puck-gateway <gateway> on` on the router). This is the puck's side only;
-  `tpk-ctl <puck>.<gateway> disable` turns the clients off on the gateway instead. After the first
+  `tpk-ctl <puck>.<gateway> disable` turns the clients off on the gateway instead. `tpk-ctl status` shows
+  such a gateway as **link off** or **clients off**, and `test` skips what's switched off. After the first
   `link`, or a `link` that brings new buttons, log out of LuCI and back in to see it (a
   session keeps the permissions it logged in with). The whole-puck
   switches are also in System > Startup: `tunnel-puck` (Start and Stop its links and

@@ -553,3 +553,26 @@ def test_status_says_each_gateways_switch(tmp_path):
     part = text[text.index("for f in /etc/wireguard/wgpk_*.conf"):text.index("[ ! -e /var/run/tunnel-puck.stopped ]")]
     r = subprocess.run(["sh", "-c", part.replace("/etc/", f"{root}/etc/")], capture_output=True, text=True)
     assert r.stdout.splitlines() == ["GATEWAY bossk on", "GATEWAY dengar clients"], r.stderr
+
+
+def test_test_link_skips_a_link_switched_off_on_the_page(puck):
+    gw_puck(puck)
+    puck.write("etc/tunnel-puck/off/bossk", "link\n")
+    rc, out, err = puck.step("test-link")
+    assert rc == 0, err
+    assert out.splitlines()[-1] == "OFF=link" and "FAIL" not in out
+
+
+def test_test_link_skips_the_jumps_when_the_clients_are_off(puck):
+    gw_puck(puck)
+    puck.write("etc/tunnel-puck/off/bossk", "clients\n")
+    _, out, _ = puck.step("test-link")
+    assert "OFF=clients" in out.splitlines()
+    assert "wgpke_bossk" not in out and "wgpk_bossk is up" in out
+
+
+def test_status_names_a_gateway_switched_off_on_the_page(puck):
+    gw_puck(puck)
+    puck.write("etc/tunnel-puck/off/dengar", "clients\n")
+    _, out, _ = puck.step("status")
+    assert [line for line in out.splitlines() if line.startswith("OFF ")] == ["OFF dengar clients"]

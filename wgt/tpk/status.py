@@ -98,7 +98,8 @@ class Status(GatewayCmds):
         if not names:
             out(f"  serves no gateway yet (tpk-ctl {self.puck_name} gateway add <gateway>)")
             return
-        row = "{:<10} {:<9} {:<24} {:<25} {}"            # wgpk_<9 characters> 59m ago
+        row = "{:<10} {:<11} {:<24} {:<25} {}"           # wgpk_<9 characters> 59m ago
+        offs = {f[1]: f[2] for f in (line.split() for line in st.splitlines()) if len(f) == 3 and f[0] == "OFF"}
         out(row.format("GATEWAY", "STATE", "LINK", "RTUN", "JUMP"))
         for i, v in enumerate(names):
             if i:
@@ -141,7 +142,9 @@ class Status(GatewayCmds):
                 configs = (f"  couldn't read {v}'s clients (wgt gateway exit {grc}): is {v} reachable?" if grc
                            else config_rows("CLIENT", self.client_lines(gout),
                                             f"  clients (CLIENT_IPS): {g['CLIENT_IPS'] or 'none'}"))
-            out(row.format(v, self.gateway_state(), link, rtun, jump))
+            # Switched off on the puck's page: that says more than the gateway's side.
+            state = {"link": "link off", "clients": "clients off"}.get(offs.get(v, ""), self.gateway_state())
+            out(row.format(v, state, link, rtun, jump))
             if g["TPK_ROUTING"] == "wgt" and (g["JUMP_LAN_CODE"] or g["JUMP_LANONLY_CODE"]) and ids["LAN_MAP"]:
                 seen = lan_as(lan, ids["LAN_MAP"])
                 out(f"  its LAN through {v}: {ids['LAN_MAP']}" + (f" ({seen})" if seen else ""))

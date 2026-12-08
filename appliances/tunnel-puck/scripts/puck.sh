@@ -237,19 +237,32 @@ do_status() {
         ifc=$(basename "$f" .conf)
         if ! ip link show "$ifc" >/dev/null 2>&1; then echo "HS $ifc down"
         else age=$(handshake_age "$ifc"); if [ "$age" = 99999 ]; then echo "HS $ifc none"; else echo "HS $ifc $age"; fi; fi
+        case "$ifc" in wgpk_*) off=$(gw_off "${ifc#wgpk_}"); [ -z "$off" ] || echo "OFF ${ifc#wgpk_} $off" ;; esac
     done
 }
 
-# do_test_link: one link (TPK_LINK) and its rtuns.
+# do_test_link: one link (TPK_LINK) and its rtuns. A link or jumps switched off on the
+# puck's page aren't tested: OFF=link or OFF=clients tells tpk-ctl to skip what needs them.
 do_test_link() {
     need_link
     if [ ! -f "$WG/$PK_IF.conf" ]; then fail "$PK_IF isn't set up (tpk-ctl link)"; return "$FAILED"; fi
+    off=$(gw_off "$GATEWAY_NAME")
+    if [ "$off" = link ]; then
+        printf 'INFO  %s and its jumps are switched off on the puck (its page, or tunnel-puck-gateway %s on)\n' "$PK_IF" "$GATEWAY_NAME"
+        echo "OFF=link"
+        return 0
+    fi
     check "$PK_IF is up" "ip link show $PK_IF"
     age=$(handshake_age "$PK_IF")
     if [ "$age" -lt 180 ]; then pass "$PK_IF handshake ${age}s ago"; else fail "$PK_IF has no recent handshake (is PUCK_PORT/udp open on the gateway?)"; fi
     check "the gateway answers on the link (ping $GATEWAY_LINK)" "ping -c 2 -W 2 $GATEWAY_LINK"
+    if [ "$off" = clients ]; then
+        printf 'INFO  its jumps (its clients) are switched off on the puck (its page, or tunnel-puck-gateway %s on)\n' "$GATEWAY_NAME"
+        echo "OFF=clients"
+    fi
     for ifc in "$RTUN_IF" "$RTUN_LAN_IF" "$RTUN_LO_IF" "$RTUN_PL_IF"; do
         [ -f "$WG/$ifc.conf" ] || continue
+        [ "$off" != clients ] || continue
         check "$ifc is up ($(current_mode "$ifc"))" "ip link show $ifc"
         if [ "$ifc" = "$RTUN_LO_IF" ] && [ "$(current_mode "$ifc")" != lan ]; then
             fail "$ifc (the LAN-only jump) isn't in mode lan: TPK_RENEW=1 tpk-ctl exit makes it again"

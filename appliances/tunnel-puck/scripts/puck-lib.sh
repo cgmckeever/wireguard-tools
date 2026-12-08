@@ -34,6 +34,10 @@
 
 WG=/etc/wireguard
 EXIT_SCRIPT=/usr/local/sbin/tunnel-puck-exit
+# A gateway switched off on the puck's own page (tunnel-puck-gateway, OpenWrt): its file
+# says "link" or "clients"; none, it's on. A Pi has no page, so never one.
+OFF_DIR=/etc/tunnel-puck/off
+gw_off() { cat "$OFF_DIR/$1" 2>/dev/null || true; }
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'puck.sh: %s\n' "$*" >&2; exit 1; }

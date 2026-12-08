@@ -1,0 +1,27 @@
+# test-page-clients-off
+$ tpk-ctl home.boba test
+--- exit 0
+--- stdout
+PASS  uplink eth0
+PASS  the link answers
+INFO  its jumps are switched off
+PASS  the gateway's end
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+==> puck (pi@home.local)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
+==> puck: the link to boba (wgpk_boba)
+==> gateway boba (root@boba.test)
+==> all tests passed
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh test  [PUCK_NAME='home']
+ssh pi@home.local ()
+  on pi@home.local: puck.sh test-link  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+wgt-ctl boba ssh
+  on boba: /opt/wireguard-tools/bin/wgt gateway test  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
+--- files

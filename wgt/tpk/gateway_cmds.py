@@ -396,11 +396,23 @@ class GatewayCmds(Reach):
             out(f"INFO  {self.gw_name} is disabled: its clients of the puck are off{off} "
                 f"(tpk-ctl {self.puck_name}.{self.gw_name} enable)")
         log(f"puck: the link to {self.gw_name} ({self.ids['PK_IF']})")
-        if self.run("puck", "puck.sh", "test-link")[0]:
+        # OFF=link or OFF=clients: switched off on the puck's page, so what needs it isn't tested.
+        lrc, text = self.run("puck", "puck.sh", "test-link", capture=True)
+        off = ""
+        for line in text.splitlines():
+            if line.startswith("OFF="):
+                off = line[4:]
+            else:
+                out(line)
+        if lrc:
             rc = 1
+        if off == "link":
+            return rc
         log(f"gateway {self.gw_name} ({g['GATEWAY_SSH']})")
         if self.run("gateway", "wgt gateway", "test")[0]:
             rc = 1
+        if off == "clients":
+            return rc
         if not self.dry and g["TPK_ROUTING"] == "wgt" and g["JUMP_LANONLY_CODE"] and self.test_lan_routes():
             rc = 1
         if not self.dry and g["TPK_ROUTING"] == "wgt" and g["JUMP_PUCKLAN_CODE"] and self.test_lan_routes("pucklan"):

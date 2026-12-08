@@ -198,6 +198,14 @@ SCENARIOS = {
     "test": (["home", "test"], {}, "", None),
     "test-fails": (["home.boba", "test"], {}, "", _reply("wgt", "jump test home", "jump home: FAIL no answer\n")),
     "test-dry": (["home", "test"], DRY, "", None),
+    # Switched off on the puck's page: status says so; test skips what needs the link or the jumps.
+    "status-page-off": (["home.boba", "status"], {}, "", _reply(
+        "script", "puck.sh status", "UPLINK=eth0\nLAN=192.168.3.0/24\nIP=203.0.113.7\nHS wgpk_boba 41\n"
+        "HS wgpke_boba down\nOFF boba clients\n")),
+    "test-page-link-off": (["home.boba", "test"], {}, "", _reply(
+        "script", "puck.sh test-link", "INFO  wgpk_boba and its jumps are switched off on the puck\nOFF=link\n")),
+    "test-page-clients-off": (["home.boba", "test"], {}, "", _reply(
+        "script", "puck.sh test-link", "PASS  the link answers\nINFO  its jumps are switched off\nOFF=clients\n")),
     # M9: a dry run changes nothing: no shell on the puck, no store files; either tool's flag.
     "ssh-dry": (["home", "ssh", "sudo", "reboot"], DRY, "", None),
     "new-dry": (["new", "kid", "--wifi"], DRY, "", None),

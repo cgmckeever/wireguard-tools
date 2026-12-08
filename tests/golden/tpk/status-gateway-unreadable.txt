@@ -4,8 +4,8 @@ $ tpk-ctl home.boba status
 --- stdout
 home: via SSH_LAN
   uplink eth0 (LAN 192.168.3.0/24), public IP 203.0.113.7, saved Wi-Fi: Bespin
-GATEWAY    STATE     LINK                     RTUN                      JUMP
-boba       serving   wgpk_boba 41s ago        wgpke_boba never          home (unreadable: wgt-ctl exit 255)
+GATEWAY    STATE       LINK                     RTUN                      JUMP
+boba       serving     wgpk_boba 41s ago        wgpke_boba never          home (unreadable: wgt-ctl exit 255)
   its LAN through boba: 10.100.1.0/24 (192.168.3.x as 10.100.1.x)
   couldn't read boba's configs (wgt-ctl exit 255): is boba reachable?
 --- stderr
