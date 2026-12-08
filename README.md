@@ -336,7 +336,7 @@ Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <
 | an existing config | `wgt client rotate <config> --allowed-ips "<cidrs>"`: new keys, so the old file stops working; re-send it (`wgt-ctl` delivers the new copy to `~/wg-tunnels`) |
 | every new config on a server | `wgt setup --allowed-ips "<cidrs>"`: the server's default (`CLIENT_ALLOWED_IPS`); configs that exist keep their own |
 | an OpenWrt router (wrt-ctl) | `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"` for a new one, or `rotate` as above then `wrt-ctl <router> sync`; then `wrt-ctl <router> killswitch off` ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
-| a puck's LAN (tunnel-puck) | `tpk-ctl client` doesn't take `--allowed-ips`: make the config with it, then `wgt-ctl <gateway> client rotate <code>.<device> --allowed-ips "<cidrs>"` ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
+| a puck's LAN (tunnel-puck) | `tpk-ctl client <device> --puck --allowed-ips "<cidrs>"` (or `--lan`) for a new one; an existing one with `rotate` as above ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
 | a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config is full again |
 
 A config keeps its own list: `list` shows it (ALLOWED IPS), `rotate` without

@@ -694,12 +694,13 @@ your device ──▶ gateway ──▶ puck (router) ── its LAN ──▶ t
   LAN-only one, sends everything into the gateway (`AllowedIPs = 0.0.0.0/0, ::/0`),
   where only the puck's LAN goes on to the puck and the rest leaves from the gateway.
   To send only the puck's LAN into the tunnel and keep the device's internet local
-  (quicker away from home), narrow the config: `tpk-ctl client` doesn't take
-  `--allowed-ips`, so after it, `bin/wgt-ctl <gateway> client rotate <code>.<device>
-  --allowed-ips "192.168.101.0/24, 10.9.8.0/24"` (the map, and the devices' static
-  addresses; new keys, delivered as usual). On a wrt router, `sync` and `killswitch off`
-  after it ([OpenWrt: Split Tunnels](../routers/openwrt/README.md#split-tunnels)). The
-  same works for a LAN-only (`--lan`) config with the link's `10.100.n.0/24`. More:
+  (quicker away from home): `bin/tpk-ctl client <device> --puck --allowed-ips
+  "192.168.101.0/24, 10.9.8.0/24"` (the map, and the devices' static addresses). A config
+  that exists already keeps its list (`client` doesn't remake it): `bin/wgt-ctl <gateway>
+  client rotate <code>.<device> --allowed-ips "…"` (new keys, delivered as usual). On a
+  wrt router, `sync` and `killswitch off` after it
+  ([OpenWrt: Split Tunnels](../routers/openwrt/README.md#split-tunnels)). The same works
+  for a LAN-only (`--lan`) config with the link's `10.100.n.0/24`. More:
   [Split tunnels](../../README.md#split-tunnels).
 - **What it changes on the puck:** fw4 forwards tunnel-puck's zone to `lan`
   (`tpk_fwd_lan`); tunnel-puck's own table still lets only this jump past, into that
@@ -1072,7 +1073,7 @@ asks):
 | `link` | one gateway. The gateway picks a free subnet (apart from the puck's other links) and port the first time. The puck: WireGuard, IP forwarding, a retry at boot, its key, and a hook that moves the exit rules when the network changes. The gateway: its key, its end of the link (`wgpk_<puck>`), `PUCK_PORT/udp` in ufw if active, and with `tpk` the routing and kill switch for `CLIENT_IPS`. Then the puck's end (`wgpk_<gateway>`) |
 | `exit` | one gateway. `tpk`: the DNS resolver (unbound) on the puck. `wgt`: the reverse tunnel(s) on the puck (`wgpke_<gateway>`, and `wgpka_<gateway>`, `wgpkl_<gateway>`, `wgpkp_<gateway>` when on), piped into `wgt jump add` on the gateway; the LAN-only jump's routes set to the link's `10.100.n.0/24`, the puck-LAN jump's to its map |
 | `all` | `link` and `exit` for each gateway (or the one named), then `wifi sync` (only with a `wifi.conf`), `test` |
-| `client <device> [--egress] [--lan] \| --puck` | `wgt`, one gateway: a config for the device: the internet (no flags, `--egress`), the internet and the LAN (`--egress --lan`: `JUMP_LAN`), the LAN only (`--lan`: `JUMP_LANONLY`), or the puck's own LAN only (`--puck`: `JUMP_PUCKLAN`) ([2.2](#22-device-configs)) |
+| `client <device> [--egress] [--lan] \| --puck [--allowed-ips <cidrs>]` | `wgt`, one gateway: a config for the device: the internet (no flags, `--egress`), the internet and the LAN (`--egress --lan`: `JUMP_LAN`), the LAN only (`--lan`: `JUMP_LANONLY`), or the puck's own LAN only (`--puck`: `JUMP_PUCKLAN`) ([2.2](#22-device-configs)). `--allowed-ips`: only those networks into the tunnel, the rest from where the device is ([split tunnel](#the-pucks-own-lan)); a config that exists already keeps its own (`wgt-ctl <gateway> client rotate … --allowed-ips`) |
 | `mode [--egress [--lan]] [<interface>]` | one gateway, every client: the internet only, or the friend's LAN too (default `wgpk_<gateway>` or `wgpke_<gateway>`); no flags: show it. `--lan` alone is per device (`client --lan`) |
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
 | `status` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs |

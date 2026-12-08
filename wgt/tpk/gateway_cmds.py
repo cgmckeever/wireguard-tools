@@ -232,15 +232,22 @@ class GatewayCmds(Reach):
         if g["TPK_ROUTING"] != "wgt":
             die("tpk-ctl client is for TPK_ROUTING=wgt; with tpk, list the config's address in CLIENT_IPS and run "
                 "tpk-ctl link")
-        device, egress, lan, puck = "", False, False, False
-        use = "tpk-ctl client <device> [--egress] [--lan] | --puck"
-        for a in args:
+        device, egress, lan, puck, allowed = "", False, False, False, ""
+        use = "tpk-ctl client <device> [--egress] [--lan] | --puck [--allowed-ips <cidrs>]"
+        rest = list(args)
+        while rest:
+            a = rest.pop(0)
             if a == "--egress":
                 egress = True
             elif a == "--lan":
                 lan = True
             elif a == "--puck":
                 puck = True
+            elif a == "--allowed-ips":
+                # What the device sends into the tunnel (a split tunnel); wgt checks the CIDRs.
+                if not rest or not rest[0].strip() or rest[0].startswith("-"):
+                    die(f"{use}: --allowed-ips needs a comma list, like \"192.168.101.0/24, 10.9.8.0/24\"")
+                allowed = rest.pop(0)
             elif a.startswith("-"):
                 die(use)
             else:
@@ -251,7 +258,7 @@ class GatewayCmds(Reach):
             die(use)
         exit_cmd = f"tpk-ctl {self.puck_name}.{self.gw_name} exit"
         if puck and (egress or lan):
-            die(f"{use}: --puck is the puck's own LAN only, alone")
+            die(f"{use}: --puck is the puck's own LAN only, without --egress or --lan")
         if puck:
             code = g["JUMP_PUCKLAN_CODE"]
             if not code:
@@ -267,13 +274,18 @@ class GatewayCmds(Reach):
             if not code:
                 die(f'no LAN-only jump for --lan: set JUMP_LANONLY="yes" in {self.conf}, then {exit_cmd} '
                     "(--egress --lan: the internet too)")
-        self.confirm_gateway(f"wgt client add {device} --exit {code}")
-        self.must(self.wgt_gateway("client", "add", device, "--exit", code, "--warp", "off", "--no-qr", "--yes")[0])
+        split = ["--allowed-ips", allowed] if allowed else []
+        shown = f' --allowed-ips "{allowed}"' if allowed else ""
+        self.confirm_gateway(f"wgt client add {device} --exit {code}{shown}")
+        self.must(self.wgt_gateway("client", "add", device, "--exit", code, "--warp", "off", *split, "--no-qr",
+                                   "--yes")[0])
         if g["TPK_DISABLED"] == "yes":
             log(f"note: {self.gw_name} is disabled, but this new config works now (disable again to turn it off too)")
-        if code == g["JUMP_LANONLY_CODE"]:
+        if allowed:
+            log(f"{code}.{device}: only {allowed} into the tunnel, the rest from where the device is (a split tunnel)")
+        elif code == g["JUMP_LANONLY_CODE"]:
             log(f"{code}.{device}: the friend's LAN through the puck, the internet from {self.gw_name}")
-        if code == g["JUMP_PUCKLAN_CODE"]:
+        elif code == g["JUMP_PUCKLAN_CODE"]:
             log(f"{code}.{device}: the puck's own LAN as {self.ids['PUCK_MAP']}, the internet from {self.gw_name}")
         log(f"made {code}.{device} on {self.gw_name}; wgt-ctl put it in ~/wg-tunnels/devices/{device}/config/ "
             f"(or: bin/wgt-ctl {g['WGT_SERVER']} client show {code}.{device} --qr)")
