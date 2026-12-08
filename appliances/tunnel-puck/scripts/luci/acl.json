@@ -1,6 +1,6 @@
 {
 	"luci-app-tunnel-puck": {
-		"description": "tunnel-puck: its state, on and off, and the ethernet port",
+		"description": "tunnel-puck: its state, on and off (all of it, or one gateway's link or clients), and the ethernet port",
 		"read": {
 			"ubus": { "file": [ "exec" ] },
 			"file": {
@@ -14,6 +14,9 @@
 				"/etc/init.d/tunnel-puck stop": [ "exec" ],
 				"/etc/init.d/tunnel-puck enable": [ "exec" ],
 				"/etc/init.d/tunnel-puck disable": [ "exec" ],
+				"/usr/local/sbin/tunnel-puck-gateway * on": [ "exec" ],
+				"/usr/local/sbin/tunnel-puck-gateway * link-off": [ "exec" ],
+				"/usr/local/sbin/tunnel-puck-gateway * clients-off": [ "exec" ],
 				"/usr/local/sbin/owrt-port wan": [ "exec" ],
 				"/usr/local/sbin/owrt-port lan": [ "exec" ]
 			}

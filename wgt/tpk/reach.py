@@ -23,6 +23,7 @@ AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"     # as wgt's jump test uses (wgt/const.py)
 EXIT_SCRIPT = "/usr/local/sbin/tunnel-puck-exit"
 PORT_SCRIPT = "/usr/local/sbin/owrt-port"   # OpenWrt pucks: the box's port helper (wrt-ctl places the same)
+GATEWAY_SCRIPT = "/usr/local/sbin/tunnel-puck-gateway"   # OpenWrt pucks: one gateway's link or clients off
 # LuCI's tunnel-puck page (Services > tunnel-puck), on OpenWrt pucks with LuCI: scripts/<file>, where, mode.
 LUCI_FILES = (
     ("luci/tunnel-puck-status", "/usr/local/sbin/tunnel-puck-status", "755"),
@@ -267,6 +268,7 @@ class Reach(Session):
         self.must(self.to("puck", f"{AS_ROOT} {place}", input_text=self.exit_script()).returncode)
         if self.puck_target() == "openwrt":       # the port's helper, and LuCI's tunnel-puck page
             self.place(os.path.join(self.repo, *OPENWRT_SCRIPTS, "owrt-port"), PORT_SCRIPT, "755")
+            self.place("tunnel-puck-gateway", GATEWAY_SCRIPT, "755")    # the service and hotplug ask it too
             for local, remote, mode in LUCI_FILES:
                 self.place(local, remote, mode, luci=True)
             refresh = "rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload"   # the menu, anew

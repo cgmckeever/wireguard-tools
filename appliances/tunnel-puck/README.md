@@ -239,9 +239,17 @@ with these differences:
   jump's mode, so after `tpk-ctl mode --egress --lan` the `wgpke_` jump reads "… +
   uplink's LAN". A jump with no handshake since it came up says **idle: no device using
   it**. With buttons for on and off, at boot, and the port (it asks before
-  making the port the uplink, as your browser may be on that cable). After the first
-  `link`, log out of LuCI and back in to see it. The same
-  switches are in System > Startup: `tunnel-puck` (Start and Stop its links and
+  making the port the uplink, as your browser may be on that cable), and in each
+  gateway's section its own two: **Disable clients** (its jumps go down and the link
+  stays up: its devices get no exit, since the gateway fails closed, and the router is
+  still reached through it) and **Disable link** (the link and its jumps go down: it asks
+  first, as your browser may be on that link). Either stays off through reboots, and
+  through `tpk-ctl link` and `mode`, until its **Enable** button
+  (`tunnel-puck-gateway <gateway> on` on the router). This is the puck's side only;
+  `tpk-ctl <puck>.<gateway> disable` turns the clients off on the gateway instead. After the first
+  `link`, or a `link` that brings new buttons, log out of LuCI and back in to see it (a
+  session keeps the permissions it logged in with). The whole-puck
+  switches are also in System > Startup: `tunnel-puck` (Start and Stop its links and
   jumps; Enable and Disable them at boot) and `owrt-port` (the box's, wrt's too: Start makes the
   ethernet port the uplink, Stop puts it back in the LAN).
 - **The same OpenWrt code as wrt:** packages, the clock, netifd's WireGuard and
@@ -1186,6 +1194,7 @@ the gateway through a pipe.
 | `/usr/local/sbin/owrt-port` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, and puts an uplink network in the router's wan zone; `undo` leaves it while the port is moved, or wrt is there |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
+| `/usr/local/sbin/tunnel-puck-gateway`, `/etc/tunnel-puck/off/<gateway>` | `link`, `exit`; the page's buttons | one gateway's link, or only its clients (its jumps), switched off and kept off through reboots; the service, the hotplug hook, `link` and `mode` leave those down. `gateway remove` drops its file, `undo` all of it |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
 | `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` |

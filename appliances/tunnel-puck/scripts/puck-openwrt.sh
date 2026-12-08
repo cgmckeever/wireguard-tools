@@ -17,6 +17,7 @@ OWN=tpk OWNER=tunnel-puck CTL=tpk-ctl THING=puck OWN_DIR=/etc/tunnel-puck
 
 HOTPLUG=/etc/hotplug.d/iface/90-tunnel-puck
 SYSCTL=/etc/sysctl.d/99-tunnel-puck.conf
+GATEWAY_SCRIPT=/usr/local/sbin/tunnel-puck-gateway   # one gateway's link or clients off (tpk-ctl installs it)
 
 target_init() {
     if [ -n "$CF_TOKEN" ]; then
@@ -65,11 +66,13 @@ EOF
 START=99
 STOP=10
 links() { for f in /etc/wireguard/wgpk*.conf; do [ -e "$f" ] && basename "$f" .conf; done; }
+# held <if>: its gateway's link or clients switched off (tunnel-puck-gateway), so it stays down.
+held() { [ -x /usr/local/sbin/tunnel-puck-gateway ] && /usr/local/sbin/tunnel-puck-gateway held "$1" >/dev/null; }
 start() {
 	rm -f /var/run/tunnel-puck.stopped
 	# Fail closed first: nothing is forwarded from an interface until its exit is up.
 	[ ! -x /usr/local/sbin/tunnel-puck-exit ] || /usr/local/sbin/tunnel-puck-exit base
-	for i in $(links); do ifup "$i"; done
+	for i in $(links); do held "$i" || ifup "$i"; done
 	logger -t tunnel-puck "started: $(links | tr '\n' ' ')"
 }
 stop() {
@@ -82,7 +85,7 @@ EOF
     [ -z "$first" ] || /etc/init.d/tunnel-puck enable
     # Each exit follows its interface up and down, and the uplink when it changes; a
     # link that couldn't start (no network yet at boot) tries again when one comes up,
-    # unless tunnel-puck is stopped or disabled.
+    # unless tunnel-puck is stopped or disabled, or its gateway's link or clients are off.
     put 755 "$HOTPLUG" <<'EOF'
 #!/bin/sh
 # tunnel-puck: exits follow their interfaces, and the uplink (puck-openwrt.sh).
@@ -103,7 +106,9 @@ case "$INTERFACE" in
         for f in /etc/wireguard/wgpk*.conf; do
             [ -e "$f" ] || continue
             i=$(basename "$f" .conf)
-            ubus call "network.interface.$i" status 2>/dev/null | grep -q '"up": true' || ifup "$i"
+            ubus call "network.interface.$i" status 2>/dev/null | grep -q '"up": true' && continue
+            # one whose gateway's link or clients are switched off (tunnel-puck-gateway) stays down
+            /usr/local/sbin/tunnel-puck-gateway held "$i" >/dev/null 2>&1 || ifup "$i"
         done ;;
 esac
 EOF
@@ -113,6 +118,9 @@ EOF
 
 conf_value() { sed -n "s/^$2 = //p" "$WG/$1.conf" | head -n 1; }    # <if> <key>: the first value
 is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true'; }
+# gw_held <if>: its gateway's link or clients switched off on the puck (tunnel-puck-gateway),
+# saying so on stdout; status 1 when it isn't (or the helper isn't installed yet).
+gw_held() { [ -x "$GATEWAY_SCRIPT" ] && "$GATEWAY_SCRIPT" held "$1"; }
 
 target_wg_apply() {
     i="$1" p="$1_peer"
@@ -143,6 +151,7 @@ target_wg_apply() {
     fw_commit
     ubus call network reload
     if [ -e /var/run/tunnel-puck.stopped ]; then log "$i: tunnel-puck is off (Start in LuCI, or tpk-ctl, brings it up)"; return 0; fi
+    if why=$(gw_held "$i"); then log "$i stays down: $why"; return 0; fi
     if [ "$before" != "$after" ] || [ "$CHANGED" = 1 ] || ! is_up "$i"; then ifup "$i"; fi
 }
 
@@ -150,6 +159,7 @@ target_wg_apply() {
 target_wg_ensure() {
     if ! uci -q get "network.$1" >/dev/null; then CHANGED=0; target_wg_apply "$1"; return 0; fi
     [ ! -e /var/run/tunnel-puck.stopped ] || return 0
+    ! gw_held "$1" >/dev/null || return 0
     is_up "$1" || ifup "$1"
 }
 
@@ -157,6 +167,7 @@ target_wg_ensure() {
 # moment after ifup: wait (10s at most) for the exit to note the new mode, then say it.
 target_wg_restart() {
     if [ -e /var/run/tunnel-puck.stopped ]; then log "$1: tunnel-puck is off, so it stays down (its new mode applies when it starts)"; return 0; fi
+    if why=$(gw_held "$1"); then log "$1 stays down: $why (its new mode applies when it's back)"; return 0; fi
     ifdown "$1"; ifup "$1"
     want=$(current_mode "$1") n=0
     while [ "$n" -lt 10 ] && [ "$(cut -d' ' -f3 "/run/tunnel-puck-exit.$1" 2>/dev/null)" != "$want" ]; do
@@ -167,6 +178,7 @@ target_wg_restart() {
 
 target_wg_down() {
     ! uci -q get "network.$1" >/dev/null || ifdown "$1" >/dev/null 2>&1 || true
+    case "$1" in wgpk_*) rm -f "/etc/tunnel-puck/off/${1#wgpk_}" ;; esac      # the gateway's gone: its switch too
     "$EXIT_SCRIPT" down "$1" 2>/dev/null || true     # after it's down (never unfiltered while up); now, not when the hook gets to it
     uci -q delete "network.$1" || true
     uci -q delete "network.$1_peer" || true
@@ -279,6 +291,7 @@ target_undo_link() { :; }
 target_undo() {
     [ ! -x /etc/init.d/tunnel-puck ] || { /etc/init.d/tunnel-puck disable; rm -f /etc/init.d/tunnel-puck; }
     owrt_port_undo /usr/local/sbin/wrt       # the box's port: as it's set (its helper too, unless unused)
+    rm -f "${GATEWAY_SCRIPT:?}"; rm -rf /etc/tunnel-puck/off     # the gateways switched off: gone with it
     rm -f /usr/local/sbin/tunnel-puck-status /www/luci-static/resources/view/tunnel-puck.js \
           /usr/share/luci/menu.d/luci-app-tunnel-puck.json /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache

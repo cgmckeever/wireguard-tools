@@ -13,7 +13,7 @@ import pytest
 from openwrt.harness import OPENWRT, REPO, SHELL, TPK, Box, rooted
 
 SCRIPTS = sorted([*OPENWRT.glob("*.sh"), OPENWRT / "wrt", *TPK.glob("*.sh"), TPK / "tunnel-puck-exit",
-                  OPENWRT / "owrt-port"])
+                  TPK / "tunnel-puck-gateway", OPENWRT / "owrt-port"])
 
 
 @pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: str(p.relative_to(REPO)))

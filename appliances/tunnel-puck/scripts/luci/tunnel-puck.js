@@ -3,23 +3,27 @@
 'require fs';
 'require ui';
 
-// tunnel-puck's page in LuCI (Services > Tunnel Puck): its state, on and off, at boot or
-// not, and the ethernet port's role. Installed by bin/tpk-ctl; it runs only what its ACL
-// allows: tunnel-puck-status, /etc/init.d/tunnel-puck and owrt-port (the box's port).
+// tunnel-puck's page in LuCI (Services > Tunnel Puck): its state, on and off (all of it, or
+// one gateway's link or clients), at boot or not, and the ethernet port's role. Installed by
+// bin/tpk-ctl; it runs only what its ACL allows: tunnel-puck-status, /etc/init.d/tunnel-puck,
+// tunnel-puck-gateway (one gateway) and owrt-port (the box's port).
 
 var STATUS = '/usr/local/sbin/tunnel-puck-status',
     SERVICE = '/etc/init.d/tunnel-puck',
+    GATEWAY = '/usr/local/sbin/tunnel-puck-gateway',
     PORT = '/usr/local/sbin/owrt-port';
 
 function readStatus() {
 	return fs.exec(STATUS).then(function(r) {
-		var s = { links: [], stats: {}, roles: {} };
+		var s = { links: [], stats: {}, roles: {}, off: {} };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
 			if (f[0] == 'STATS')
 				s.stats[f[1]] = { rx: f[2], tx: f[3], uptime: f[4], addr: f[5] };
 			else if (f[0] == 'ROLE')
 				s.roles[f[1]] = { mode: f[2], map: f[3], net: f[4] };
+			else if (f[0] == 'GATEWAY')
+				s.off[f[1]] = f[2];          // on, link (its link off) or clients (its jumps off)
 			else if (f[0] == 'LINK')
 				s.links.push({ name: f[1], up: f[2], age: f[3], kind: f[4], peer: f.slice(5).join(' ') });
 			else if (line.indexOf('=') > 0)
@@ -91,9 +95,36 @@ function jumpRole(r, gw) {
 	}
 }
 
+// A gateway's own switches (tunnel-puck-gateway): its clients off (its jumps down, the link
+// up), or its link off (the jumps with it), or back on. Each stays as set through reboots.
+function gatewayButtons(gw, state, run) {
+	function btn(label, arg, cls, ask) {
+		return E('button', {
+			'class': 'btn cbi-button ' + cls,
+			'click': function() {
+				if (ask && !confirm(ask)) return;
+				return run(GATEWAY, [ gw, arg ], 3000);
+			}
+		}, label);
+	}
+	var linkOff = btn(_('Disable link'), 'link-off', 'cbi-button-reset',
+		_('%s\'s link goes down, its jumps with it: its devices get no exit here, and this router isn\'t reached through %s. If this browser reaches the router through that link, the page goes away. It stays off through reboots. Continue?').format(gw, gw));
+	if (state == 'link')
+		return [ btn(_('Enable link'), 'on', 'cbi-button-apply') ];
+	if (state == 'clients')
+		return [ btn(_('Enable clients'), 'on', 'cbi-button-apply'), ' ', linkOff ];
+	return [ btn(_('Disable clients'), 'clients-off', 'cbi-button-reset'), ' ', linkOff ];
+}
+
+function offSaid(gw, state) {
+	if (state == 'link') return _('Switched off here: the link and its jumps, so %s\'s devices get no exit and the router isn\'t reached through %s. It stays off through reboots.').format(gw, gw);
+	if (state == 'clients') return _('Switched off here: the jumps, so %s\'s devices get no exit (the gateway blocks them); the link stays up. It stays off through reboots.').format(gw);
+	return '';
+}
+
 // One gateway: its link (this router's own connection to it), then the jumps inside it
-// (how the gateway's devices get in, each for one purpose).
-function gatewaySection(gw, ifs, s) {
+// (how the gateway's devices get in, each for one purpose), and its switches.
+function gatewaySection(gw, ifs, s, run) {
 	var link = ifs.filter(function(l) { return l.kind == 'link'; })[0],
 	    jumps = ifs.filter(function(l) { return l.kind != 'link'; });
 	var titles = E('tr', { 'class': 'tr table-titles' }, [
@@ -116,24 +147,27 @@ function gatewaySection(gw, ifs, s) {
 			E('td', { 'class': 'td' }, idle ? '' : statsCell(s.stats[l.name], true)), E('td', { 'class': 'td' }, role[1])
 		]));
 	});
+	var state = s.off[gw] || 'on';
 	return E('div', { 'class': 'cbi-section' }, [
-		E('h3', link ? '%s \u2014 %s'.format(gw, link.peer) : gw),
+		E('h3', (link ? '%s \u2014 %s'.format(gw, link.peer) : gw) + (state == 'link' ? _(' (link off)') : state == 'clients' ? _(' (clients off)') : '')),
 		E('div', { 'class': 'cbi-section-descr' }, jumps.length
 			? _('The link is this router\'s own connection to %s. The jumps ride inside it: each is a way in for %s\'s devices, for one purpose (their configs pick it).').format(gw, gw)
 			: _('The link is this router\'s own connection to %s.').format(gw)),
-		E('table', { 'class': 'table' }, rows)
+		state != 'on' ? E('p', E('strong', offSaid(gw, state))) : '',
+		E('table', { 'class': 'table' }, rows),
+		link ? E('div', { 'class': 'cbi-page-actions' }, gatewayButtons(gw, state, run)) : ''
 	]);
 }
 
 // The interfaces grouped by gateway (the name after wgpk*_), in the order first seen.
-function gateways(s) {
+function gateways(s, run) {
 	var order = [], by = {};
 	s.links.forEach(function(l) {
 		var gw = l.name.substr(l.name.indexOf('_') + 1);
 		if (!by[gw]) { by[gw] = []; order.push(gw); }
 		by[gw].push(l);
 	});
-	return order.map(function(gw) { return gatewaySection(gw, by[gw], s); });
+	return order.map(function(gw) { return gatewaySection(gw, by[gw], s, run); });
 }
 
 function row(label, value) {
@@ -169,7 +203,7 @@ return view.extend({
 	render: function(s) {
 		var on = s.RUNNING == 'yes', boot = s.ENABLED == 'yes', uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', wanlan = s.PORT == 'wanlan', self = this;
 
-		var links = s.links.length ? gateways(s)
+		var links = s.links.length ? gateways(s, function(cmd, args, wait) { return self.run(cmd, args, wait); })
 			: [ E('div', { 'class': 'cbi-section' }, [ E('h3', _('Gateways')), E('p', _('No links yet: tpk-ctl <puck> gateway add <gateway>')) ]) ];
 
 		var buttons = E('div', { 'class': 'cbi-page-actions' }, [
@@ -200,7 +234,7 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('Tunnel Puck')),
-			E('div', { 'class': 'cbi-map-descr' }, _('This router as a tunnel-puck: a residential exit for a WireGuard gateway\'s clients. Set up and changed with tpk-ctl from your computer; here, on and off and the port.')),
+			E('div', { 'class': 'cbi-map-descr' }, _('This router as a tunnel-puck: a residential exit for a WireGuard gateway\'s clients. Set up and changed with tpk-ctl from your computer; here, on and off (all of it below, or one gateway\'s link or clients in its section) and the port.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('table', { 'class': 'table' }, [
 					row(_('Tunnel Puck'), on ? _('on') : _('off')),

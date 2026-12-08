@@ -1,0 +1,81 @@
+#!/bin/sh
+# tunnel-puck-gateway: one gateway's link, or only its clients, off or back on, on an
+# OpenWrt puck; kept across reboots. Installed as /usr/local/sbin/tunnel-puck-gateway by
+# bin/tpk-ctl; run by LuCI's Tunnel Puck page, and asked by the tunnel-puck service, its
+# hotplug hook and puck-openwrt.sh before they bring an interface up.
+#
+#   tunnel-puck-gateway <gateway> link-off     the link and its jumps down: the gateway's
+#                                              clients get no exit, and the puck isn't
+#                                              reached through that gateway
+#   tunnel-puck-gateway <gateway> clients-off  its jumps down, the link up: the clients get
+#                                              no exit (the gateway fails closed), the puck
+#                                              is still reached through it
+#   tunnel-puck-gateway <gateway> on           both back
+#   tunnel-puck-gateway held <interface>       exit 0, and why on stdout, when it stays down
+#
+# A gateway's state is /etc/tunnel-puck/off/<gateway> ("link" or "clients"; none: on).
+# tunnel-puck as a whole being off (/var/run/tunnel-puck.stopped, until the next start or
+# reboot) holds every interface down whatever this says.
+OFF=/etc/tunnel-puck/off
+STOPPED=/var/run/tunnel-puck.stopped
+WG=/etc/wireguard
+
+usage() {
+    echo "usage: tunnel-puck-gateway <gateway> on|link-off|clients-off, or held <interface>" >&2
+    exit 2
+}
+
+gw_of() { echo "${1#*_}"; }                  # wgpke_dengar -> dengar
+state() { cat "$OFF/$1" 2>/dev/null || echo on; }
+is_up() { ubus call "network.interface.$1" status 2>/dev/null | grep -q '"up": true'; }
+
+# The gateway's interfaces, the link (wgpk_<gw>) first: it sorts ahead of the jumps.
+ifs_of() {
+    for f in "$WG"/wgpk*.conf; do
+        [ -e "$f" ] || continue
+        i=$(basename "$f" .conf)
+        [ "$(gw_of "$i")" != "$1" ] || echo "$i"
+    done
+}
+
+held() {
+    [ ! -e "$STOPPED" ] || { echo "tunnel-puck is off (Start in LuCI, or tpk-ctl, brings it up)"; return 0; }
+    hg=$(gw_of "$1")
+    case "$(state "$hg")" in
+        link) echo "$hg's link is off (the Tunnel Puck page, or tunnel-puck-gateway $hg on, brings it back)"; return 0 ;;
+        clients) case "$1" in
+                     wgpk_*) return 1 ;;
+                     *) echo "$hg's clients are off (the Tunnel Puck page, or tunnel-puck-gateway $hg on, brings them back)"; return 0 ;;
+                 esac ;;
+    esac
+    return 1
+}
+
+case "$1" in
+    held)
+        [ -n "$2" ] || usage
+        held "$2" ;;
+    ''|*[!a-z0-9-]*)
+        usage ;;                             # a gateway's name: never a path
+    *)
+        gw=$1
+        [ -e "$WG/wgpk_$gw.conf" ] || { echo "no gateway $gw on this puck (no link wgpk_$gw)" >&2; exit 1; }
+        case "$2" in
+            on) rm -f "$OFF/$gw" ;;
+            link-off) mkdir -p "$OFF" && echo link > "$OFF/$gw" ;;
+            clients-off) mkdir -p "$OFF" && echo clients > "$OFF/$gw" ;;
+            *) usage ;;
+        esac
+        for i in $(ifs_of "$gw"); do
+            if held "$i" >/dev/null; then is_up "$i" && ifdown "$i"
+            else is_up "$i" || ifup "$i"; fi
+        done
+        case "$(state "$gw")" in
+            on) said="$gw: on" ;;
+            link) said="$gw: link off" ;;
+            clients) said="$gw: clients off, the link up" ;;
+        esac
+        [ ! -e "$STOPPED" ] || said="$said (tunnel-puck is off: it applies when it starts)"
+        logger -t tunnel-puck "$said"
+        echo "$said" ;;
+esac

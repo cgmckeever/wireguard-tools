@@ -47,7 +47,7 @@ def test_puck_sh_calls_only_listed_targets():
 
 
 @pytest.mark.parametrize("script", ["ids.sh", "puck-lib.sh", *TARGETS, "puck.sh", "tunnel-puck-exit",
-                                    "luci/tunnel-puck-status"])
+                                    "tunnel-puck-gateway", "luci/tunnel-puck-status"])
 def test_parses(script):
     r = subprocess.run(["sh", "-n", str(SCRIPTS / script)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr

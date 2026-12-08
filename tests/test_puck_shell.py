@@ -439,3 +439,117 @@ def test_openwrt_puck_has_the_https_steps(puck):
     assert rc == 0 and out.startswith("https: on ("), err
     rc, _, err = puck.step("https-off")
     assert rc == 0 and puck.get("uhttpd.main.listen_https") is None, err
+
+
+# --- one gateway's link or clients off (tunnel-puck-gateway), kept through reboots ---
+
+GW = "/usr/local/sbin/tunnel-puck-gateway"
+
+
+def gw_puck(puck: Puck) -> Puck:
+    """Two gateways, each a link and a jump, all up, and the helper installed as tpk-ctl does."""
+    for i in ("wgpk_bossk", "wgpke_bossk", "wgpk_dengar", "wgpke_dengar"):
+        puck.write(f"etc/wireguard/{i}.conf", "[Interface]\n")
+    puck.up("wgpk_bossk", "wgpke_bossk", "wgpk_dengar", "wgpke_dengar")
+    puck.write(GW[1:], rooted((TPK / "tunnel-puck-gateway").read_text(), puck.root), 0o755)
+    return puck
+
+
+def gw(puck: Puck, *args: str):
+    return puck._run([*SHELL, str(puck.root / GW[1:]), *args])
+
+
+def ups(puck: Puck):
+    return sorted(i for i in ("wgpk_bossk", "wgpke_bossk", "wgpk_dengar", "wgpke_dengar") if puck.is_up(i))
+
+
+def test_clients_off_takes_the_jumps_down_and_keeps_the_link_and_the_other_gateway(puck):
+    gw_puck(puck)
+    rc, out, err = gw(puck, "bossk", "clients-off")
+    assert rc == 0, err
+    assert out.strip() == "bossk: clients off, the link up"
+    assert ups(puck) == ["wgpk_bossk", "wgpk_dengar", "wgpke_dengar"]
+    assert puck.file("etc/tunnel-puck/off/bossk") == "clients\n"        # in /etc: through reboots
+
+
+def test_link_off_takes_the_link_and_its_jumps_down_and_on_brings_both_back(puck):
+    gw_puck(puck)
+    assert gw(puck, "bossk", "link-off")[0] == 0
+    assert ups(puck) == ["wgpk_dengar", "wgpke_dengar"]
+    assert puck.file("etc/tunnel-puck/off/bossk") == "link\n"
+    rc, out, _ = gw(puck, "bossk", "on")
+    assert rc == 0 and out.strip() == "bossk: on"
+    assert ups(puck) == ["wgpk_bossk", "wgpk_dengar", "wgpke_bossk", "wgpke_dengar"]
+    assert puck.file("etc/tunnel-puck/off/bossk") is None
+
+
+def test_held_says_which_stay_down_and_why(puck):
+    gw_puck(puck)
+    gw(puck, "bossk", "clients-off")
+    rc, out, _ = gw(puck, "held", "wgpke_bossk")
+    assert rc == 0 and "bossk's clients are off" in out
+    assert gw(puck, "held", "wgpk_bossk")[0] == 1          # the link stays up
+    assert gw(puck, "held", "wgpke_dengar")[0] == 1
+    puck.write("var/run/tunnel-puck.stopped", "")          # all of tunnel-puck off holds every one
+    rc, out, _ = gw(puck, "held", "wgpke_dengar")
+    assert rc == 0 and "tunnel-puck is off" in out
+
+
+@pytest.mark.parametrize("args", [("ig88", "link-off"), ("../etc", "on"), ("bossk", "sideways"), ()])
+def test_an_unknown_gateway_a_path_or_a_bad_word_is_refused_and_changes_nothing(puck, args):
+    gw_puck(puck)
+    rc, _, _ = gw(puck, *args)
+    assert rc != 0
+    assert ups(puck) == ["wgpk_bossk", "wgpk_dengar", "wgpke_bossk", "wgpke_dengar"]
+    assert not (puck.root / "etc/tunnel-puck/off").exists()
+
+
+def init_script(puck: Puck) -> Path:
+    text = (TPK / "puck-openwrt.sh").read_text()
+    start = text.index("put 755 /etc/init.d/tunnel-puck <<'EOF'\n") + len("put 755 /etc/init.d/tunnel-puck <<'EOF'\n")
+    body = text[start:text.index("\nEOF\n", start) + 1]
+    return puck.write("etc/init.d/tunnel-puck", rooted(body, puck.root), 0o755)
+
+
+def test_the_service_start_and_the_hotplug_hook_leave_a_switched_off_gateway_down(puck):
+    """After a reboot (the service's start) or an uplink coming up (the hook), the gateway
+    switched off stays as it was set; the other comes up."""
+    gw_puck(puck)
+    gw(puck, "bossk", "link-off")
+    gw(puck, "dengar", "clients-off")
+    for i in ("wgpk_dengar", "wgpk_bossk", "wgpke_bossk", "wgpke_dengar"):
+        (puck.root / "state" / "up" / i).unlink(missing_ok=True)     # a reboot: everything down
+    init = init_script(puck)
+    rc, _, err = puck._run([*SHELL, "-c", f'. "{init}"; start'])
+    assert rc == 0, err
+    assert ups(puck) == ["wgpk_dengar"]
+    puck.write("etc/rc.d/tunnel-puck", "")                  # enabled, as the hook checks
+    puck.write(EXIT[1:], "#!/bin/sh\n", 0o755)
+    h = puck.write("etc/hotplug.d/iface/90-tunnel-puck", rooted(hook("puck-openwrt.sh", "HOTPLUG"), puck.root), 0o755)
+    (puck.root / "state" / "up" / "wgpk_dengar").unlink()
+    rc, _, err = puck._run([*SHELL, str(h)], extra={"INTERFACE": "wwan", "ACTION": "ifup"})
+    assert rc == 0, err
+    assert ups(puck) == ["wgpk_dengar"]
+
+
+def test_a_jump_made_while_its_gateways_clients_are_off_stays_down_and_says_why(puck):
+    gw_puck(puck)
+    gw(puck, "bossk", "clients-off")
+    (puck.root / "etc/wireguard/wgpke_bossk.conf").unlink()
+    rc, _, err = puck.step("jump", "main")
+    assert rc == 0, err
+    assert "ifup wgpke_bossk" not in puck.calls()
+    assert "wgpke_bossk stays down: bossk's clients are off" in err
+
+
+def test_status_says_each_gateways_switch(tmp_path):
+    root = tmp_path / "box"
+    for i in ("wgpk_bossk", "wgpk_dengar", "wgpke_dengar"):
+        (root / "etc/wireguard").mkdir(parents=True, exist_ok=True)
+        (root / "etc/wireguard" / f"{i}.conf").write_text("[Interface]\n")
+    (root / "etc/tunnel-puck/off").mkdir(parents=True)
+    (root / "etc/tunnel-puck/off/dengar").write_text("clients\n")
+    text = (TPK / "luci" / "tunnel-puck-status").read_text()
+    part = text[text.index("for f in /etc/wireguard/wgpk_*.conf"):text.index("[ ! -e /var/run/tunnel-puck.stopped ]")]
+    r = subprocess.run(["sh", "-c", part.replace("/etc/", f"{root}/etc/")], capture_output=True, text=True)
+    assert r.stdout.splitlines() == ["GATEWAY bossk on", "GATEWAY dengar clients"], r.stderr

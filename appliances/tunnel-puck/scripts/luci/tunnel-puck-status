@@ -1,7 +1,9 @@
 #!/bin/sh
 # tunnel-puck-status: what LuCI's tunnel-puck page shows, as lines: KEY=value, then one
 # "LINK <interface> <up|down> <seconds since its handshake, or none> <link|jump> <peer>"
-# per interface, each followed by its STATS line, and a jump's by its ROLE line. Installed as /usr/local/sbin/tunnel-puck-status
+# per interface, each followed by its STATS line, and a jump's by its ROLE line; then
+# "GATEWAY <gateway> <on|link|clients>" per link, what tunnel-puck-gateway has it at (link:
+# its link off; clients: its jumps off). Installed as /usr/local/sbin/tunnel-puck-status
 # by bin/tpk-ctl. Reads only.
 # owrt_wifi_state: the Wi-Fi uplink as Travelmate reports it (TRM_SSID=, TRM_STATE=),
 # openwrt-lib.sh's, its one home, put in here when tpk-ctl installs this:
@@ -39,6 +41,11 @@ for f in /etc/wireguard/wgpk*.conf; do
     echo "LINK $i $up $age $kind ${peer:--}"
     stats "$i"
     [ "$kind" = link ] || role "$i" "$f"
+done
+for f in /etc/wireguard/wgpk_*.conf; do
+    [ -e "$f" ] || continue
+    g=$(basename "$f" .conf); g=${g#wgpk_}
+    echo "GATEWAY $g $(cat "/etc/tunnel-puck/off/$g" 2>/dev/null || echo on)"
 done
 [ ! -e /var/run/tunnel-puck.stopped ] || running=no
 echo "RUNNING=$running"
