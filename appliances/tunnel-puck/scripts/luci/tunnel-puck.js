@@ -13,11 +13,13 @@ var STATUS = '/usr/local/sbin/tunnel-puck-status',
 
 function readStatus() {
 	return fs.exec(STATUS).then(function(r) {
-		var s = { links: [], stats: {} };
+		var s = { links: [], stats: {}, roles: {} };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
 			if (f[0] == 'STATS')
 				s.stats[f[1]] = { rx: f[2], tx: f[3], uptime: f[4], addr: f[5] };
+			else if (f[0] == 'ROLE')
+				s.roles[f[1]] = { mode: f[2], map: f[3], net: f[4] };
 			else if (f[0] == 'LINK')
 				s.links.push({ name: f[1], up: f[2], age: f[3], kind: f[4], peer: f.slice(5).join(' ') });
 			else if (line.indexOf('=') > 0)
@@ -64,6 +66,69 @@ function ago(age) {
 	return Math.floor(n / 3600) + 'h ' + _('ago');
 }
 
+// What a jump is for, from its ROLE line (the mode its PostUp gives tunnel-puck-exit): a
+// name, and what the gateway's devices reach through it. The letter in its interface
+// name says the same (wgpke_, wgpka_, wgpkl_, wgpkp_).
+function lanAs(r) {
+	if (r.net == '-') return r.map != '-' ? _('a LAN, as %s (none now)').format(r.map) : _('a LAN (none now)');
+	return r.map != '-' ? _('%s, as %s').format(r.net, r.map) : r.net;
+}
+
+function jumpRole(r) {
+	switch (r ? r.mode : '') {
+	case 'egress':     return [ _('Internet exit'), _('the internet, from this router\'s uplink') ];
+	case 'egress+lan': return [ _('Internet exit + uplink LAN'), _('the internet, and the uplink\'s LAN: %s').format(lanAs(r)) ];
+	case 'lan':        return [ _('Uplink LAN only'), _('the uplink\'s LAN: %s (no internet)').format(lanAs(r)) ];
+	case 'puck':       return [ _('This router\'s own LAN'), _('its LAN: %s (no internet)').format(lanAs(r)) ];
+	default:           return [ _('A jump'), '' ];
+	}
+}
+
+// One gateway: its link (this router's own connection to it), then the jumps inside it
+// (how the gateway's devices get in, each for one purpose).
+function gatewaySection(gw, ifs, s) {
+	var link = ifs.filter(function(l) { return l.kind == 'link'; })[0],
+	    jumps = ifs.filter(function(l) { return l.kind != 'link'; });
+	var titles = E('tr', { 'class': 'tr table-titles' }, [
+		E('th', { 'class': 'th' }, _('What')), E('th', { 'class': 'th' }, _('Interface')),
+		E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')),
+		E('th', { 'class': 'th' }, _('Traffic')), E('th', { 'class': 'th' }, _('Reaches'))
+	]);
+	var rows = [ titles ];
+	if (link)
+		rows.push(E('tr', { 'class': 'tr' }, [
+			E('td', { 'class': 'td' }, E('strong', _('The link'))), E('td', { 'class': 'td' }, link.name),
+			E('td', { 'class': 'td' }, link.up), E('td', { 'class': 'td' }, ago(link.age)),
+			E('td', { 'class': 'td' }, statsCell(s.stats[link.name])), E('td', { 'class': 'td' }, _('the gateway, %s').format(link.peer))
+		]));
+	jumps.forEach(function(l) {
+		var role = jumpRole(s.roles[l.name]), idle = l.age == 'none';
+		rows.push(E('tr', { 'class': 'tr' }, [
+			E('td', { 'class': 'td' }, '\u00a0\u00a0' + role[0]), E('td', { 'class': 'td' }, l.name),
+			E('td', { 'class': 'td' }, l.up), E('td', { 'class': 'td' }, idle ? _('idle: no device using it') : ago(l.age)),
+			E('td', { 'class': 'td' }, idle ? '' : statsCell(s.stats[l.name])), E('td', { 'class': 'td' }, role[1])
+		]));
+	});
+	return E('div', { 'class': 'cbi-section' }, [
+		E('h3', link ? '%s \u2014 %s'.format(gw, link.peer) : gw),
+		E('div', { 'class': 'cbi-section-descr' }, jumps.length
+			? _('The link is this router\'s own connection to %s. The jumps ride inside it: each is a way in for %s\'s devices, for one purpose (their configs pick it).').format(gw, gw)
+			: _('The link is this router\'s own connection to %s.').format(gw)),
+		E('table', { 'class': 'table' }, rows)
+	]);
+}
+
+// The interfaces grouped by gateway (the name after wgpk*_), in the order first seen.
+function gateways(s) {
+	var order = [], by = {};
+	s.links.forEach(function(l) {
+		var gw = l.name.substr(l.name.indexOf('_') + 1);
+		if (!by[gw]) { by[gw] = []; order.push(gw); }
+		by[gw].push(l);
+	});
+	return order.map(function(gw) { return gatewaySection(gw, by[gw], s); });
+}
+
 function row(label, value) {
 	return E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, label), E('td', { 'class': 'td left' }, value) ]);
 }
@@ -97,20 +162,8 @@ return view.extend({
 	render: function(s) {
 		var on = s.RUNNING == 'yes', boot = s.ENABLED == 'yes', uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', wanlan = s.PORT == 'wanlan', self = this;
 
-		var links = E('table', { 'class': 'table' }, [
-			E('tr', { 'class': 'tr table-titles' }, [
-				E('th', { 'class': 'th' }, _('Interface')), E('th', { 'class': 'th' }, _('What')),
-				E('th', { 'class': 'th' }, _('State')), E('th', { 'class': 'th' }, _('Last handshake')),
-				E('th', { 'class': 'th' }, _('Traffic')), E('th', { 'class': 'th' }, _('Other end'))
-			])
-		].concat(s.links.length ? s.links.map(function(l) {
-			return E('tr', { 'class': 'tr' }, [
-				E('td', { 'class': 'td' }, l.name),
-				E('td', { 'class': 'td' }, l.kind == 'link' ? _('the link to a gateway') : _('a jump (the gateway\'s way in)')),
-				E('td', { 'class': 'td' }, l.up), E('td', { 'class': 'td' }, ago(l.age)),
-				E('td', { 'class': 'td' }, statsCell(s.stats[l.name])), E('td', { 'class': 'td' }, l.peer)
-			]);
-		}) : [ E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td', 'colspan': 6 }, _('No links yet: tpk-ctl <puck> gateway add <gateway>')) ]) ]));
+		var links = s.links.length ? gateways(s)
+			: [ E('div', { 'class': 'cbi-section' }, [ E('h3', _('Gateways')), E('p', _('No links yet: tpk-ctl <puck> gateway add <gateway>')) ]) ];
 
 		var buttons = E('div', { 'class': 'cbi-page-actions' }, [
 			E('button', {
@@ -151,10 +204,8 @@ return view.extend({
 					row(_('Uplink now'), s.UPLINK || _('none')),
 					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
 				])
-			]),
-			E('div', { 'class': 'cbi-section' }, [ E('h3', _('Links and jumps')), links ]),
-			buttons
-		]);
+			])
+		].concat(links, [ buttons ]));
 	},
 
 	handleSave: null,

@@ -69,3 +69,25 @@ def test_tunnel_puck_status_as_installed_has_the_wifi_state():
     assert text.rstrip().endswith("owrt_wifi_state")
     r = subprocess.run(["sh", "-n"], input=text, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+UP = "PostUp = /usr/local/sbin/tunnel-puck-exit up %i "
+
+
+@pytest.mark.parametrize("postup, want", [
+    (UP + "puck 192.168.101.0/24\n", "ROLE wgpkp_x puck 192.168.101.0/24 -"),
+    (UP + "egress+lan 10.100.0.0/24\n", "ROLE wgpka_x egress+lan 10.100.0.0/24 -"),
+    (UP + "egress\n", "ROLE wgpke_x egress - -"),
+    ("", "ROLE wgpke_x egress - -"),      # none written yet: egress, as tunnel-puck-exit takes it
+])
+def test_tunnel_puck_status_says_what_a_jump_is_for(tmp_path, postup, want):
+    """The page names a jump by its ROLE line: the mode and map in its PostUp (no
+    tunnel-puck-exit here, so no LAN: -)."""
+    text = (SCRIPTS / "luci" / "tunnel-puck-status").read_text()
+    role = text[text.index("role() {"):]
+    role = role[:role.index("\n}\n") + 3]
+    conf = tmp_path / "x.conf"
+    conf.write_text("[Interface]\n" + postup)
+    name = want.split()[1]
+    r = subprocess.run(["sh", "-c", role + f'role {name} "{conf}"'], capture_output=True, text=True)
+    assert r.stdout.strip() == want, r.stderr
