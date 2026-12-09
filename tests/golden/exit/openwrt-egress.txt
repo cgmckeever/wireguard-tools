@@ -64,6 +64,7 @@ nft -f -
 nft add element inet tunnel_puck dnsmaps { wgpke_bossk : jump d_wgpke_bossk }
 --- nft -f
 flush chain inet tunnel_puck x_wgpke_bossk
+add rule inet tunnel_puck x_wgpke_bossk meta l4proto { tcp, udp } th dport 53 reject
 add rule inet tunnel_puck x_wgpke_bossk ip daddr { 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 } drop
 add rule inet tunnel_puck x_wgpke_bossk oifname != "phy0-sta0" drop
 add rule inet tunnel_puck x_wgpke_bossk accept
@@ -141,6 +142,7 @@ nft -f -
 nft add element inet tunnel_puck dnsmaps { wgpke_bossk : jump d_wgpke_bossk }
 --- nft -f
 flush chain inet tunnel_puck x_wgpke_bossk
+add rule inet tunnel_puck x_wgpke_bossk meta l4proto { tcp, udp } th dport 53 reject
 add rule inet tunnel_puck x_wgpke_bossk ip daddr { 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 } drop
 add rule inet tunnel_puck x_wgpke_bossk oifname != "phy0-sta0" drop
 add rule inet tunnel_puck x_wgpke_bossk accept
@@ -226,6 +228,7 @@ nft -f -
 nft add element inet tunnel_puck dnsmaps { wgpke_bossk : jump d_wgpke_bossk }
 --- nft -f
 flush chain inet tunnel_puck x_wgpke_bossk
+add rule inet tunnel_puck x_wgpke_bossk meta l4proto { tcp, udp } th dport 53 reject
 add rule inet tunnel_puck x_wgpke_bossk ip daddr { 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 } drop
 add rule inet tunnel_puck x_wgpke_bossk oifname != "eth1" drop
 add rule inet tunnel_puck x_wgpke_bossk accept

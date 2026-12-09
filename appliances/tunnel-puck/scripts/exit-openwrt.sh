@@ -75,6 +75,10 @@ rules_up() {
     nft add chain $NFT_TABLE "$c"
     {
         echo "flush chain $NFT_TABLE $c"
+        # Puck DNS on: what's forwarded to port 53 is a lookup that began before it (conntrack
+        # keeps a flow's first way: new ones are redirected above). Rejected, the device asks
+        # again at once, from a new port, and that one is redirected.
+        [ "${8:--}" != on ] || echo "add rule $NFT_TABLE $c meta l4proto { tcp, udp } th dport 53 reject"
         [ "$4" = - ] || echo "add rule $NFT_TABLE $c oifname \"$2\" ip daddr $4 accept"
         if [ "$3" = lan ] || [ "$3" = puck ]; then
             echo "add rule $NFT_TABLE $c drop"
@@ -92,7 +96,8 @@ rules_up() {
         echo "flush chain $NFT_TABLE $i"
         echo "add rule $NFT_TABLE $i ct state established,related accept"
         [ "$7" = - ] || echo "add rule $NFT_TABLE $i ip daddr $7 accept"
-        [ "${8:--}" != on ] || echo "add rule $NFT_TABLE $i meta l4proto { tcp, udp } th dport 53 accept"   # the redirected DNS
+        # The redirected DNS; off too, for lookups redirected before it went off (as above).
+        [ "${8:--}" = - ] || echo "add rule $NFT_TABLE $i meta l4proto { tcp, udp } th dport 53 accept"
         echo "add rule $NFT_TABLE $i drop"
     } | nft -f -
     nft add element $NFT_TABLE inputs "{ $1 : jump $i }"

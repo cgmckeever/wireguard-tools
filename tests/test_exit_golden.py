@@ -177,10 +177,16 @@ def test_puck_dns_on_by_default_and_switched_both_ways_moving_the_exits_up(tmp_p
     puck, run = dns_puck(tmp_path, "openwrt")
     state = lambda: puck.file("run/tunnel-puck-exit.wgpke_bossk").split()[-1]      # noqa: E731
     assert run("dns")[1] == "DNS=on\n" and state() == "on"
+    # On: a lookup still forwarded (begun before) is rejected, so the device asks anew.
+    assert "x_wgpke_bossk meta l4proto { tcp, udp } th dport 53 reject" in puck.file("nft.in")
+    (puck.root / "nft.in").write_text("")
     rc, out, err = run("dns", "off")
     assert rc == 0 and out == "DNS=off\n", err
     assert puck.file("etc/tunnel-puck/dns") == "off\n" and state() == "off"
     assert "nft delete chain inet tunnel_puck d_wgpke_bossk" in puck.calls()
+    # Off: nothing rejected; the puck still answers what was redirected before.
+    rules = puck.file("nft.in")
+    assert "dport 53 reject" not in rules and "i_wgpke_bossk meta l4proto { tcp, udp } th dport 53 accept" in rules
     rc, out, _ = run("dns", "on")
     assert out == "DNS=on\n" and state() == "on"
     assert "nft add element inet tunnel_puck dnsmaps { wgpke_bossk : jump d_wgpke_bossk }" in puck.calls()
