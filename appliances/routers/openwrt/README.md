@@ -11,9 +11,37 @@ through your own server or Cloudflare WARP is the case it's for.
 This folder also holds the OpenWrt code that [tunnel-puck](../../tunnel-puck/README.md)
 shares with it: `scripts/openwrt-lib.sh`.
 
+## What You Need
+
+- OpenWrt 22.03 or later (fw4), root ssh with your key. `init` installs what's
+  missing on a bare one: WireGuard; with a `wifi.conf` (`new --wifi`, before `init`),
+  Travelmate and curl too; with LuCI, its pages for them. A fresh router with no uplink
+  (nothing in its wan port) joins the first network in `wifi.conf` by itself first, to
+  download them; `wifi sync` then hands the Wi-Fi to Travelmate.
+- Configs for the router: `wrt-ctl <router> add <server>`, or any already in its
+  device folder (from wgt-ctl, or a provider's like Proton's).
+- This repository on your computer, with `python3` and `ssh`.
+
+## Steps
+
+From the checkout's top folder:
+
+```sh
+bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/appliances/fruitsalad-tm/router/router.conf
+bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
+bin/wrt-ctl fruitsalad-tm init                 # hostname (its folder's name), packages; the network restarts once for WireGuard
+bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); it syncs:
+                                               # the device's configs become its tunnels (sync again after a server changes them)
+bin/wrt-ctl fruitsalad-tm use wg_dengar_wpchi  # the LAN goes out through it
+bin/wrt-ctl fruitsalad-tm killswitch on        # and only through a tunnel
+```
+
+The router's name is its device name in the store. With only one router set up,
+it can be left out (`WRT_ROUTER=<router>` picks the default with several).
+
 ## Day to Day
 
-Once the router is set up ([Steps](#steps)), from the repository's top
+Once the router is set up ([Steps](#steps) above), from the repository's top
 (`bin/wrt-ctl <router> …`, or without the name while there's one router):
 
 - **How is it?** `status`: each tunnel with its path (LAN → dengar → Proton Chicago, IL
@@ -39,6 +67,45 @@ Once the router is set up ([Steps](#steps)), from the repository's top
   (what it broadcasts), then `wifi sync` or `ap sync`; `wifi add <name>` (`--open` for no
   password). [Appliances](../../README.md#in-the-store) has both files.
 - **Something feels off:** `check` (reads only: what's there, what would clash).
+
+## In LuCI
+
+- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch, the uplink, and
+  the Wi-Fi uplink Travelmate reports (Services > Tunnel Puck shows the same two).
+  - **Each tunnel's row:** its path, state, last handshake and traffic (received, sent,
+    how long it's been up, its address, as Network > Interfaces shows them).
+  - **The path:** the server, its jump by its label and code, WARP, so a jump's
+    [label](../../../README.md#jumps) is best its provider then its place; a provider's
+    own config by its file's name; the config's name when you point at it:
+    - LAN → bossk → WARP
+    - LAN → dengar → Proton Chicago, IL (chi-us) → WARP
+    - LAN → proton (chicago-US-IL-802)
+  - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down; a full
+    one turns the kill switch on, a split one holds it off.
+  - **Stop:** on the one that's up. No tunnel is up after; with the kill switch on, the
+    LAN has no internet, and the kill switch row says so.
+  - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
+    is not required through WireGuard. While a split tunnel is in use, or there are no
+    tunnels, there's no button: it says **not used** (above), and a full tunnel's **Start**
+    turns it on.
+  - **Split or full:** under each tunnel's path: **Split: only … through it** (the rest
+    straight out) or **Full: all traffic through it**.
+  - **Switch tunnels here, not under Network > Interfaces:** starting one there doesn't
+    take the others down, and the router loses track of the one in use.
+  - **Errors:** a command that fails stays on the page in red, with what the router said.
+- **The page's Stop and Startup's Stop differ.** The page's **Stop** (`use none`) forgets
+  the tunnel: none comes up at boot, or with Startup's Start, until a **Start** on the page.
+  Startup's **Stop** (`wrt down`) keeps it: the page then shows **Start** on it, and Startup's
+  Start or a reboot brings it back.
+- **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
+  every tunnel down until Start or the page's Start, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
+  Stop off; it shows Enabled while it's on, and keeps its state across reboots. While it's
+  held off, with no tunnels or a split tunnel in use, it shows Disabled even when set on,
+  and Start only records the choice).
+
+Both run the helper `wrt-ctl` installs on the router, `/usr/local/sbin/wrt`, which is
+also what `use`, `killswitch` and `status` run. After installing, log out of LuCI
+and back in: a new page shows from the next login.
 
 ## How It Works
 
@@ -142,72 +209,71 @@ bin/wrt-ctl mcnugget use wg_dengar
 What to list, and the other ways to set it: the main README's
 [Split tunnels](../../../README.md#split-tunnels).
 
-## What You Need
+## A Router That's Also a Tunnel Puck
 
-- OpenWrt 22.03 or later (fw4), root ssh with your key. `init` installs what's
-  missing on a bare one: WireGuard; with a `wifi.conf` (`new --wifi`, before `init`),
-  Travelmate and curl too; with LuCI, its pages for them. A fresh router with no uplink
-  (nothing in its wan port) joins the first network in `wifi.conf` by itself first, to
-  download them; `wifi sync` then hands the Wi-Fi to Travelmate.
-- Configs for the router: `wrt-ctl <router> add <server>`, or any already in its
-  device folder (from wgt-ctl, or a provider's like Proton's).
-- This repository on your computer, with `python3` and `ssh`.
+One OpenWrt router can be both: a wrt router (its LAN through a tunnel, with the kill
+switch) and a [tunnel-puck](../../tunnel-puck/README.md) (a gateway's clients exit from
+its network). Tested on a GL.iNet GL-AR300M16 with both, and a Raspberry Pi puck on its
+LAN. They keep out of each other's way:
 
-## Steps
+- **wrt's tunnels and kill switch are for the LAN's traffic only** ("all traffic" on
+  the page means the LAN's). The puck's link and jumps are the router's own traffic,
+  so they go out the uplink whatever wrt does: with a wrt tunnel up, or the kill
+  switch on with none, the puck's clients still exit from the router's own network.
+- **A puck on the LAN** (a Pi plugged into the router) is a LAN device like any other:
+  with a tunnel up, its clients exit where that tunnel does; with the kill switch on
+  and no tunnel, it has no internet (its link goes down too).
+- **One box, one folder:** its name (a puck goes by a short one on its links when it's
+  over 10 characters, `PUCK_NAME`), and its
+  one Wi-Fi list, are the box's ([appliances](../../README.md)); every uplink is in the
+  wan zone ([the shared code](#the-shared-code)), so either serves both.
+- **Either order:** `tpk-ctl <box> init` and `gateway add`, or `wrt-ctl <box> init` and
+  `sync`, first; each keeps to its own sections (`tpk_*`, `wr_*`), the Wi-Fi is the box's
+  (`owrt_*`, the same from either), and a step of one leaves the other's, and the box's own
+  lan and wan zones, as they were (`tests/test_puck_shell.py` runs both on one box). One
+  `init` is enough for WireGuard's network restart; do it before a tunnel carries anything.
+- **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
+- **Ethernet:** the port is the box's, like the Wi-Fi: `port` of either tool (or either
+  page's button) moves it, to the same result. On a two-port router, `port lan` makes the
+  wan port a second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again.
 
-From the checkout's top folder:
+## Other WireGuard Interfaces on the Router
 
-```sh
-bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/appliances/fruitsalad-tm/router/router.conf
-bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
-bin/wrt-ctl fruitsalad-tm init                 # hostname (its folder's name), packages; the network restarts once for WireGuard
-bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); it syncs:
-                                               # the device's configs become its tunnels (sync again after a server changes them)
-bin/wrt-ctl fruitsalad-tm use wg_dengar_wpchi  # the LAN goes out through it
-bin/wrt-ctl fruitsalad-tm killswitch on        # and only through a tunnel
-```
+wrt runs one of its own tunnels at a time, and keeps its hands off the rest, with one
+exception: another WireGuard interface that **takes the default route** (a hand-made
+VPN: a peer with the whole internet, `0.0.0.0/0`, `::/0` or the halves `0.0.0.0/1` and
+`128.0.0.0/1`, and its routes allowed; not one routing into a table of its own, or a
+disabled peer). `check` reports it the same way. Left up, it pulls the
+router's own traffic, and wrt's tunnels with it, into that VPN.
 
-The router's name is its device name in the store. With only one router set up,
-it can be left out (`WRT_ROUTER=<router>` picks the default with several).
+- **Whenever a wrt tunnel comes up**, such an interface goes down first: on **Start**
+  (the page; `wrt-ctl <router> use <tunnel>`), at **boot** (`wrt-tunnel` brings the
+  tunnel in use back), and on `wrt-tunnel`'s **Start**. It's taken down for now, its
+  settings unchanged, and the log says which.
+- **It's left alone** with no tunnel in use (`use none`), with `wrt-tunnel` stopped or
+  disabled, and when you bring it up yourself while the tunnel is up (the next Start, or
+  the tunnel coming back after an uplink change, takes it down again).
+- **One that starts at boot** is up for the few seconds before `wrt-tunnel` starts:
+  the router's own traffic goes through it then (and the LAN's, unless the kill switch
+  is on: it keeps the LAN from that interface's zone). `check` warns about it; turn its "Bring up on boot"
+  off (Network > Interfaces > it > Edit) if you only want wrt's.
+- **Never touched:** WireGuard interfaces that don't take the default route, like a
+  tunnel-puck's link and jumps (`wgpk*`) or a tunnel to one network.
 
-## In LuCI
+## Notes
 
-- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch, the uplink, and
-  the Wi-Fi uplink Travelmate reports (Services > Tunnel Puck shows the same two).
-  - **Each tunnel's row:** its path, state, last handshake and traffic (received, sent,
-    how long it's been up, its address, as Network > Interfaces shows them).
-  - **The path:** the server, its jump by its label and code, WARP, so a jump's
-    [label](../../../README.md#jumps) is best its provider then its place; a provider's
-    own config by its file's name; the config's name when you point at it:
-    - LAN → bossk → WARP
-    - LAN → dengar → Proton Chicago, IL (chi-us) → WARP
-    - LAN → proton (chicago-US-IL-802)
-  - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down; a full
-    one turns the kill switch on, a split one holds it off.
-  - **Stop:** on the one that's up. No tunnel is up after; with the kill switch on, the
-    LAN has no internet, and the kill switch row says so.
-  - **Kill switch:** its button. On: all traffic required through WireGuard; off: traffic
-    is not required through WireGuard. While a split tunnel is in use, or there are no
-    tunnels, there's no button: it says **not used** (above), and a full tunnel's **Start**
-    turns it on.
-  - **Split or full:** under each tunnel's path: **Split: only … through it** (the rest
-    straight out) or **Full: all traffic through it**.
-  - **Switch tunnels here, not under Network > Interfaces:** starting one there doesn't
-    take the others down, and the router loses track of the one in use.
-  - **Errors:** a command that fails stays on the page in red, with what the router said.
-- **The page's Stop and Startup's Stop differ.** The page's **Stop** (`use none`) forgets
-  the tunnel: none comes up at boot, or with Startup's Start, until a **Start** on the page.
-  Startup's **Stop** (`wrt down`) keeps it: the page then shows **Start** on it, and Startup's
-  Start or a reboot brings it back.
-- **System > Startup:** `wrt-tunnel` (Start brings the chosen tunnel up, Stop takes
-  every tunnel down until Start or the page's Start, Enable/Disable at boot) and `wrt-killswitch` (Start turns it on,
-  Stop off; it shows Enabled while it's on, and keeps its state across reboots. While it's
-  held off, with no tunnels or a split tunnel in use, it shows Disabled even when set on,
-  and Start only records the choice).
-
-Both run the helper `wrt-ctl` installs on the router, `/usr/local/sbin/wrt`, which is
-also what `use`, `killswitch` and `status` run. After installing, log out of LuCI
-and back in: a new page shows from the next login.
+- **DNS with the kill switch on and no tunnel:** the LAN has no internet, but the
+  router's own lookups still go out the uplink (so a login page can be reached once the
+  kill switch is off). The router's other traffic (its clock, packages) always uses the
+  uplink.
+- **One ethernet port:** it starts in the LAN bridge; `port wan` makes it the uplink (a
+  hotel's wired jack, say), `port lan` puts it back.
+- **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
+  config's tunnel would take (`sync` refuses it; `check` says CLASH), and set any other
+  that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down
+  anyway); keep a copy
+  first: `sysupgrade -b` on the router makes an archive of every setting; keep it
+  in `fleet/appliances/<router>/router/backups/` (it holds private keys).
 
 ## Commands
 
@@ -233,29 +299,6 @@ and back in: a new page shows from the next login.
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); it never stands in for `--allow-empty`. `WRT_DRY_RUN=1` shows what would run.
-
-## Other WireGuard Interfaces on the Router
-
-wrt runs one of its own tunnels at a time, and keeps its hands off the rest, with one
-exception: another WireGuard interface that **takes the default route** (a hand-made
-VPN: a peer with the whole internet, `0.0.0.0/0`, `::/0` or the halves `0.0.0.0/1` and
-`128.0.0.0/1`, and its routes allowed; not one routing into a table of its own, or a
-disabled peer). `check` reports it the same way. Left up, it pulls the
-router's own traffic, and wrt's tunnels with it, into that VPN.
-
-- **Whenever a wrt tunnel comes up**, such an interface goes down first: on **Start**
-  (the page; `wrt-ctl <router> use <tunnel>`), at **boot** (`wrt-tunnel` brings the
-  tunnel in use back), and on `wrt-tunnel`'s **Start**. It's taken down for now, its
-  settings unchanged, and the log says which.
-- **It's left alone** with no tunnel in use (`use none`), with `wrt-tunnel` stopped or
-  disabled, and when you bring it up yourself while the tunnel is up (the next Start, or
-  the tunnel coming back after an uplink change, takes it down again).
-- **One that starts at boot** is up for the few seconds before `wrt-tunnel` starts:
-  the router's own traffic goes through it then (and the LAN's, unless the kill switch
-  is on: it keeps the LAN from that interface's zone). `check` warns about it; turn its "Bring up on boot"
-  off (Network > Interfaces > it > Edit) if you only want wrt's.
-- **Never touched:** WireGuard interfaces that don't take the default route, like a
-  tunnel-puck's link and jumps (`wgpk*`) or a tunnel to one network.
 
 ## What It Changes on the Router
 
@@ -289,34 +332,6 @@ for now, another WireGuard interface that takes the default route
 | uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<name>`), each time; `undo` leaves it |
 | `/lib/upgrade/keep.d/wrt`, `/lib/upgrade/keep.d/owrt` (the port helper's) | `sync` | its files, listed so the router's backups (`sysupgrade -b`, LuCI's Backup) and a reflash that keeps settings carry them (`/etc/config` is kept anyway); `undo` takes them away |
 
-## A Router That's Also a Tunnel Puck
-
-One OpenWrt router can be both: a wrt router (its LAN through a tunnel, with the kill
-switch) and a [tunnel-puck](../../tunnel-puck/README.md) (a gateway's clients exit from
-its network). Tested on a GL.iNet GL-AR300M16 with both, and a Raspberry Pi puck on its
-LAN. They keep out of each other's way:
-
-- **wrt's tunnels and kill switch are for the LAN's traffic only** ("all traffic" on
-  the page means the LAN's). The puck's link and jumps are the router's own traffic,
-  so they go out the uplink whatever wrt does: with a wrt tunnel up, or the kill
-  switch on with none, the puck's clients still exit from the router's own network.
-- **A puck on the LAN** (a Pi plugged into the router) is a LAN device like any other:
-  with a tunnel up, its clients exit where that tunnel does; with the kill switch on
-  and no tunnel, it has no internet (its link goes down too).
-- **One box, one folder:** its name (a puck goes by a short one on its links when it's
-  over 10 characters, `PUCK_NAME`), and its
-  one Wi-Fi list, are the box's ([appliances](../../README.md)); every uplink is in the
-  wan zone ([the shared code](#the-shared-code)), so either serves both.
-- **Either order:** `tpk-ctl <box> init` and `gateway add`, or `wrt-ctl <box> init` and
-  `sync`, first; each keeps to its own sections (`tpk_*`, `wr_*`), the Wi-Fi is the box's
-  (`owrt_*`, the same from either), and a step of one leaves the other's, and the box's own
-  lan and wan zones, as they were (`tests/test_puck_shell.py` runs both on one box). One
-  `init` is enough for WireGuard's network restart; do it before a tunnel carries anything.
-- **LuCI has both pages:** Services > WireGuard Routing and Services > Tunnel Puck.
-- **Ethernet:** the port is the box's, like the Wi-Fi: `port` of either tool (or either
-  page's button) moves it, to the same result. On a two-port router, `port lan` makes the
-  wan port a second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again.
-
 ## The Shared Code
 
 Every uplink is in the router's **wan zone**: the router's own, and any network a tool
@@ -339,18 +354,3 @@ the same result, and move the port the same way. What a sync does with the route
 are switched off while the list is in charge, and `wifi remove all` puts them back) is
 written once, at the top of its Wi-Fi section. Each tool's other sections keep its own
 prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).
-
-## Notes
-
-- **DNS with the kill switch on and no tunnel:** the LAN has no internet, but the
-  router's own lookups still go out the uplink (so a login page can be reached once the
-  kill switch is off). The router's other traffic (its clock, packages) always uses the
-  uplink.
-- **One ethernet port:** it starts in the LAN bridge; `port wan` makes it the uplink (a
-  hotel's wired jack, say), `port lan` puts it back.
-- **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
-  config's tunnel would take (`sync` refuses it; `check` says CLASH), and set any other
-  that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down
-  anyway); keep a copy
-  first: `sysupgrade -b` on the router makes an archive of every setting; keep it
-  in `fleet/appliances/<router>/router/backups/` (it holds private keys).

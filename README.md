@@ -5,15 +5,17 @@
 **wireguard-tools** turns a plain Debian or Ubuntu VPS into a WireGuard VPN server, and runs one or
 many of them from your own machine. Each device gets configs that choose how its traffic leaves:
 straight out of your server, through [Cloudflare WARP](https://1.1.1.1/), or through a **jump**
-(a VPN provider's server, or another of yours, in a city you pick), with fail-closed routing,
-backups, a change history and setup that's safe to re-run. It's for people who run their own
-WireGuard servers and want more than one exit without hand-editing `wg0.conf`.
+(a VPN provider's server, or another of yours, in a city you pick). If a way out goes down, its
+traffic is blocked instead of leaking out another way. You also get backups, a change history,
+and setup that's safe to re-run. It's for people who run their own WireGuard servers and want
+more than one exit without hand-editing `wg0.conf`.
 
-*Not* the WireGuard project's `wireguard-tools` package (`wg` and `wg-quick`, from Homebrew or
-apt): this repo installs that one and builds on it. Its companion,
-[wireguard-tunnels](https://github.com/cgmckeever/wireguard-tunnels), runs the client side on a
-Mac and on phones; both keep their files in one private folder, `~/wg-tunnels`, which this repo
-uses even without the companion ([Your servers](#your-servers)).
+This is *not* the WireGuard project's `wireguard-tools` package (`wg` and `wg-quick`, from
+Homebrew or apt). This repo installs that package and builds on it.
+
+Its companion, [wireguard-tunnels](https://github.com/cgmckeever/wireguard-tunnels), runs the
+client side on a Mac and on phones. Both keep their files in one private folder, `~/wg-tunnels`.
+This repo uses that folder even without the companion ([Your servers](#your-servers)).
 
 ## Contents
 
@@ -65,7 +67,10 @@ device's configs).
 | **config** | one WireGuard tunnel for a device, with its own key and address. A device can have several; it picks its way out by turning on one of them in its WireGuard app. Configs belong to one WireGuard Server: a device using two servers has configs on each. |
 | **exit** | where a config's traffic leaves: **`host`** (the WireGuard Server) or a **jump**. |
 | **WARP / plain** | a `warp.` config's traffic also goes through Cloudflare WARP; a plain config's doesn't |
+| **jump** | another server that configs can leave through instead of the WireGuard Server: a VPN provider's (such as Proton VPN in Paris) or one of yours. The WireGuard Server connects to it as a client. Each jump has a short code, like `par-fr` ([Jumps](#jumps)) |
 | **jump file** | the WireGuard file that connects the WireGuard Server to a jump, from a VPN provider or your own server. It isn't a device config |
+| **fail closed** | when a config's way out (WARP or a jump) is down, its traffic is blocked. It is never sent out another way, such as the server's own IP |
+| **watchdog** | a background timer on the server (every 10-30s). The watchdogs bring jumps up and down as configs use them, point static addresses at the config in use, and bring a way out back when it drops |
 
 A config's name says which way it goes: `[warp.][<jump>.]<device>`. For a
 device called `laptop` and a jump called `par-fr` (Paris):
@@ -111,27 +116,24 @@ isn't an anonymity tool.
 
 ## Quick start
 
-The usual way, for one server or many: drive them from your own machine with `wgt-ctl`.
-Clone this repository there and put its `bin/` on your PATH ([Your servers](#your-servers));
-you need SSH as root to the server. Then:
+The usual way, for one server or many, is to drive them from your own machine with `wgt-ctl`.
+You need macOS or Linux with Python 3.8+, and SSH as root to the server.
 
-```bash
-wgt-ctl init --address 203.0.113.10 --name dengar   # installs and runs setup over SSH
-wgt-ctl dengar client add phone                     # any wgt command, on that server
-```
-
-`init` asks for anything you leave out and adds the server to your list
-([Adding a server](#adding-a-server)). Then:
-
-1. **Open UDP 51820** (or your `--port`) in your VPS provider's firewall or
-   security group. Setup opens it on the server itself (ufw or iptables) but
-   can't reach the provider's firewall; this is the usual reason devices can't
-   connect.
-2. **Add a device:** `client add phone` makes two configs, `phone` (out
-   of the WireGuard Server) and `warp.phone` (out through WARP), and prints a QR code
-   for each. Scan one or both in the WireGuard app; with both, you switch
-   between them there.
-3. **Check it:** `wgt-ctl dengar summary` (or `test`).
+1. **Get the tools:** `git clone https://github.com/cgmckeever/wireguard-tools.git ~/wireguard-tools`,
+   then put its `bin/` on your PATH (or `alias wgt-ctl=~/wireguard-tools/bin/wgt-ctl`;
+   more in [Your servers](#your-servers)).
+2. **Open UDP 51820** (or your `--port`) in your VPS provider's firewall or
+   security group. Setup opens it on the server itself (ufw or iptables), but it
+   can't reach the provider's firewall. A closed port there is the usual reason
+   devices can't connect.
+3. **Set up the server:** `wgt-ctl init --address 203.0.113.10 --name dengar`. It
+   installs everything and runs setup over SSH. It asks for anything you leave out,
+   then adds the server to your list ([Adding a server](#adding-a-server)).
+4. **Add a device:** `wgt-ctl dengar client add phone` (any `wgt` command runs this
+   way, on that server). This makes two configs: `phone` (out of the WireGuard
+   Server) and `warp.phone` (out through WARP). It prints a QR code for each. Scan
+   one or both in the WireGuard app; with both, you switch between them there.
+5. **Check it:** `wgt-ctl dengar summary` (or `test`).
 
 ### Or on the server itself
 
@@ -146,7 +148,7 @@ git clone https://github.com/cgmckeever/wireguard-tools.git /opt/wireguard-tools
 Setup installs everything else it needs (WireGuard, iptables, curl, qrencode,
 magic-wormhole, the WARP client) and links `/usr/local/sbin/wgt`. It asks a few
 questions; Enter takes the default. The tools themselves need Python 3.8+.
-The same three steps apply, as `wgt client add phone` and `wgt summary`.
+Then follow steps 2, 4 and 5 above, as `wgt client add phone` and `wgt summary`.
 
 ### Conventions
 
@@ -175,9 +177,9 @@ your servers from your own machine.
 
 ### Set up a server
 
-[On the server itself](#or-on-the-server-itself) ends with this command (`wgt-ctl init` runs it for you). Re-run it any time to
-change settings; `wgt setup --name dengar --dry-run` first shows exactly what it
-would change.
+`wgt setup` is the command [On the server itself](#or-on-the-server-itself) ends with
+(`wgt-ctl init` runs it for you). Re-run it any time to change settings.
+`wgt setup --name dengar --dry-run` shows exactly what it would change, and changes nothing.
 
 Every setting, setup's prompts and what setup does, step by step, are in the
 [reference](docs/reference.md#settings).
@@ -211,7 +213,8 @@ as large as the old one.
 `wgt client add <device>` makes the device's configs (see [Terms](#terms) for
 the names). By default it makes the plain and the `warp.` config for each exit
 you pick; when the server has jumps, it asks which exit(s), or take them with
-`--exit`:
+`--exit`. Jumps are optional: until you add one ([Jumps](#jumps)), every config
+exits from `host`, and `client add` doesn't ask.
 
 ```bash
 wgt client add laptop                             # laptop, warp.laptop
@@ -267,6 +270,11 @@ them only to that device's owner.
 
 #### Other client commands
 
+These commands act on one config, not the whole device: `wgt client disable
+phone` leaves `warp.phone` working. To cut off or remove a device, run the
+command for each of its configs. To rename a device, use `wgt device rename`;
+`wgt client rename laptop x` moves only that config, to a new device called `x`.
+
 ```bash
 wgt client list                        # each config: device, exit, WARP, address, static address, last handshake, traffic, allowed IPs
 wgt client list --watch                # the same, live: redrawn every 2s, q quits (wgt-ctl <server> client list --watch from your machine)
@@ -299,11 +307,6 @@ the peer (a restart, `disable`/`enable`), so the device watchdog keeps the
 newest in `/etc/wireguard/clients.handshakes`; `never` means no handshake since
 that file began.
 
-These commands act on one config, not the whole device: `wgt client disable
-phone` leaves `warp.phone` working. To cut off or remove a device, run the
-command for each of its configs. To rename a device, use `wgt device rename`;
-`wgt client rename laptop x` moves only that config, to a new device called `x`.
-
 `list` shows each config's EXIT (`host:Atlanta`, the server's
 [location](docs/reference.md#settings), or `jump:Paris, France`) and WARP (on/off). In a
 terminal it then asks for a config number and shows its actions as a numbered
@@ -317,67 +320,6 @@ tab-separated rows instead).
 Nothing on the device changes: its tunnel just gets no handshake (with a
 full-tunnel config, no internet until its tunnel is switched off). `enable`
 puts it back; the same config works, nothing to re-send.
-
-#### Split tunnels
-
-A config's `AllowedIPs` is what the device sends into the tunnel. By default it's
-everything (`0.0.0.0/0, ::/0`): the device's internet leaves from the server (or its
-jump). A **split tunnel** lists only some networks: those go through the tunnel, and
-everything else, the internet included, leaves from wherever the device is. It's for a
-device that only needs to reach something through the tunnel (your home LAN, a puck's
-LAN) and is better off with its local internet: quicker, without the round trip to the
-server. The trade: the local network (a hotel's, say) sees the device's internet traffic
-(still encrypted where the sites use HTTPS), and sites see the local address, not the
-server's.
-
-Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <server> …`,
-`wrt-ctl`, `tpk-ctl`):
-
-| For | How |
-|---|---|
-| a new config | `wgt client add <device> --allowed-ips "<cidrs>"` (with `--exit`, `--warp` as usual) |
-| an existing config | `wgt client rotate <config> --allowed-ips "<cidrs>"`: new keys, so the old file stops working; re-send it (`wgt-ctl` delivers the new copy to `~/wg-tunnels`) |
-| every new config on a server | `wgt setup --allowed-ips "<cidrs>"`: the server's default (`CLIENT_ALLOWED_IPS`); configs that exist keep their own |
-| an OpenWrt router (wrt-ctl) | `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"` for a new one, or `rotate` as above then `wrt-ctl <router> sync`; then `wrt-ctl <router> use <tunnel>` (or the page's **Start**): the kill switch is held off while a split tunnel is in use ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
-| a puck's LAN (tunnel-puck) | `tpk-ctl client <device> --puck --allowed-ips "<cidrs>"` (or `--lan`) for a new one; an existing one with `rotate` as above ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
-| a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config has the server's list again |
-
-A config keeps its own list: `list` shows it (ALLOWED IPS), `rotate` without
-`--allowed-ips` and `setup` keep it, and only `rotate --allowed-ips` changes it. The
-server's side doesn't change: its peer for the config allows only the config's own
-address, whatever the config sends.
-
-What to list, comma-separated:
-
-- **What the tunnel is for.** A jump's routes (`wgt jump list`: a LAN-only or puck-LAN
-  jump's /24, like `192.168.101.0/24`), your server's subnet (`WG_SUBNET`) to reach the
-  server itself (a device in its `server` [group](#groups-who-can-reach-what)), or your
-  own networks.
-- **`10.9.8.0/24`,** to keep reaching other devices by their
-  [static addresses](#static-device-addresses) and to be reached by them.
-- **IPv6:** without `::/0` (or your IPv6 subnet) the device's IPv6 leaves directly, if
-  the local network has any. Many hotels' have none: then the device has no IPv6 to the
-  internet and uses IPv4.
-- **DNS:** the config's `DNS` (`WG_DNS`, `1.1.1.1` by default) goes through the tunnel
-  only if it's in the list; otherwise it's asked over the local network, which can see
-  the names asked. On a router, listing it isn't enough: the router also has the uplink's
-  DNS server and mostly asks whichever answers faster, the local one
-  ([OpenWrt: Split Tunnels](appliances/routers/openwrt/README.md#split-tunnels)).
-
-Going back to full: `wgt client rotate <config> --allowed-ips "0.0.0.0/0, ::/0"` (and,
-on a router, `sync`). A router can also keep both, a split config and a full one, and
-switch between them: its kill switch follows.
-
-Example: a travel router that should reach a puck's LAN through dengar but use the
-hotel's internet for everything else:
-
-```bash
-bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
-bin/wrt-ctl mcnugget sync              # the router takes the new config
-bin/wrt-ctl mcnugget add dengar --warp off   # and a full one beside it, to switch to
-bin/wrt-ctl mcnugget use wg_dengar_fruip   # split: the puck's LAN through dengar, the rest from the hotel
-bin/wrt-ctl mcnugget use wg_dengar         # full: everything through dengar, kill switch back on
-```
 
 #### Static device addresses
 
@@ -499,11 +441,11 @@ up as its "warped" tunnels: WireGuard tunnels where WARP starts locally on the M
 A jump is another server that configs can leave through instead of
 the WireGuard Server: a VPN provider's server in a city you pick, or a server of your own.
 Any single-peer WireGuard config can be one; Proton VPN's are the examples below.
-Each jump has a short code such as `par-fr`. Through `warp.par-fr.<device>`,
-the traffic goes into a WARP tunnel that itself runs inside the jump tunnel, so
-Cloudflare places it near the jump: sites see a Cloudflare IP there (fewer
-CAPTCHAs and blocks than a VPN's own IPs), and the jump sees only encrypted
-WARP traffic. Through `par-fr.<device>`, sites see the jump's IP.
+Each jump has a short code such as `par-fr`. A `par-fr.<device>` config leaves through
+the jump, and sites see the jump's IP. A `warp.par-fr.<device>` config runs a WARP tunnel
+inside the jump tunnel, so Cloudflare places it near the jump. Sites then see a Cloudflare
+IP there (fewer CAPTCHAs and blocks than a VPN's own IPs), and the jump sees only
+encrypted WARP traffic.
 
 ```
 warp.par-fr.phone: phone -> wg0 (the WireGuard Server) -> wx-par-fr (WARP) -> inside px-par-fr (jump, Paris) -> Cloudflare, Paris
@@ -512,6 +454,10 @@ par-fr.phone:      phone -> wg0 (the WireGuard Server) -> px-par-fr (jump, Paris
 
 (`px-`/`wx-<code>` are the server's interfaces for the jump and its WARP; see
 [How it works](#how-it-works).)
+
+**Adding a jump, in short:** 1. get a jump file (Proton VPN, below); 2. copy it to the
+server; 3. `wgt jump add <code> <file> --label "<provider> <place>"`; 4. give devices
+configs through it: `wgt client add <device> --exit <code>`.
 
 **The jump file.** Any WireGuard file with one peer and an IPv4 address works:
 it's the client side of the jump, since the WireGuard Server connects to the jump as a
@@ -542,6 +488,13 @@ OpenWrt router's path for that tunnel (`LAN → boba → Proton Paris, France (p
 WARP`, in `wrt-ctl status` and LuCI's WireGuard Routing page). Naming the provider
 there says at a glance whose network the traffic leaves from.
 
+`jump add` registers a separate WARP account for the jump, wires its routing
+into `wg0` live (devices stay connected), and checks the result:
+`jump 'par-fr' works: ip=104.28.x.x colo=CDG loc=FR warp=on` (`colo` is
+Cloudflare's data centre: CDG is Paris). Adding the same code again replaces
+its jump file. `jump add` makes no device configs: add those with
+`wgt client add <device> --exit par-fr`.
+
 **To change a label** later, add the jump again from its stored copy with the new
 one: the same keys and WARP account, no restart (the tunnel's settings don't
 change), and its configs' `# exit:` lines are rewritten. Then `wgt-ctl <server>
@@ -551,13 +504,7 @@ sync` brings those configs to your machine, and `wrt-ctl <router> sync` to a rou
 wgt jump add par-fr /etc/wireguard/exits/par-fr.proton.conf --label "Proton Paris, France"
 ```
 
-`jump add` registers a separate WARP account for the jump, wires its routing
-into `wg0` live (devices stay connected), and checks the result:
-`jump 'par-fr' works: ip=104.28.x.x colo=CDG loc=FR warp=on` (`colo` is
-Cloudflare's data centre: CDG is Paris). Adding the same code again replaces
-its jump file, and a new `--label` goes into its configs' `# exit:` line too.
-`jump add` makes no device configs: add those with
-`wgt client add <device> --exit par-fr`.
+The other jump commands:
 
 ```bash
 wgt jump list              # jumps: state (up; up, no WARP; partly up; idle), configs, endpoint
@@ -565,6 +512,12 @@ wgt jump test              # bring each one up and check it (up to 25s each for 
 wgt jump test par-fr       # that one alone
 wgt jump remove par-fr     # refused while configs use it (no code: pick from a list)
 ```
+
+**On demand.** A jump is only up while one of its configs is connected, so an
+idle jump holds no connection. A device switching to an idle jump's config waits
+for it to come up the first time: the watchdog checks every 10 seconds, and a
+`warp.` config then waits a few seconds more for the jump's WARP. While a jump
+is down, or broken, its configs are blocked, never sent out another way.
 
 **Routes-only jumps.** A jump can instead carry only chosen IPv4 subnets, a
 friend's home LAN say, reached through a server or puck there: its configs keep
@@ -588,11 +541,68 @@ The routes are IPv4 networks (`10.20.30.0/24`, not `10.20.30.1/24`), not
 started, and `jump test` checks the jump's handshake without tracing the internet
 through it. `jump list` shows them after its name: `Pat's house (routes 10.20.30.0/24)`.
 
-**On demand.** A jump is only up while one of its configs is connected, so an
-idle jump holds no connection. A device switching to an idle jump's config waits
-for it to come up the first time: the watchdog checks every 10 seconds, and a
-`warp.` config then waits a few seconds more for the jump's WARP. While a jump
-is down, or broken, its configs are blocked, never sent out another way.
+### Split tunnels
+
+A config's `AllowedIPs` is what the device sends into the tunnel. By default it's
+everything (`0.0.0.0/0, ::/0`): the device's internet leaves from the server (or its
+jump). A **split tunnel** lists only some networks: those go through the tunnel, and
+everything else, the internet included, leaves from wherever the device is. It's for a
+device that only needs to reach something through the tunnel (your home LAN, a puck's
+LAN) and is better off with its local internet: quicker, without the round trip to the
+server. The trade: the local network (a hotel's, say) sees the device's internet traffic
+(still encrypted where the sites use HTTPS), and sites see the local address, not the
+server's.
+
+Every way to set one, on the server (`wgt …`) or from your machine (`wgt-ctl <server> …`,
+`wrt-ctl`, `tpk-ctl`):
+
+| For | How |
+|---|---|
+| a new config | `wgt client add <device> --allowed-ips "<cidrs>"` (with `--exit`, `--warp` as usual) |
+| an existing config | `wgt client rotate <config> --allowed-ips "<cidrs>"`: new keys, so the old file stops working; re-send it (`wgt-ctl` delivers the new copy to `~/wg-tunnels`) |
+| every new config on a server | `wgt setup --allowed-ips "<cidrs>"`: the server's default (`CLIENT_ALLOWED_IPS`); configs that exist keep their own |
+| an OpenWrt router (wrt-ctl) | New config: `wrt-ctl <router> add <server> --exit <jump> --allowed-ips "<cidrs>"`. Existing config: `rotate` as above, then `wrt-ctl <router> sync`. Then put it in use with `wrt-ctl <router> use <tunnel>` (or the page's **Start**). The router's kill switch is held off while a split tunnel is in use ([OpenWrt: split tunnels](appliances/routers/openwrt/README.md#split-tunnels)) |
+| a puck's LAN (tunnel-puck) | `tpk-ctl client <device> --puck --allowed-ips "<cidrs>"` (or `--lan`) for a new one; an existing one with `rotate` as above ([Tunnel Puck: the puck's own LAN](appliances/tunnel-puck/README.md#the-pucks-own-lan)) |
+| a device only | edit `AllowedIPs` in the WireGuard app. The server doesn't know: a re-sent or rotated config has the server's list again |
+
+A config keeps its own list: `list` shows it (ALLOWED IPS), `rotate` without
+`--allowed-ips` and `setup` keep it, and only `rotate --allowed-ips` changes it. The
+server's side doesn't change: its peer for the config allows only the config's own
+address, whatever the config sends.
+
+What to list, comma-separated:
+
+- **What the tunnel is for.** A jump's routes (`wgt jump list`: a LAN-only or puck-LAN
+  jump's /24, like `192.168.101.0/24`), your server's subnet (`WG_SUBNET`) to reach the
+  server itself (a device in its `server` [group](#groups-who-can-reach-what)), or your
+  own networks.
+- **`10.9.8.0/24`,** to keep reaching other devices by their
+  [static addresses](#static-device-addresses) and to be reached by them.
+- **IPv6:** without `::/0` (or your IPv6 subnet) the device's IPv6 leaves directly, if
+  the local network has any. Many hotels' have none: then the device has no IPv6 to the
+  internet and uses IPv4.
+- **DNS:** the config's `DNS` (`WG_DNS`, `1.1.1.1` by default) goes through the tunnel
+  only if it's in the list; otherwise it's asked over the local network, which can see
+  the names asked. On a router, listing it isn't enough: the router also has the uplink's
+  DNS server and mostly asks whichever answers faster, the local one
+  ([OpenWrt: Split Tunnels](appliances/routers/openwrt/README.md#split-tunnels)).
+
+Going back to full: `wgt client rotate <config> --allowed-ips "0.0.0.0/0, ::/0"` (and,
+on a router, `sync`). A router can also keep both, a split config and a full one, and
+switch between them: its kill switch follows.
+
+Example: `mcnugget` is an OpenWrt travel router ([OpenWrt](appliances/routers/openwrt/README.md)),
+and `frui-p` is a tunnel-puck's jump into the puck's own LAN
+([Tunnel Puck](appliances/tunnel-puck/README.md#the-pucks-own-lan)). The router should reach
+that LAN through dengar but use the hotel's internet for everything else:
+
+```bash
+bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
+bin/wrt-ctl mcnugget sync              # the router takes the new config
+bin/wrt-ctl mcnugget add dengar --warp off   # and a full one beside it, to switch to
+bin/wrt-ctl mcnugget use wg_dengar_fruip   # split: the puck's LAN through dengar, the rest from the hotel
+bin/wrt-ctl mcnugget use wg_dengar         # full: everything through dengar, kill switch back on
+```
 
 ### Check, back up, restore, clean up
 
@@ -718,6 +728,11 @@ will probably be refused here too.
 
 ## Fleet management
 
+`wgt-ctl` runs on your own machine and drives every server over SSH. Any `wgt` command
+from [Server management](#server-management) runs as `wgt-ctl <server> <command>`. It
+also has commands of its own: adding, moving and updating servers, fetching backups,
+and copying configs to your machine.
+
 ### Your servers
 
 `wgt-ctl` runs on your own machine (macOS or Linux, Python 3.8+) and drives the
@@ -738,7 +753,7 @@ and nothing in your clone:
     servers/dengar/
       login        root@203.0.113.10   (the SSH login, then the checkout if not /opt/wireguard-tools)
       backups/     archives fetched by backup and move
-      carriers/    jump files waiting to be pushed
+      carriers/    jump files (wireguard-tunnels calls them carriers) waiting to be pushed
     appliances/glmini1/     one box you own and place
       README.md    your notes, and what the tools found (model, OS, ports, roles)
       wifi.conf    its Wi-Fi, whatever its roles
@@ -906,7 +921,7 @@ one, so it wins:
 | a file named `<server>.<config>.conf` (in any case: the Mac ignores it) that isn't a copy | left alone, with a warning |
 | a copy of a config the server no longer has | moved to `backups/<file>.<time>.bak` |
 | another file with the same private key (a copy you made, say in another device's folder) | left alone, with a warning; the copy named `<server>.<config>.conf` is the one kept up to date |
-| a `warped.*` file (a carrier wireguard-tunnels swept; same key and header, its own text) | never touched: not matched, replaced or renamed |
+| a `warped.*` file (wireguard-tunnels' copy of a jump file (a carrier) it runs WARP inside; same key and header, its own text) | never touched: not matched, replaced or renamed |
 | `warp.<device>.conf` (wireguard-tunnels' WARP-only tunnel) | never touched; a config that would get that name (a server called `warp`) isn't delivered, with a warning |
 
 A copy found in another device's folder (after a device rename) is updated where
@@ -956,6 +971,12 @@ wgt-ctl dengar move --to 203.0.113.50 -- --endpoint vpn.example.com
 wgt-ctl dengar move                                                # a fresh copy, on the same machine
 ```
 
+`move` asks you to type the server's name before step 1 unless `--yes`, though in
+a terminal setup's `Continue?` still appears in step 4, with devices down. It needs
+the checkout at `/opt/wireguard-tools`. `--user` sets the new machine's login, and
+`--branch` the branch to clone, which is `main` unless you say otherwise, even if
+the server was on another.
+
 1. Back up the server and fetch the archive to `~/wg-tunnels/fleet/servers/<server>/backups/`.
 2. Prepare the new machine: log in, install, clone; no setup yet.
 3. Bring the old server down: `wgt rollback`, keys kept. Its devices are cut off
@@ -968,31 +989,26 @@ wgt-ctl dengar move                                                # a fresh cop
    whether to tear wireguard-tools off the old machine, including its backup
    archives (asked at a terminal, `--yes` or not: only a person decides that).
 
+Without `--to`, the same steps run on the same machine, except that step 3 also
+deletes its keys and configs (`rollback --purge`) and re-clones the checkout, so
+the archive is the only way back: fetched to your machine, and still in
+`/var/backups/wireguard-tools/` there, since a purge keeps archives.
+
 If the endpoint changed, every config was rewritten; `move`'s last step copies
 them to `~/wg-tunnels` (`wgt-ctl <server> sync` if that was interrupted).
 
-**After a move or rebuild, re-link its pucks.** A [tunnel-puck](appliances/tunnel-puck/README.md)
-whose gateway this server is keeps its link pointed at the old machine (or at keys from
-before the restore), so its exits stay dark even though `move` passed. `move` names
-those pucks before step 1, from `~/wg-tunnels/fleet/appliances/*/puck/gateways/`, and
-ends with the line for each. The checklist:
+**After a move or rebuild, re-link its pucks.** If you use [tunnel-puck](appliances/tunnel-puck/README.md),
+a puck that serves this server keeps its link (the WireGuard tunnel the puck dials out to
+the server) pointed at the old machine, or at keys from before the restore. So its exits
+stay down even though `move` passed. `move` names those pucks before step 1 (from
+`~/wg-tunnels/fleet/appliances/*/puck/gateways/`) and ends with the command for each. The
+checklist:
 
 1. For each puck it names: `bin/tpk-ctl <puck>.<gateway> link`, then
    `bin/tpk-ctl <puck>.<gateway> test` (all PASS).
 2. A device on a puck exit: its traffic leaves from the puck's network again
    (`curl https://ifconfig.me`).
 3. Only then tear the old machine down, if `move` didn't already.
-
-Without `--to`, the same steps run on the same machine, except that step 3 also
-deletes its keys and configs (`rollback --purge`) and re-clones the checkout, so
-the archive is the only way back: fetched to your machine, and still in
-`/var/backups/wireguard-tools/` there, since a purge keeps archives.
-
-`move` asks you to type the server's name before step 1 unless `--yes`, though in
-a terminal setup's `Continue?` still appears in step 4, with devices down. It needs
-the checkout at `/opt/wireguard-tools`. `--user` sets the new machine's login, and
-`--branch` the branch to clone, which is `main` unless you say otherwise, even if
-the server was on another.
 
 **If step 4 or 5 fails,** the list still points at the old machine, which is down
 but intact, and `move` offers to bring it back (`wgt setup` there). The new machine
@@ -1016,11 +1032,6 @@ Servers run their checkout directly (the watchdog timers too, every 10-30s), so 
 code runs as soon as it's pulled; but files already generated don't change until
 `wgt setup` runs.
 
-On a single server without `wgt-ctl`: first, from your own machine with its
-clone pulled, `tools/render-diff.sh root@<server>` shows which generated files
-would change (step 1 below). Then on the server: `git -C /opt/wireguard-tools pull
---ff-only && wgt test`, and `wgt setup --yes` if render-diff showed differences.
-
 With `wgt-ctl`:
 
 1. Check which generated files would change on each server (read-only):
@@ -1032,18 +1043,24 @@ With `wgt-ctl`:
    a change to `client.conf.tmpl` reaches only configs added or rotated afterwards.
 2. If you have a staging server, try it there first, with whatever testing the change
    was planned for (below).
-3. Then the rest: `wgt-ctl all pull`.
-4. If step 1 showed differences, apply them with `wgt-ctl all setup --yes`.
-   Setup restarts `wg0` only if its settings changed, not for comment-only
-   changes. In a terminal it still asks `Continue?` once per server.
+3. **If step 1 showed no differences:** `wgt-ctl all pull`. That's all.
+4. **If it showed differences, but not in `wg0.conf`:** `wgt-ctl all pull`, then
+   `wgt-ctl all setup --yes`. Setup restarts `wg0` only if its settings changed, not
+   for comment-only changes. In a terminal it still asks `Continue?` once per server.
+5. **If `wg0.conf` is among them:** don't pull them all and set up later. Do one
+   server at a time, staging first if you have one: `wgt-ctl <server> pull &&
+   wgt-ctl <server> setup --yes && wgt-ctl <server> test`, then the next.
 
-**When step 1 shows `wg0.conf` changed** (its hooks or rules, as when the hooks gained
-`iptables -w` and the IPv6 INPUT rule for the WireGuard port), the first `setup` restarts
-`wg0`: every client's tunnel drops for a few seconds and reconnects by itself. Until that
-setup, the server runs the new code against the old files, so `wgt test` or `status` can
-flag the rule the old hooks lack. So pull and set up each server together, one at a time,
-staging first if you have one: `wgt-ctl <server> pull && wgt-ctl <server> setup --yes &&
-wgt-ctl <server> test`, then the next. Don't pull them all and set up later.
+**Why one at a time when `wg0.conf` changed** (its hooks or rules, as when the hooks
+gained `iptables -w` and the IPv6 INPUT rule for the WireGuard port): that server's
+`setup` restarts `wg0`, so every client's tunnel drops for a few seconds and reconnects by
+itself. And until that setup, the server runs the new code against its old files, so
+`wgt test` or `status` can flag a rule the old hooks lack.
+
+On a single server without `wgt-ctl`: first, from your own machine with its
+clone pulled, `tools/render-diff.sh root@<server>` shows which generated files
+would change (step 1 above). Then on the server: `git -C /opt/wireguard-tools pull
+--ff-only && wgt test`, and `wgt setup --yes` if render-diff showed differences.
 
 **A staging server, if you have one.** A server no one depends on lets a change be
 tried before the live ones get it. Nothing requires one. How much to try there is
@@ -1074,10 +1091,11 @@ Two companions, each with its own README, use the same servers and the same
 `~/wg-tunnels`:
 
 - **[Tunnel Puck](appliances/tunnel-puck/README.md)** (`bin/tpk-ctl`): a small computer or an
-  OpenWrt router left on a friend's home network, so your clients can exit from
-  that home (a wgt **jump**, or tunnel-puck's own routing). Its settings are
-  `fleet/appliances/<puck>/puck/`; on each end its interfaces are `wgpk` and the other end's
-  name (`wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway).
+  OpenWrt router left on a friend's home network, so your clients can exit from that
+  home. tunnel-puck calls the server it serves a **gateway**. To that server, the puck
+  is a wgt **jump** (or, with tunnel-puck's own routing, a set of rules). Its settings
+  are in `fleet/appliances/<puck>/puck/`. Its interfaces are named `wgpk_` plus the other
+  end's name: `wgpk_<gateway>` on the puck, `wgpk_<puck>` on the gateway.
 - **[OpenWrt](appliances/routers/openwrt/README.md)** (`bin/wrt-ctl`): an OpenWrt router as a WireGuard client router,
   its LAN through one of its configs at a time, with a kill switch and a LuCI page.
   The router is a device here: its tunnels are `devices/<device>/config/`, which

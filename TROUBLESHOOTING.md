@@ -20,12 +20,13 @@ For the [wireguard-tools README](README.md).
   be in `server`). Check its own firewall and sshd, and any narrower `AllowedIPs`.
 - **Handshake works but nothing loads:** the device's config is out of date
   (e.g. after a `--subnet` change) or its `Address` is mistyped; re-send it.
-- **`default route changed`** (`wgt summary` says CHANGED, `wgt test` fails): setup
-  stops and stops `warp`, because SSH depends on that route, so `warp.` configs stay
-  blocked. Compare `ip -4 route show default` with `DEFAULT_ROUTE=` in
-  `/etc/wireguard/wg-tools.state`. If the new route is right, such as after a provider
-  gateway change, put the new line there and re-run `wgt setup`. `wgt rollback`
-  doesn't clear it.
+- **`default route changed`** (`wgt summary` says CHANGED, `wgt test` fails): the
+  server's default route is no longer the one setup recorded. SSH depends on that route,
+  so setup stops, and it also stops `warp`; `warp.` configs stay blocked until this is
+  fixed. Compare `ip -4 route show default` with `DEFAULT_ROUTE=` in
+  `/etc/wireguard/wg-tools.state`. If the new route is right (after a provider gateway
+  change, say), put the new line there and re-run `wgt setup`. `wgt rollback` doesn't
+  clear it.
 - **`another wireguard-tools command is running`:** a command waits 15s for another
   to finish, then gives up. Try again when it's done.
 - **`wgt-ctl` can't reach a server:** its host key must be in `known_hosts`
