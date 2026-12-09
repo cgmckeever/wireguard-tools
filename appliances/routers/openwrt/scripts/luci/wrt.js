@@ -96,31 +96,36 @@ return view.extend({
 
 	render: function(s) {
 		var self = this, on = s.KILLSWITCH == 'on', set = (s.KILLSWITCH_SET || s.KILLSWITCH) == 'on';
+		// A status line: label, what it is now, and the button that changes it, right-aligned
+		// (as tunnel-puck.js's row: keep the two in step).
+		function row(label, value, actions) {
+			return E('tr', { 'class': 'tr' }, [
+				E('td', { 'class': 'td left', 'width': '25%' }, label),
+				E('td', { 'class': 'td left' }, value),
+				E('td', { 'class': 'td', 'style': 'text-align:right;width:1%;white-space:nowrap' }, actions || '')
+			]);
+		}
 		// The ethernet port, as tunnel-puck.js shows and moves it (keep the two in step).
 		var uplink = s.PORT == 'wan', wanport = s.PORT == 'wanport', wanlan = s.PORT == 'wanlan';
-		var portRow = !s.PORT ? '' : E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td left' }, _('Ethernet ports')),
-			E('td', { 'class': 'td left' }, [
-				wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
-					: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
-					: uplink ? _('the uplink') : _('the router\'s LAN'), ' ',
-				(wanport || wanlan) ? E('button', {
-					'class': 'btn cbi-button',
-					'click': function() {
-						if (wanport && !confirm(_('The wan port (%s) becomes a second LAN port, and the uplink is Wi-Fi only. Continue?').format(s.WANPORT)))
-							return;
-						return self.run([ wanport ? 'lan' : 'wan' ], 6000, PORT);
-					}
-				}, wanport ? _('Wan port: make it a LAN port') : _('Wan port: back to the uplink')) : E('button', {
-					'class': 'btn cbi-button',
-					'click': function() {
-						if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through its Wi-Fi afterwards. Continue?')))
-							return;
-						return self.run([ uplink ? 'lan' : 'wan' ], 6000, PORT);
-					}
-				}, uplink ? _('Ethernet: back to the LAN') : _('Ethernet: make it the uplink'))
-			])
-		]);
+		var portRow = !s.PORT ? '' : row(wanport || wanlan ? _('Ethernet ports') : _('Ethernet port'),
+			wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
+				: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
+				: uplink ? _('the uplink') : _('the router\'s LAN'),
+			(wanport || wanlan) ? E('button', {
+				'class': 'btn cbi-button',
+				'click': function() {
+					if (wanport && !confirm(_('The wan port (%s) becomes a second LAN port, and the uplink is Wi-Fi only. Continue?').format(s.WANPORT)))
+						return;
+					return self.run([ wanport ? 'lan' : 'wan' ], 6000, PORT);
+				}
+			}, wanport ? _('Make it a LAN port') : _('Back to the uplink')) : E('button', {
+				'class': 'btn cbi-button',
+				'click': function() {
+					if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through its Wi-Fi afterwards. Continue?')))
+						return;
+					return self.run([ uplink ? 'lan' : 'wan' ], 6000, PORT);
+				}
+			}, uplink ? _('Back to the LAN') : _('Make it the uplink')));
 
 		var rows = s.tunnels.map(function(t) {
 			return E('tr', { 'class': 'tr' }, [
@@ -140,7 +145,7 @@ return view.extend({
 				// forgotten), else Start (it comes up, the one in use goes down: one at a time).
 				// Not by the choice: after System > Startup's Stop (wrt down) the chosen one is
 				// down, and Start brings it back.
-				E('td', { 'class': 'td' }, t.up == 'up' ? E('button', {
+				E('td', { 'class': 'td', 'style': 'text-align:right;white-space:nowrap' }, t.up == 'up' ? E('button', {
 					'class': 'btn cbi-button cbi-button-reset',
 					'click': function() { return self.run([ 'use', 'none' ]); }
 				}, _('Stop')) : E('button', {
@@ -157,28 +162,23 @@ return view.extend({
 			E('div', { 'class': 'cbi-map-descr' }, _('Which WireGuard tunnel this router\'s LAN goes out through, one at a time, and the kill switch: with it on, all traffic is required through WireGuard (no tunnel up: no internet). Switch tunnels here, not under Network > Interfaces, so the router keeps track of the one in use. The tunnels come from wrt-ctl on your computer.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('table', { 'class': 'table' }, [
-					E('tr', { 'class': 'tr' }, [
-						E('td', { 'class': 'td left', 'width': '33%' }, _('Kill switch')),
-						// Not used while held (a split tunnel in use, or no tunnels): no button, as
-						// it would do nothing; a full tunnel's Start turns it on. Otherwise on/off.
-						E('td', { 'class': 'td left' }, s.KILLSWITCH_HELD == 'split'
-							? _('not used with a split tunnel: only its networks go through it, the rest straight out. Starting a full tunnel turns it on.')
-							: s.KILLSWITCH_HELD == 'none' ? _('not used: no tunnels yet')
-							: [
-							on && s.tunnels.length && !s.tunnels.some(function(t) { return t.up == 'up'; })
-								? E('strong', _('on, and no tunnel up: the LAN has no internet until one starts (or the kill switch is turned off)'))
-								: on ? _('on: all traffic required through WireGuard')
-								: set ? _('off for now: set to on, but held off while there are no tunnels (it comes on with the first)')
-								: _('off: traffic is not required through WireGuard'), ' ',
-							E('button', {
-								'class': 'btn cbi-button ' + (set ? 'cbi-button-reset' : 'cbi-button-apply'),
-								'click': function() { return self.run([ 'killswitch', set ? 'off' : 'on' ]); }
-							}, set ? _('Turn off') : _('Turn on'))
-						])
-					]),
+					// Not used while held (a split tunnel in use, or no tunnels): no button, as
+					// it would do nothing; a full tunnel's Start turns it on. Otherwise on/off.
+					row(_('Kill switch'), s.KILLSWITCH_HELD == 'split'
+						? _('not used with a split tunnel: only its networks go through it, the rest straight out. Starting a full tunnel turns it on.')
+						: s.KILLSWITCH_HELD == 'none' ? _('not used: no tunnels yet')
+						: on && s.tunnels.length && !s.tunnels.some(function(t) { return t.up == 'up'; })
+							? E('strong', _('on, and no tunnel up: the LAN has no internet until one starts (or the kill switch is turned off)'))
+						: on ? _('on: all traffic required through WireGuard')
+						: set ? _('off for now: set to on, but held off while there are no tunnels (it comes on with the first)')
+						: _('off: traffic is not required through WireGuard'),
+						s.KILLSWITCH_HELD == 'split' || s.KILLSWITCH_HELD == 'none' ? '' : E('button', {
+							'class': 'btn cbi-button ' + (set ? 'cbi-button-reset' : 'cbi-button-apply'),
+							'click': function() { return self.run([ 'killswitch', set ? 'off' : 'on' ]); }
+						}, set ? _('Turn off') : _('Turn on'))),
 					portRow,
-					E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Uplink now')), E('td', { 'class': 'td left' }, s.UPLINK || _('none')) ]),
-					s.TRM_STATE !== undefined ? E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left' }, _('Wi-Fi uplink')), E('td', { 'class': 'td left' }, wifiUplink(s)) ]) : ''
+					row(_('Uplink now'), s.UPLINK || _('none')),
+					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
 				])
 			]),
 			E('div', { 'class': 'cbi-section' }, [
