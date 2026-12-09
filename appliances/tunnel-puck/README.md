@@ -1088,7 +1088,7 @@ asks):
 | `ssh-config` | the `~/.ssh/config` entry for `SSH_CLOUDFLARE`, printed |
 | `ssh-config install` | every puck's entry into your ssh config (its own file, plus one `Include` line); not needed by `tpk-ctl` itself |
 | `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH); then notes what it found in the box's `README.md` block |
-| `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: WireGuard, Travelmate and curl, then the network restarts once) |
+| `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: its hostname set to its folder's name, as stored (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; WireGuard, Travelmate and curl, then the network restarts once) |
 | `port [wan\|lan]` | the ethernet ports: which they are; on OpenWrt, one port: the uplink or the LAN (asks first); two ports: the wan port the uplink or a second LAN port ([4.1](#41-network-connectivity-computer)) |
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |

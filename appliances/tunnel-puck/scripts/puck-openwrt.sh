@@ -23,6 +23,7 @@ target_init() {
     if [ -n "$CF_TOKEN" ]; then
         die "no cloudflared on an OpenWrt puck (too big for most routers): empty SSH_CLOUDFLARE in its puck.conf"
     fi
+    owrt_hostname "$1"              # the name the tools store it under, not PUCK_NAME
     owrt_wifi_bootstrap             # no uplink yet: the box's wifi.conf's first network, by itself
     pkg_add curl travelmate wireguard-tools kmod-wireguard
     # LuCI, when the router has it: its pages for WireGuard interfaces and for Travelmate.

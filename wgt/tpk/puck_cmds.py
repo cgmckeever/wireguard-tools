@@ -185,7 +185,7 @@ class PuckCmds(Status):
                 self.extra["WIFI_LIST"] = applwifi.wifi_list(self)   # with no uplink yet, init joins its first network
             except (Stop, ValueError) as e:              # ValueError: a list that isn't UTF-8
                 log(f"the Wi-Fi list can't be used for init ({getattr(e, 'text', e)}): init goes on without it")
-        self.must(self.run("puck", "puck.sh", "init")[0])
+        self.must(self.run("puck", "puck.sh", "init", self.puck_name)[0])   # an OpenWrt puck takes it as its hostname
         self.extra["WIFI_LIST"] = ""
         self.extra["CF_TOKEN"] = ""
 

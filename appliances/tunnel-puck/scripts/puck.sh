@@ -9,7 +9,7 @@
 #   cat ids.sh puck-lib.sh puck-debian.sh puck.sh | sudo TPK_CONF=/path/to/fleet/appliances/<puck>/puck/gateways/<gateway>.conf sh -s -- <step>
 #
 # Steps (each is safe to run again):
-#   init                 packages, automatic updates, watchdog; cloudflared too when
+#   init <box>           packages, automatic updates, watchdog (OpenWrt: <box> as the hostname); cloudflared too when
 #                        CF_TOKEN is set (tpk-ctl sends it when SSH_CLOUDFLARE is set)
 #   link                 WireGuard and the link to one gateway, wgpk_<gateway> (ids.sh).
 #                        Prints PUBKEY=<the puck's public key>; with GATEWAY_PUBKEY set it also
@@ -68,7 +68,7 @@ main() {
     : "${TPK_ROUTING:=tpk}" "${CF_TOKEN:=}" "${SSH_CLOUDFLARE:=}" "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}"
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in
-        init) target_init ;;
+        init) target_init "${1:-}" ;;     # <box>: its folder's name (fleet/appliances/<box>)
         link) do_link ;;
         jump) do_jump "${1:-}" ;;
         jump-done) jump_vars "${1:-}"; rm -f "/etc/wireguard/${JFILE:?}"; log "deleted $JFILE" ;;

@@ -975,6 +975,17 @@ nets_overlap() {
     awk -v a="$1" -v b="$2" -v c="$3" -v d="$4" 'BEGIN {exit !(a <= d && c <= b)}'
 }
 
+# owrt_hostname <name>: the box's hostname (LuCI's header and tab, its name on the LAN) as
+# the tools store it (fleet/appliances/<name>), set at each init. Only a-z, 0-9 and -.
+owrt_hostname() {
+    case "$1" in ''|*[!a-z0-9-]*) die "a box name for the hostname: a-z, 0-9 and - only (got '$1')" ;; esac
+    [ "$(uci -q get system.@system[0].hostname || true)" != "$1" ] || return 0
+    uci set "system.@system[0].hostname=$1"
+    uci commit system
+    /etc/init.d/system reload
+    log "hostname: $1"
+}
+
 # owrt_lan [<address/bits>]: none: LAN=<the lan network's address/bits>. Else set it:
 # LAN=<new> and WAS=<old>; netifd applies it two seconds after this returns, so a session
 # over the LAN ends then, and the LAN's devices need a new DHCP lease. Undo leaves it.

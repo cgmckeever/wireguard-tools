@@ -8,7 +8,7 @@
 # the interfaces and changing a mode are the same code on every puck.
 #
 # A target file defines, each one taking over what differs:
-#   target_init                  packages, updates, watchdog; cloudflared with CF_TOKEN
+#   target_init <box>            packages, updates, watchdog; cloudflared with CF_TOKEN (OpenWrt: <box> as the hostname)
 #   target_link_setup            WireGuard's packages, forwarding, restart on failure, the
 #                                hook that moves the exit when the uplink changes
 #   target_wg_apply <if>         bring <if> up from $WG/<if>.conf (restarted if CHANGED=1)

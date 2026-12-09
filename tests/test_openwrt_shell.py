@@ -815,3 +815,22 @@ def test_a_pucks_box_lan_is_openwrts_only(tmp_path):
     lib = (TPK / "puck-debian.sh").read_text()
     assert 'target_box_lan() { die "a Pi puck has no LAN of its own' in lib
     assert "target_box_lan() { owrt_lan" in (TPK / "puck-openwrt.sh").read_text()
+
+
+def test_init_names_the_box_as_the_tools_store_it(tmp_path):
+    """init sets the hostname (LuCI's header) to the box's folder name, every time: a name set
+    by hand (a nickname) is put back; one that isn't a-z, 0-9 and - is refused."""
+    b = fresh_router(tmp_path)
+    b.uci("add system system", "set system.@system[0].hostname=mcnug")
+    rc, _, err = b.router("init", DEVICE="mcnugget")
+    assert rc == 0, err
+    assert b.get("system.@system[0].hostname") == "mcnugget" and "hostname: mcnugget" in err
+    assert "init.d/system reload" in b.calls()
+    rc, _, err = b.router("init", DEVICE="Mc_Nugget")
+    assert rc != 0 and "a-z, 0-9 and - only" in err
+    assert b.get("system.@system[0].hostname") == "mcnugget"
+
+
+def test_a_puck_names_itself_at_init_from_its_folder_not_puck_name():
+    assert 'owrt_hostname "$1"' in (TPK / "puck-openwrt.sh").read_text()
+    assert 'init) target_init "${1:-}"' in (TPK / "puck.sh").read_text()

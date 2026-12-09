@@ -216,7 +216,7 @@ and back in: a new page shows from the next login.
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |
 | `config` | the settings, and the tunnels the device's configs make |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
-| `init` | the packages; restarts the network once if netifd hasn't WireGuard yet |
+| `init` | the box's hostname (LuCI's header and tab) set to its folder's name, as stored (`fleet/appliances/<name>`), each time; the packages; restarts the network once if netifd hasn't WireGuard yet |
 | `sync [--allow-empty]` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page. A new router with no configs yet gets all of it but the tunnels. A folder that can't be read, or is missing while the router has tunnels, stops; an empty one with tunnels needs `--allow-empty` (every tunnel goes and the kill switch is held off) |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config> [--allow-empty]` | that config off the server, through wgt-ctl, then `sync`; the router's last config needs `--allow-empty`, checked before the server changes |

@@ -121,6 +121,7 @@ restore_lan_wan() {
 # --- init ---
 
 do_init() {
+    owrt_hostname "$DEVICE"         # the name the tools store it under
     owrt_wifi_bootstrap             # no uplink yet: wifi.conf's first network, by itself
     pkg_add wireguard-tools kmod-wireguard
     [ "${WANT_WIFI:-}" != 1 ] || pkg_add curl travelmate

@@ -103,7 +103,7 @@ class Box:
         self.root = tmp / "box"
         for d in ("etc/init.d", "etc/config", "state/up", "uci", "tmp", "var/run", "usr/local/sbin"):
             (self.root / d).mkdir(parents=True, exist_ok=True)
-        for name in ("travelmate", "firewall", "network", "rpcd", "wpad", "dnsmasq"):
+        for name in ("travelmate", "firewall", "network", "rpcd", "wpad", "dnsmasq", "system"):
             self.write(f"etc/init.d/{name}", INIT, 0o755)
         self.write("etc/rc.common", RC_COMMON, 0o755)
         (self.root / "calls.log").write_text("")
