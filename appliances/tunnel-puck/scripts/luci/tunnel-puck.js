@@ -126,7 +126,7 @@ function offSaid(gw, state) {
 }
 
 // One gateway: its link (this router's own connection to it), then the jumps inside it
-// (how the gateway's devices get in, each for one purpose), and its switches.
+// (how the gateway's devices get in, each for one purpose); its switches on its state line, above them.
 function gatewaySection(gw, ifs, s, run) {
 	var link = ifs.filter(function(l) { return l.kind == 'link'; })[0],
 	    jumps = ifs.filter(function(l) { return l.kind != 'link'; });
@@ -156,9 +156,12 @@ function gatewaySection(gw, ifs, s, run) {
 		E('div', { 'class': 'cbi-section-descr' }, jumps.length
 			? _('The link is this router\'s own connection to %s. The jumps ride inside it: each is a way in for %s\'s devices, for one purpose (their configs pick it).').format(gw, gw)
 			: _('The link is this router\'s own connection to %s.').format(gw)),
-		state != 'on' ? E('p', E('strong', offSaid(gw, state))) : '',
-		E('table', { 'class': 'table' }, rows),
-		link ? E('div', { 'class': 'cbi-page-actions' }, gatewayButtons(gw, state, run, jumps.length > 0)) : ''
+		// Its state line, its switches beside it, ahead of the table.
+		link ? E('div', { 'style': 'display:flex;align-items:center;justify-content:space-between;gap:1em;margin:.5em 0' }, [
+			E('div', {}, state != 'on' ? E('strong', offSaid(gw, state)) : _('On: the link and its jumps are up when they can be.')),
+			E('div', { 'style': 'white-space:nowrap' }, gatewayButtons(gw, state, run, jumps.length > 0))
+		]) : '',
+		E('table', { 'class': 'table' }, rows)
 	]);
 }
 
@@ -173,8 +176,13 @@ function gateways(s, run) {
 	return order.map(function(gw) { return gatewaySection(gw, by[gw], s, run); });
 }
 
-function row(label, value) {
-	return E('tr', { 'class': 'tr' }, [ E('td', { 'class': 'td left', 'width': '33%' }, label), E('td', { 'class': 'td left' }, value) ]);
+// A status line: label, what it is now, and the buttons that change it (right-aligned).
+function row(label, value, actions) {
+	return E('tr', { 'class': 'tr' }, [
+		E('td', { 'class': 'td left', 'width': '25%' }, label),
+		E('td', { 'class': 'td left' }, value),
+		E('td', { 'class': 'td right', 'style': 'white-space:nowrap' }, actions || '')
+	]);
 }
 
 // The Wi-Fi uplink as Travelmate reports it (TRM_SSID, TRM_STATE: openwrt-lib.sh's
@@ -209,47 +217,47 @@ return view.extend({
 		var links = s.links.length ? gateways(s, function(cmd, args, wait) { return self.run(cmd, args, wait); })
 			: [ E('div', { 'class': 'cbi-section' }, [ E('h3', _('Gateways')), E('p', _('No links yet: tpk-ctl <puck> gateway add <gateway>')) ]) ];
 
-		var buttons = E('div', { 'class': 'cbi-page-actions' }, [
-			E('button', {
-				'class': 'btn cbi-button ' + (on ? 'cbi-button-reset' : 'cbi-button-apply'),
-				'click': function() { return self.run(SERVICE, [ on ? 'stop' : 'start' ], 4000); }
-			}, on ? _('Turn off') : _('Turn on')), ' ',
-			E('button', {
-				'class': 'btn cbi-button',
-				'click': function() { return self.run(SERVICE, [ boot ? 'disable' : 'enable' ]); }
-			}, boot ? _('Don\'t start at boot') : _('Start at boot')), ' ',
-			(wanport || wanlan) ? E('button', {
-				'class': 'btn cbi-button',
-				'click': function() {
-					if (wanport && !confirm(_('The wan port (%s) becomes a second LAN port, and the uplink is Wi-Fi only. Continue?').format(s.WANPORT)))
-						return;
-					return self.run(PORT, [ wanport ? 'lan' : 'wan' ], 6000);
-				}
-			}, wanport ? _('Wan port: make it a LAN port') : _('Wan port: back to the uplink')) : E('button', {
-				'class': 'btn cbi-button',
-				'click': function() {
-					if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through a gateway\'s link afterwards. Continue?')))
-						return;
-					return self.run(PORT, [ uplink ? 'lan' : 'wan' ], 6000);
-				}
-			}, uplink ? _('Ethernet: back to the LAN') : _('Ethernet: make it the uplink'))
-		]);
+		function btn(label, cls, click) {
+			return E('button', { 'class': 'btn cbi-button ' + cls, 'click': click }, label);
+		}
+
+		// Its row: on or off, and whether it starts at boot; both switches beside them.
+		var power = [
+			btn(on ? _('Turn off') : _('Turn on'), on ? 'cbi-button-reset' : 'cbi-button-apply',
+				function() { return self.run(SERVICE, [ on ? 'stop' : 'start' ], 4000); }), ' ',
+			btn(boot ? _('Don\'t start at boot') : _('Start at boot'), '',
+				function() { return self.run(SERVICE, [ boot ? 'disable' : 'enable' ]); })
+		];
+
+		// The port's row: what it is, and the one move it can make (asked first when the
+		// browser may be on that cable, or the wired uplink goes away).
+		var port = (wanport || wanlan)
+			? btn(wanport ? _('Make it a LAN port') : _('Back to the uplink'), '', function() {
+				if (wanport && !confirm(_('The wan port (%s) becomes a second LAN port, and the uplink is Wi-Fi only. Continue?').format(s.WANPORT)))
+					return;
+				return self.run(PORT, [ wanport ? 'lan' : 'wan' ], 6000);
+			})
+			: btn(uplink ? _('Back to the LAN') : _('Make it the uplink'), '', function() {
+				if (!uplink && !confirm(_('The ethernet port becomes the uplink. If this browser reaches the router through that cable, the page goes away: reach the router through a gateway\'s link afterwards. Continue?')))
+					return;
+				return self.run(PORT, [ uplink ? 'lan' : 'wan' ], 6000);
+			});
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', _('Tunnel Puck')),
-			E('div', { 'class': 'cbi-map-descr' }, _('This router as a tunnel-puck: a residential exit for a WireGuard gateway\'s clients. Set up and changed with tpk-ctl from your computer; here, on and off (all of it below, or one gateway\'s link or clients in its section) and the port.')),
+			E('div', { 'class': 'cbi-map-descr' }, _('This router as a tunnel-puck: a residential exit for a WireGuard gateway\'s clients. Set up and changed with tpk-ctl from your computer; here, on and off (all of it, or one gateway\'s link or clients in its section) and the port.')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('table', { 'class': 'table' }, [
-					row(_('Tunnel Puck'), on ? _('on') : _('off')),
-					row(_('At boot'), boot ? _('starts') : _('stays off')),
-					row(_('Ethernet ports'), wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
-					: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
-					: uplink ? _('the uplink') : _('the router\'s LAN')),
+					row(_('Tunnel Puck'), E('span', {}, [ E('strong', {}, on ? _('on') : _('off')), ', ' + (boot ? _('starts at boot') : _('stays off at boot')) ]), power),
+					row(wanport || wanlan ? _('Ethernet ports') : _('Ethernet port'),
+						wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
+						: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
+						: uplink ? _('the uplink') : _('the router\'s LAN'), port),
 					row(_('Uplink now'), s.UPLINK || _('none')),
 					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
 				])
 			])
-		].concat(links, [ buttons ]));
+		].concat(links));
 	},
 
 	handleSave: null,

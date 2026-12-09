@@ -238,9 +238,10 @@ with these differences:
   the LAN it reaches (`10.20.30.x here, 192.168.101.x to them`). The name follows the
   jump's mode, so after `tpk-ctl mode --egress --lan` the `wgpke_` jump reads "… +
   uplink's LAN". A jump with no handshake since it came up says **idle: no device using
-  it**. With buttons for on and off, at boot, and the port (it asks before
+  it**. Each switch sits on the line it changes: on and off and at boot on the Tunnel Puck line,
+  the port's on the Ethernet port line (it asks before
   making the port the uplink, as your browser may be on that cable), and in each
-  gateway's section its own two: **Disable clients** (its jumps go down and the link
+  gateway's section, on its state line, its own two: **Disable clients** (its jumps go down and the link
   stays up: its devices get no exit, since the gateway fails closed, and the router is
   still reached through it; not offered for a `TPK_ROUTING="tpk"` gateway, whose clients exit
   through the link itself) and **Disable link** (the link and its jumps go down: it asks
