@@ -26,6 +26,7 @@ from .core import (
     puck_file,
     pucks,
     read_settings,
+    result,
     save_setting,
     shown,
     tty_line,
@@ -217,6 +218,19 @@ class PuckCmds(Status):
     def cmd_ap(self, args: List[str]) -> None:
         """The Wi-Fi the puck broadcasts (OpenWrt; a Pi's step says it can't)."""
         applwifi.cmd_ap(self, args)
+
+    def cmd_dns(self, args: List[str]) -> None:
+        """The jumps' clients' DNS (OpenWrt): here, the puck answers what they ask through an
+        internet jump (so they work where the network blocks outside DNS), or device, out as
+        the device asked; no argument shows which."""
+        if len(args) > 1 or (args and args[0] not in ("here", "device")):
+            die(f"tpk-ctl {self.puck_name} dns [here|device]")
+        said = self.run("puck", "puck.sh", "jump-dns", *args, capture=True)
+        self.must(said[0])
+        out(f"{self.puck_name}: jump clients' DNS " + {
+            "here": "answered here, by the puck (from its network's DNS)",
+            "device": "as the device asked (its own DNS, straight out)",
+        }.get(result("DNS", said[1]), "unknown"))
 
     def cmd_https(self, args: List[str]) -> None:
         """HTTPS for the puck's web page (OpenWrt; a Pi's step says it has none)."""

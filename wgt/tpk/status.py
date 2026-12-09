@@ -94,6 +94,10 @@ class Status(GatewayCmds):
         lan, own_lan, wifi = get("LAN"), get("OWN_LAN"), get("WIFI")
         out(f"  uplink {get('UPLINK')}{f' (LAN {lan})' if lan else ''}, public IP {get('IP')}, saved Wi-Fi: "
             f"{wifi or 'none'}")
+        if get("DNS") == "here":           # OpenWrt (tunnel-puck-exit dns); a Pi's go out as asked
+            out("  jump clients' DNS: answered here, by the puck (tpk-ctl dns device: as the device asked)")
+        elif get("DNS") == "device":
+            out("  jump clients' DNS: as the device asked, straight out (tpk-ctl dns here: answered by the puck)")
         names = self.the_gateways()
         if not names:
             out(f"  serves no gateway yet (tpk-ctl {self.puck_name} gateway add <gateway>)")

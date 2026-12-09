@@ -1,5 +1,6 @@
 #!/bin/sh
 # tunnel-puck-exit up <interface> [egress|egress+lan|lan|puck [<map>]] | down <interface> | refresh | base | uplink | lan | own-lan
+#                  | dns [here|device]
 #
 # Installed on the puck as /usr/local/sbin/tunnel-puck-exit, with the puck's own
 # rules (exit-<target>.sh: rules_up and rules_down) put in at the @rules@ line by
@@ -31,10 +32,17 @@
 #   uplink    print the uplink's name
 #   lan       print the uplink's subnet, the LAN, as a network (192.168.1.0/24)
 #   own-lan   print the puck's own LAN as a network (10.20.30.0/24); none: exit 1
+#   dns       the jumps' clients' DNS: DNS=here or DNS=device. here (the default, OpenWrt):
+#             what they ask on port 53 through an internet jump (egress, egress+lan) the
+#             puck answers itself (dnsmasq, from the network's resolver), so they work on a
+#             network that blocks outside DNS. device: it goes out as the device asked
+#             (1.1.1.1). With a word, kept in DNS_FILE (through reboots) and every exit
+#             that's up moved to it (refresh).
 set -e
-usage() { echo "usage: $0 up <interface> [egress|egress+lan|lan|puck [<map>]] | down <interface> | refresh | base | uplink | lan | own-lan" >&2; exit 2; }
+usage() { echo "usage: $0 up <interface> [egress|egress+lan|lan|puck [<map>]] | down <interface> | refresh | base | uplink | lan | own-lan | dns [here|device]" >&2; exit 2; }
 PRIVATE=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10
-STATE=/run/tunnel-puck-exit    # STATE.<interface>: "<way out> <lan or -> <mode> <map or -> <own or ->" from up, for down and refresh
+STATE=/run/tunnel-puck-exit    # STATE.<interface>: "<way out> <lan or -> <mode> <map or -> <own or -> <dns>" from up, for down and refresh
+DNS_FILE=/etc/tunnel-puck/dns  # "device": the jumps' clients' DNS goes out as asked; none, or "here": the puck answers it
                                # (the way out: the uplink; with puck, the puck's own LAN's device)
 
 # One change at a time: the interface's own hook and the network-change hook can start
@@ -66,6 +74,13 @@ lan_only() { [ "$1" = lan ] || [ "$1" = puck ]; }
 # puck's own LAN (own_lan_dev, the target's: OpenWrt's lan network; nothing on a Pi).
 way_out() { if [ "$1" = puck ]; then own_lan_dev; else uplink; fi; }
 
+# dns_setting: here or device, as DNS_FILE says (none: here); device where the target
+# can't answer (dns_here_ok: a Pi has no resolver for its jumps).
+dns_setting() { if [ "$(cat "$DNS_FILE" 2>/dev/null)" = device ] || ! dns_here_ok; then echo device; else echo here; fi; }
+# dns_for <mode>: what an exit of that mode does with DNS: here only through the internet;
+# - for the LAN-only modes, whose internet (and DNS) is the gateway's.
+dns_for() { if lan_only "$1"; then echo -; else dns_setting; fi; }
+
 # map_to <LAN or ->: the /24 a map goes to, the one the puck's address is in
 # (192.168.1.50/24 -> 192.168.1.0/24, 10.0.5.9/16 -> 10.0.5.0/24); - with no LAN.
 map_to() { if [ "$1" = - ]; then echo -; else network "${1%/*}/24"; fi; }
@@ -74,8 +89,9 @@ map_to() { if [ "$1" = - ]; then echo -; else network "${1%/*}/24"; fi; }
 # - for a jump, which lets through only replies.
 own_addr() { case "$1" in wgpk_*) a=$(subnet "$1"); echo "${a%/*}" | grep . || echo - ;; *) echo - ;; esac; }
 
-# The target's rules: own_lan_dev (the puck's own LAN's device, or nothing); rules_base
-# (what fails closed before any exit is up); rules_up <interface> <way out> <mode> <LAN or -> <map or -> <map's /24 or -> <own address or ->,
+# The target's rules: own_lan_dev (the puck's own LAN's device, or nothing); dns_here_ok
+# (true where the puck can answer its jumps' DNS); rules_base (what fails closed before any
+# exit is up); rules_up <interface> <way out> <mode> <LAN or -> <map or -> <map's /24 or -> <own address or -> <dns: here, device or ->,
 # and rules_down with the same, as up last wrote them.
 # @rules@
 
@@ -109,9 +125,9 @@ case "$1" in
             fi
         fi
         TO=-; [ "$MAP" = - ] || TO=$(map_to "$LAN")
-        OWN=$(own_addr "$IF")
-        rules_up "$IF" "$UP" "$MODE" "$LAN" "$MAP" "$TO" "$OWN"
-        echo "$UP $LAN $MODE $MAP $OWN" > "$STATE.$IF"
+        OWN=$(own_addr "$IF") DNS=$(dns_for "$MODE")
+        rules_up "$IF" "$UP" "$MODE" "$LAN" "$MAP" "$TO" "$OWN" "$DNS"
+        echo "$UP $LAN $MODE $MAP $OWN $DNS" > "$STATE.$IF"
         as=""; [ "$MAP" = - ] || [ "$TO" = - ] || as=" (as $MAP: ${TO%.0/24}.x is ${MAP%.0/24}.x)"
         if lan_only "$MODE"; then [ "$LAN" = - ] || say "$IF -> $UP, LAN $LAN reachable$as, no internet"
         elif [ "$LAN" = - ]; then say "$IF -> $UP, egress only"; else say "$IF -> $UP, LAN $LAN reachable$as"; fi
@@ -119,9 +135,9 @@ case "$1" in
     down)
         [ -r "$STATE.$IF" ] || exit 0
         # A state file without the mode is from before lan: its rules were egress's.
-        read -r UP LAN MODE MAP OWN < "$STATE.$IF"
-        MAP="${MAP:--}" OWN="${OWN:--}" TO=-; [ "$MAP" = - ] || TO=$(map_to "$LAN")
-        rules_down "$IF" "$UP" "${MODE:-egress}" "$LAN" "$MAP" "$TO" "$OWN"
+        read -r UP LAN MODE MAP OWN DNS < "$STATE.$IF"
+        MAP="${MAP:--}" OWN="${OWN:--}" DNS="${DNS:--}" TO=-; [ "$MAP" = - ] || TO=$(map_to "$LAN")
+        rules_down "$IF" "$UP" "${MODE:-egress}" "$LAN" "$MAP" "$TO" "$OWN" "$DNS"
         rm -f "$STATE.$IF"
         ;;
     refresh)
@@ -133,7 +149,7 @@ case "$1" in
             MODE=${args%% *} MAP=-; [ "$MODE" = "$args" ] || MAP=${args#* }
             UP=$(way_out "$MODE")
             LAN=-; ! lan_mode "$MODE" || [ -z "$UP" ] || LAN=$(subnet "$UP")
-            [ "$(cat "$STATE.$IF" 2>/dev/null)" != "$UP ${LAN:--} $MODE $MAP $(own_addr "$IF")" ] || continue
+            [ "$(cat "$STATE.$IF" 2>/dev/null)" != "$UP ${LAN:--} $MODE $MAP $(own_addr "$IF") $(dns_for "$MODE")" ] || continue
             "$0" down "$IF"
             # shellcheck disable=SC2086
             "$0" up "$IF" $args || say "$IF couldn't move to $UP"
@@ -141,6 +157,17 @@ case "$1" in
         ;;
     base)
         rules_base
+        ;;
+    dns)
+        case "${2:-}" in
+            '') ;;
+            here|device)
+                [ "$2" = device ] || dns_here_ok || { say "this puck can't answer its jumps' DNS (OpenWrt only)"; exit 1; }
+                mkdir -p "$(dirname "$DNS_FILE")" && echo "$2" > "$DNS_FILE"
+                "$0" refresh ;;
+            *) usage ;;
+        esac
+        echo "DNS=$(dns_setting)"
         ;;
     uplink)
         UP=$(uplink); [ -n "$UP" ] || exit 1; echo "$UP"

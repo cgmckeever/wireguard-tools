@@ -91,6 +91,9 @@ def dispatch(t: Tpk, args: List[str]) -> int:
     elif cmd == "https":
         t.pick_puck()
         t.cmd_https(rest)
+    elif cmd == "dns":
+        t.pick_puck()
+        t.cmd_dns(rest)
     elif cmd == "test":
         t.pick_puck()
         return t.cmd_test()

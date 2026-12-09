@@ -1,0 +1,15 @@
+# dns
+$ tpk-ctl home dns
+--- exit 0
+--- stdout
+home: jump clients' DNS answered here, by the puck (from its network's DNS)
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN
+--- calls
+probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
+ssh pi@home.local ()
+  on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
+ssh pi@home.local ()
+  on pi@home.local: puck.sh jump-dns  [PUCK_NAME='home']
+--- files

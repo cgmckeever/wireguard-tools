@@ -204,7 +204,7 @@ def test_refresh_moves_an_exit_to_a_new_uplink_and_its_lan(puck):
     assert "-i wgpka_bossk -o eth1 -d 192.168.50.7/24 -j ACCEPT" in after
     assert rules(puck)["nat"]["PREROUTING"] == ["-i wgpka_bossk -d 10.100.2.0/24 -j NETMAP --to 192.168.50.0/24"]
     assert puck.file("run/tunnel-puck-exit.wgpka_bossk").split() == ["eth1", "192.168.50.7/24", "egress+lan",
-                                                                    "10.100.2.0/24", "-"]
+                                                                    "10.100.2.0/24", "-", "device"]     # a Pi
     settled = rules(puck)
     assert run("refresh")[0] == 0 and rules(puck) == settled              # nothing changed: nothing moves
     puck.state(route="")
@@ -630,5 +630,7 @@ def test_every_file_the_tools_leave_on_a_box_is_in_its_backups(tmp_path):
 def test_undo_takes_its_keep_list_away(puck):
     gw_puck(puck)
     puck.write("lib/upgrade/keep.d/tunnel-puck", "/etc/wireguard/\n")
+    puck.write("etc/tunnel-puck/dns", "device\n")
     assert puck.step("undo")[0] == 0
     assert not (puck.root / "lib/upgrade/keep.d/tunnel-puck").exists()
+    assert puck.file("etc/tunnel-puck/dns") is None

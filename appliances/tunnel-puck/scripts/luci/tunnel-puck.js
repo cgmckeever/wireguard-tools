@@ -11,7 +11,8 @@
 var STATUS = '/usr/local/sbin/tunnel-puck-status',
     SERVICE = '/etc/init.d/tunnel-puck',
     GATEWAY = '/usr/local/sbin/tunnel-puck-gateway',
-    PORT = '/usr/local/sbin/owrt-port';
+    PORT = '/usr/local/sbin/owrt-port',
+    EXIT = '/usr/local/sbin/tunnel-puck-exit';
 
 function readStatus() {
 	return fs.exec(STATUS).then(function(r) {
@@ -229,6 +230,12 @@ return view.extend({
 				function() { return self.run(SERVICE, [ boot ? 'disable' : 'enable' ]); })
 		];
 
+		// The jumps' clients' DNS: answered here (the default), or out as the device asked.
+		var dnsHere = s.DNS != 'device';
+		var dns = btn(dnsHere ? _('Use the device\'s own') : _('Answer it here'), '', function() {
+			return self.run(EXIT, [ 'dns', dnsHere ? 'device' : 'here' ]);
+		});
+
 		// The port's row: what it is, and the one move it can make (asked first when the
 		// browser may be on that cable, or the wired uplink goes away).
 		var port = (wanport || wanlan)
@@ -253,6 +260,9 @@ return view.extend({
 						wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
 						: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
 						: uplink ? _('the uplink') : _('the router\'s LAN'), port),
+					row(_('Jump clients\' DNS'), dnsHere
+						? _('answered here, by this router (from this network\'s DNS): works where the network blocks outside DNS')
+						: _('the device\'s own (1.1.1.1), straight out: fails where the network blocks outside DNS'), dns),
 					row(_('Uplink now'), s.UPLINK || _('none')),
 					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
 				])

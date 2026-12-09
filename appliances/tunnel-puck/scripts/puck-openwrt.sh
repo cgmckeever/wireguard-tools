@@ -221,6 +221,10 @@ target_wifi_remove() { owrt_wifi_remove; }
 target_wifi_foreign() { owrt_wifi_foreign; }
 target_ap() { "owrt_ap_$1"; }
 target_https() { "owrt_https_$1"; }
+target_jump_dns() {
+    [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing: tpk-ctl link installs it"
+    "$EXIT_SCRIPT" dns ${1:+"$1"}
+}
 
 # --- the ethernet port: the router's LAN, or the uplink (Phase 4): the box's, openwrt-lib.sh's ---
 
@@ -298,7 +302,7 @@ target_undo_link() { :; }
 target_undo() {
     [ ! -x /etc/init.d/tunnel-puck ] || { /etc/init.d/tunnel-puck disable; rm -f /etc/init.d/tunnel-puck; }
     owrt_port_undo /usr/local/sbin/wrt       # the box's port: as it's set (its helper too, unless unused)
-    rm -f "${GATEWAY_SCRIPT:?}"; rm -rf /etc/tunnel-puck/off     # the gateways switched off: gone with it
+    rm -f "${GATEWAY_SCRIPT:?}" /etc/tunnel-puck/dns; rm -rf /etc/tunnel-puck/off     # the gateways switched off, the DNS setting: gone with it
     rm -f /usr/local/sbin/tunnel-puck-status /www/luci-static/resources/view/tunnel-puck.js \
           /usr/share/luci/menu.d/luci-app-tunnel-puck.json /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache

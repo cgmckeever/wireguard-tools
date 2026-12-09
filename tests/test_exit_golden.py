@@ -156,3 +156,39 @@ def test_a_puck_exit_on_a_pi_reaches_nothing(tmp_path):
     rc, _, err = puck._run([*SHELL, str(script), "up", "wgpkp_bossk", "puck", "192.168.101.0/24"])
     assert rc == 1 and "no LAN of the puck's own" in err
     assert not (puck.root / "ipt.json").exists() or "wgpkp_bossk" not in (puck.root / "ipt.json").read_text()
+
+
+def dns_puck(tmp_path, target: str):
+    """One egress jump up through tunnel-puck-exit, on <target>; its runner."""
+    puck = Puck(tmp_path)
+    script = installed(puck, target)
+    puck.write("etc/wireguard/wgpke_bossk.conf", f"[Interface]\nPostUp = {script} up %i egress\n")
+    puck.state(route="default via 192.168.3.1 dev phy0-sta0\n",
+               **{"addr_phy0-sta0": "192.168.3.2/24", "addr_wgpke_bossk": "10.98.1.1/30"})
+    puck.up("wgpke_bossk")
+    run = lambda *a: puck._run([*SHELL, str(script), *a])             # noqa: E731
+    assert run("up", "wgpke_bossk", "egress")[0] == 0
+    return puck, run
+
+
+def test_dns_here_by_default_and_switched_both_ways_moving_the_exits_up(tmp_path):
+    """OpenWrt: an internet jump's DNS is answered by the puck unless set to device; dns <word>
+    keeps it in /etc/tunnel-puck/dns and moves every exit that's up to it (refresh)."""
+    puck, run = dns_puck(tmp_path, "openwrt")
+    state = lambda: puck.file("run/tunnel-puck-exit.wgpke_bossk").split()[-1]      # noqa: E731
+    assert run("dns")[1] == "DNS=here\n" and state() == "here"
+    rc, out, err = run("dns", "device")
+    assert rc == 0 and out == "DNS=device\n", err
+    assert puck.file("etc/tunnel-puck/dns") == "device\n" and state() == "device"
+    assert "nft delete chain inet tunnel_puck d_wgpke_bossk" in puck.calls()
+    rc, out, _ = run("dns", "here")
+    assert out == "DNS=here\n" and state() == "here"
+    assert "nft add element inet tunnel_puck dnsmaps { wgpke_bossk : jump d_wgpke_bossk }" in puck.calls()
+    assert run("dns", "maybe")[0] == 2
+
+
+def test_a_pi_puck_leaves_dns_as_the_device_asked(tmp_path):
+    puck, run = dns_puck(tmp_path, "debian")
+    assert run("dns")[1] == "DNS=device\n"
+    rc, _, err = run("dns", "here")
+    assert rc == 1 and "OpenWrt only" in err and puck.file("etc/tunnel-puck/dns") is None

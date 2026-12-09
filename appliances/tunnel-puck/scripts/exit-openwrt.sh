@@ -12,6 +12,9 @@ EXIT_IFS="wgpke wgpka wgpkl wgpkp"      # ids.sh's jumps' prefixes (egress, egre
 # default route; it stands while any puck exit is up.
 PUCK_RULE="to 10.98.0.0/16 lookup main suppress_prefixlength 0 pref 2590"
 
+# dns_here_ok: the router's own resolver (dnsmasq) answers the jumps' DNS.
+dns_here_ok() { true; }
+
 # own_lan_dev: the device of the router's lan network (br-lan), the puck's own LAN.
 own_lan_dev() { ubus call network.interface.lan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null || true; }
 
@@ -31,6 +34,7 @@ add table $NFT_TABLE
 add map $NFT_TABLE exits { type ifname : verdict; }
 add map $NFT_TABLE inputs { type ifname : verdict; }
 add map $NFT_TABLE lanmaps { type ifname : verdict; }
+add map $NFT_TABLE dnsmaps { type ifname : verdict; }
 add chain $NFT_TABLE forward { type filter hook forward priority -5; policy accept; }
 add rule $NFT_TABLE forward iifname vmap @exits
 add rule $NFT_TABLE forward iifname "wgpk*" drop
@@ -39,12 +43,14 @@ add rule $NFT_TABLE input iifname vmap @inputs
 $(for x in $EXIT_IFS; do echo "add rule $NFT_TABLE input iifname \"${x}_*\" drop"; done)
 add chain $NFT_TABLE prerouting { type nat hook prerouting priority dstnat; policy accept; }
 add rule $NFT_TABLE prerouting iifname vmap @lanmaps
+add rule $NFT_TABLE prerouting iifname vmap @dnsmaps
 EOF
         return 0
     fi
     nft add map $NFT_TABLE exits '{ type ifname : verdict; }'
     nft add map $NFT_TABLE inputs '{ type ifname : verdict; }'
     nft add map $NFT_TABLE lanmaps '{ type ifname : verdict; }'
+    nft add map $NFT_TABLE dnsmaps '{ type ifname : verdict; }'
     nft add chain $NFT_TABLE forward '{ type filter hook forward priority -5; policy accept; }'
     nft list chain $NFT_TABLE forward | grep -q 'vmap @exits' || nft add rule $NFT_TABLE forward iifname vmap @exits
     nft list chain $NFT_TABLE forward | grep -q 'iifname "wgpk\*" drop' || nft add rule $NFT_TABLE forward iifname "wgpk*" drop
@@ -55,6 +61,7 @@ EOF
     done
     nft add chain $NFT_TABLE prerouting '{ type nat hook prerouting priority dstnat; policy accept; }'
     nft list chain $NFT_TABLE prerouting | grep -q 'vmap @lanmaps' || nft add rule $NFT_TABLE prerouting iifname vmap @lanmaps
+    nft list chain $NFT_TABLE prerouting | grep -q 'vmap @dnsmaps' || nft add rule $NFT_TABLE prerouting iifname vmap @dnsmaps
 }
 
 rules_base() { nft_base; }
@@ -85,6 +92,7 @@ rules_up() {
         echo "flush chain $NFT_TABLE $i"
         echo "add rule $NFT_TABLE $i ct state established,related accept"
         [ "$7" = - ] || echo "add rule $NFT_TABLE $i ip daddr $7 accept"
+        [ "${8:--}" != here ] || echo "add rule $NFT_TABLE $i meta l4proto { tcp, udp } th dport 53 accept"   # the redirected DNS
         echo "add rule $NFT_TABLE $i drop"
     } | nft -f -
     nft add element $NFT_TABLE inputs "{ $1 : jump $i }"
@@ -100,11 +108,25 @@ rules_up() {
         nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true
         nft delete chain $NFT_TABLE "$m" 2>/dev/null || true
     fi
+    # Its DNS answered here (dns here): port 53, whoever it was for, to the router's own
+    # resolver (redirect: to this interface's address, which the input above lets in).
+    d="d_$1"
+    if [ "${8:--}" = here ]; then
+        nft add chain $NFT_TABLE "$d"
+        printf 'flush chain %s %s\nadd rule %s %s meta l4proto { tcp, udp } th dport 53 redirect to :53\n' \
+            "$NFT_TABLE" "$d" "$NFT_TABLE" "$d" | nft -f -
+        nft add element $NFT_TABLE dnsmaps "{ $1 : jump $d }"
+    else
+        nft delete element $NFT_TABLE dnsmaps "{ $1 }" 2>/dev/null || true
+        nft delete chain $NFT_TABLE "$d" 2>/dev/null || true
+    fi
     # shellcheck disable=SC2086
     [ "$3" != puck ] || ip rule show pref 2590 | grep -q . || ip rule add $PUCK_RULE
 }
 
 rules_down() {
+    nft delete element $NFT_TABLE dnsmaps "{ $1 }" 2>/dev/null || true
+    nft delete chain $NFT_TABLE "d_$1" 2>/dev/null || true
     nft delete element $NFT_TABLE inputs "{ $1 }" 2>/dev/null || true
     nft delete chain $NFT_TABLE "i_$1" 2>/dev/null || true
     nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true

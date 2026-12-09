@@ -40,6 +40,7 @@ just that one.
   tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)
   tpk-ctl [<puck>] wifi sync                 the puck's Wi-Fi becomes fleet/appliances/<puck>/wifi.conf, in its order
   tpk-ctl [<puck>] ap [list] | sync | use <name>   OpenWrt: the Wi-Fi it broadcasts, from fleet/appliances/<puck>/ap.conf
+  tpk-ctl [<puck>] dns [here|device]         OpenWrt: the jumps' clients' DNS answered by the puck (default), or as the device asked
   tpk-ctl [<puck>] https [on|off]            OpenWrt: the web page over HTTPS (on: HTTP sent there) or plain HTTP
                                                 only (off, much quicker on a small router); none: which it is
   tpk-ctl [<puck>[.<gateway>]] test          PASS/FAIL: the puck, then each gateway (wgt: and a client's way out)
