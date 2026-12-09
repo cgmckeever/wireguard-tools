@@ -34,7 +34,7 @@
 #   wifi-foreign         the Wi-Fi stations a wifi-add or wifi-sync would switch off (OpenWrt:
 #                        Travelmate takes every station over), one a line
 #   ap-list | ap-sync | ap-use   OpenWrt: the access points the puck broadcasts (AP_LIST, AP_SSID)
-#   jump-dns [here|device]  OpenWrt: the jumps' clients' DNS answered by the puck, or out as asked: DNS=
+#   jump-dns [on|off]    OpenWrt: Puck DNS, the jumps' devices' DNS answered by the puck (on) or out as asked: DNS=
 #   https-show | https-on | https-off   OpenWrt: the web page's HTTPS (uhttpd.main, the router's own: only when asked)
 #   check                what's on the puck, and anything that clashes with tunnel-puck
 #                        (PASS/INFO/WARN/CLASH; reads only, changes nothing)
@@ -233,7 +233,7 @@ do_status() {
     echo "LAN=$(lan_net)"
     echo "OWN_LAN=$(own_lan_net)"
     if target_has_wifi; then echo "WIFI=$(target_wifi_names)"; fi
-    [ ! -x "$EXIT_SCRIPT" ] || "$EXIT_SCRIPT" dns 2>/dev/null || true       # DNS=here|device
+    [ ! -x "$EXIT_SCRIPT" ] || "$EXIT_SCRIPT" dns 2>/dev/null || true       # DNS=on|off
     echo "IP=$(curl -4 -s -m 8 https://ifconfig.me || true)"
     for f in "$WG"/wgpk*.conf; do
         [ -e "$f" ] || continue

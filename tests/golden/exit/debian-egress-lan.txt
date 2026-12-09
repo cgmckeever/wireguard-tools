@@ -8,7 +8,7 @@ filter INPUT: -i wgpka_bossk -j DROP
 nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
 nat PREROUTING: -i wgpka_bossk -d 10.100.2.0/24 -j NETMAP --to 192.168.3.0/24
 --- state
-tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - device
+tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - off
 === up again
 filter FORWARD: -i wgpka_bossk -o phy0-sta0 -d 192.168.3.2/24 -j ACCEPT
 filter FORWARD: -i wgpka_bossk -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 -j DROP
@@ -19,7 +19,7 @@ filter INPUT: -i wgpka_bossk -j DROP
 nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
 nat PREROUTING: -i wgpka_bossk -d 10.100.2.0/24 -j NETMAP --to 192.168.3.0/24
 --- state
-tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - device
+tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - off
 === refresh, on eth1 now
 filter FORWARD: -i wgpka_bossk -o eth1 -d 192.168.50.7/24 -j ACCEPT
 filter FORWARD: -i wgpka_bossk -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 -j DROP
@@ -30,6 +30,6 @@ filter INPUT: -i wgpka_bossk -j DROP
 nat POSTROUTING: -o eth1 -j MASQUERADE
 nat PREROUTING: -i wgpka_bossk -d 10.100.2.0/24 -j NETMAP --to 192.168.50.0/24
 --- state
-tunnel-puck-exit.wgpka_bossk: eth1 192.168.50.7/24 egress+lan 10.100.2.0/24 - device
+tunnel-puck-exit.wgpka_bossk: eth1 192.168.50.7/24 egress+lan 10.100.2.0/24 - off
 === down
 --- state

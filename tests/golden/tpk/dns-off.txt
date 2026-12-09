@@ -1,8 +1,8 @@
-# dns-device
-$ tpk-ctl home dns device
+# dns-off
+$ tpk-ctl home dns off
 --- exit 0
 --- stdout
-home: jump clients' DNS as the device asked (its own DNS, straight out)
+home: Puck DNS off: devices use their own DNS, which some networks block
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
@@ -11,5 +11,5 @@ probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
   on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
 ssh pi@home.local ()
-  on pi@home.local: puck.sh jump-dns device  [PUCK_NAME='home']
+  on pi@home.local: puck.sh jump-dns off  [PUCK_NAME='home']
 --- files

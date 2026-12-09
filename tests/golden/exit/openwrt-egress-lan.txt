@@ -78,7 +78,7 @@ add rule inet tunnel_puck m_wgpka_bossk ip daddr 10.100.2.0/24 dnat ip prefix to
 flush chain inet tunnel_puck d_wgpka_bossk
 add rule inet tunnel_puck d_wgpka_bossk meta l4proto { tcp, udp } th dport 53 redirect to :53
 --- state
-tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - here
+tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - on
 === up again
 nft list table inet tunnel_puck
 nft add map inet tunnel_puck exits { type ifname : verdict; }
@@ -159,7 +159,7 @@ add rule inet tunnel_puck m_wgpka_bossk ip daddr 10.100.2.0/24 dnat ip prefix to
 flush chain inet tunnel_puck d_wgpka_bossk
 add rule inet tunnel_puck d_wgpka_bossk meta l4proto { tcp, udp } th dport 53 redirect to :53
 --- state
-tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - here
+tunnel-puck-exit.wgpka_bossk: phy0-sta0 192.168.3.2/24 egress+lan 10.100.2.0/24 - on
 === refresh, on eth1 now
 nft delete element inet tunnel_puck dnsmaps { wgpka_bossk }
 nft delete chain inet tunnel_puck d_wgpka_bossk
@@ -248,7 +248,7 @@ add rule inet tunnel_puck m_wgpka_bossk ip daddr 10.100.2.0/24 dnat ip prefix to
 flush chain inet tunnel_puck d_wgpka_bossk
 add rule inet tunnel_puck d_wgpka_bossk meta l4proto { tcp, udp } th dport 53 redirect to :53
 --- state
-tunnel-puck-exit.wgpka_bossk: eth1 192.168.50.7/24 egress+lan 10.100.2.0/24 - here
+tunnel-puck-exit.wgpka_bossk: eth1 192.168.50.7/24 egress+lan 10.100.2.0/24 - on
 === down
 nft delete element inet tunnel_puck dnsmaps { wgpka_bossk }
 nft delete chain inet tunnel_puck d_wgpka_bossk

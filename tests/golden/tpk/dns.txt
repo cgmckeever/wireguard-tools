@@ -2,7 +2,7 @@
 $ tpk-ctl home dns
 --- exit 0
 --- stdout
-home: jump clients' DNS answered here, by the puck (from its network's DNS)
+home: Puck DNS on: devices use the puck's DNS (its network's)
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN

@@ -4,7 +4,7 @@
 # own_lan_dev: nothing: a Pi puck has no LAN of its own (it's a guest on the friend's),
 # so a puck-LAN jump reaches nothing on it (tunnel-puck-exit says so).
 own_lan_dev() { :; }
-dns_here_ok() { false; }         # no resolver of the puck's own for its jumps: DNS goes out as asked
+dns_puck_ok() { false; }         # no resolver of the puck's own for its jumps: DNS goes out as asked
 
 # ensure <table> <-I|-A> <rule...>: add the rule unless it's there already.
 ensure() { t="$1" op="$2"; shift 2; iptables -t "$t" -C "$@" 2>/dev/null || iptables -t "$t" "$op" "$@"; }

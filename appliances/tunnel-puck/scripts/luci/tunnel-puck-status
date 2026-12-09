@@ -3,7 +3,7 @@
 # "LINK <interface> <up|down> <seconds since its handshake, or none> <link|jump> <peer>"
 # per interface, each followed by its STATS line, and a jump's by its ROLE line; then
 # "GATEWAY <gateway> <on|link|clients>" per link, what tunnel-puck-gateway has it at (link:
-# its link off; clients: its jumps off); and DNS=here|device, the jumps' clients' DNS
+# its link off; clients: its jumps off); and DNS=on|off, Puck DNS
 # (tunnel-puck-exit dns). Installed as /usr/local/sbin/tunnel-puck-status
 # by bin/tpk-ctl. Reads only.
 # owrt_wifi_state: the Wi-Fi uplink as Travelmate reports it (TRM_SSID=, TRM_STATE=),
@@ -50,7 +50,7 @@ for f in /etc/wireguard/wgpk_*.conf; do
 done
 [ ! -e /var/run/tunnel-puck.stopped ] || running=no
 echo "RUNNING=$running"
-/usr/local/sbin/tunnel-puck-exit dns 2>/dev/null || echo "DNS=device"
+/usr/local/sbin/tunnel-puck-exit dns 2>/dev/null || echo "DNS=off"
 if /etc/init.d/tunnel-puck enabled 2>/dev/null; then echo "ENABLED=yes"; else echo "ENABLED=no"; fi
 /usr/local/sbin/owrt-port 2>/dev/null || echo "PORT=lan"
 echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}')"

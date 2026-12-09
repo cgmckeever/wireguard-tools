@@ -171,24 +171,24 @@ def dns_puck(tmp_path, target: str):
     return puck, run
 
 
-def test_dns_here_by_default_and_switched_both_ways_moving_the_exits_up(tmp_path):
-    """OpenWrt: an internet jump's DNS is answered by the puck unless set to device; dns <word>
+def test_puck_dns_on_by_default_and_switched_both_ways_moving_the_exits_up(tmp_path):
+    """OpenWrt: an internet jump's DNS is answered by the puck (Puck DNS) unless off; dns <word>
     keeps it in /etc/tunnel-puck/dns and moves every exit that's up to it (refresh)."""
     puck, run = dns_puck(tmp_path, "openwrt")
     state = lambda: puck.file("run/tunnel-puck-exit.wgpke_bossk").split()[-1]      # noqa: E731
-    assert run("dns")[1] == "DNS=here\n" and state() == "here"
-    rc, out, err = run("dns", "device")
-    assert rc == 0 and out == "DNS=device\n", err
-    assert puck.file("etc/tunnel-puck/dns") == "device\n" and state() == "device"
+    assert run("dns")[1] == "DNS=on\n" and state() == "on"
+    rc, out, err = run("dns", "off")
+    assert rc == 0 and out == "DNS=off\n", err
+    assert puck.file("etc/tunnel-puck/dns") == "off\n" and state() == "off"
     assert "nft delete chain inet tunnel_puck d_wgpke_bossk" in puck.calls()
-    rc, out, _ = run("dns", "here")
-    assert out == "DNS=here\n" and state() == "here"
+    rc, out, _ = run("dns", "on")
+    assert out == "DNS=on\n" and state() == "on"
     assert "nft add element inet tunnel_puck dnsmaps { wgpke_bossk : jump d_wgpke_bossk }" in puck.calls()
     assert run("dns", "maybe")[0] == 2
 
 
 def test_a_pi_puck_leaves_dns_as_the_device_asked(tmp_path):
     puck, run = dns_puck(tmp_path, "debian")
-    assert run("dns")[1] == "DNS=device\n"
-    rc, _, err = run("dns", "here")
-    assert rc == 1 and "OpenWrt only" in err and puck.file("etc/tunnel-puck/dns") is None
+    assert run("dns")[1] == "DNS=off\n"
+    rc, _, err = run("dns", "on")
+    assert rc == 1 and "OpenWrt's" in err and puck.file("etc/tunnel-puck/dns") is None

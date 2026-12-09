@@ -6,7 +6,7 @@ filter INPUT: -i wgpke_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEP
 filter INPUT: -i wgpke_bossk -j DROP
 nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
 --- state
-tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - device
+tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - off
 === up again
 filter FORWARD: -i wgpke_bossk -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 -j DROP
 filter FORWARD: -i wgpke_bossk -o phy0-sta0 -j ACCEPT
@@ -15,7 +15,7 @@ filter INPUT: -i wgpke_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEP
 filter INPUT: -i wgpke_bossk -j DROP
 nat POSTROUTING: -o phy0-sta0 -j MASQUERADE
 --- state
-tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - device
+tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - off
 === refresh, on eth1 now
 filter FORWARD: -i wgpke_bossk -d 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10 -j DROP
 filter FORWARD: -i wgpke_bossk -o eth1 -j ACCEPT
@@ -24,6 +24,6 @@ filter INPUT: -i wgpke_bossk -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEP
 filter INPUT: -i wgpke_bossk -j DROP
 nat POSTROUTING: -o eth1 -j MASQUERADE
 --- state
-tunnel-puck-exit.wgpke_bossk: eth1 - egress - - device
+tunnel-puck-exit.wgpke_bossk: eth1 - egress - - off
 === down
 --- state

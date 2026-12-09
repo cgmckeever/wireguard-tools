@@ -220,16 +220,16 @@ class PuckCmds(Status):
         applwifi.cmd_ap(self, args)
 
     def cmd_dns(self, args: List[str]) -> None:
-        """The jumps' clients' DNS (OpenWrt): here, the puck answers what they ask through an
-        internet jump (so they work where the network blocks outside DNS), or device, out as
+        """Puck DNS (OpenWrt): on, the puck answers what the jumps' devices ask through an
+        internet jump (so they work where the network blocks outside DNS); off, it goes out as
         the device asked; no argument shows which."""
-        if len(args) > 1 or (args and args[0] not in ("here", "device")):
-            die(f"tpk-ctl {self.puck_name} dns [here|device]")
+        if len(args) > 1 or (args and args[0] not in ("on", "off")):
+            die(f"tpk-ctl {self.puck_name} dns [on|off]")
         said = self.run("puck", "puck.sh", "jump-dns", *args, capture=True)
         self.must(said[0])
-        out(f"{self.puck_name}: jump clients' DNS " + {
-            "here": "answered here, by the puck (from its network's DNS)",
-            "device": "as the device asked (its own DNS, straight out)",
+        out(f"{self.puck_name}: Puck DNS " + {
+            "on": "on: devices use the puck's DNS (its network's)",
+            "off": "off: devices use their own DNS, which some networks block",
         }.get(result("DNS", said[1]), "unknown"))
 
     def cmd_https(self, args: List[str]) -> None:

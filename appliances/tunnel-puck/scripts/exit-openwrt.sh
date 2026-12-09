@@ -12,8 +12,8 @@ EXIT_IFS="wgpke wgpka wgpkl wgpkp"      # ids.sh's jumps' prefixes (egress, egre
 # default route; it stands while any puck exit is up.
 PUCK_RULE="to 10.98.0.0/16 lookup main suppress_prefixlength 0 pref 2590"
 
-# dns_here_ok: the router's own resolver (dnsmasq) answers the jumps' DNS.
-dns_here_ok() { true; }
+# dns_puck_ok: Puck DNS can be on: the router's own resolver (dnsmasq) answers the jumps' DNS.
+dns_puck_ok() { true; }
 
 # own_lan_dev: the device of the router's lan network (br-lan), the puck's own LAN.
 own_lan_dev() { ubus call network.interface.lan status 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null || true; }
@@ -92,7 +92,7 @@ rules_up() {
         echo "flush chain $NFT_TABLE $i"
         echo "add rule $NFT_TABLE $i ct state established,related accept"
         [ "$7" = - ] || echo "add rule $NFT_TABLE $i ip daddr $7 accept"
-        [ "${8:--}" != here ] || echo "add rule $NFT_TABLE $i meta l4proto { tcp, udp } th dport 53 accept"   # the redirected DNS
+        [ "${8:--}" != on ] || echo "add rule $NFT_TABLE $i meta l4proto { tcp, udp } th dport 53 accept"   # the redirected DNS
         echo "add rule $NFT_TABLE $i drop"
     } | nft -f -
     nft add element $NFT_TABLE inputs "{ $1 : jump $i }"
@@ -108,10 +108,10 @@ rules_up() {
         nft delete element $NFT_TABLE lanmaps "{ $1 }" 2>/dev/null || true
         nft delete chain $NFT_TABLE "$m" 2>/dev/null || true
     fi
-    # Its DNS answered here (dns here): port 53, whoever it was for, to the router's own
+    # Puck DNS on: port 53, whoever it was for, to the router's own
     # resolver (redirect: to this interface's address, which the input above lets in).
     d="d_$1"
-    if [ "${8:--}" = here ]; then
+    if [ "${8:--}" = on ]; then
         nft add chain $NFT_TABLE "$d"
         printf 'flush chain %s %s\nadd rule %s %s meta l4proto { tcp, udp } th dport 53 redirect to :53\n' \
             "$NFT_TABLE" "$d" "$NFT_TABLE" "$d" | nft -f -

@@ -1,6 +1,6 @@
 {
 	"luci-app-tunnel-puck": {
-		"description": "tunnel-puck: its state, on and off (all of it, or one gateway's link or clients), its jumps' clients' DNS, and the ethernet port",
+		"description": "tunnel-puck: its state, on and off (all of it, or one gateway's link or clients), Puck DNS, and the ethernet port",
 		"read": {
 			"ubus": { "file": [ "exec" ] },
 			"file": {
@@ -17,8 +17,8 @@
 				"/usr/local/sbin/tunnel-puck-gateway * on": [ "exec" ],
 				"/usr/local/sbin/tunnel-puck-gateway * link-off": [ "exec" ],
 				"/usr/local/sbin/tunnel-puck-gateway * clients-off": [ "exec" ],
-				"/usr/local/sbin/tunnel-puck-exit dns here": [ "exec" ],
-				"/usr/local/sbin/tunnel-puck-exit dns device": [ "exec" ],
+				"/usr/local/sbin/tunnel-puck-exit dns on": [ "exec" ],
+				"/usr/local/sbin/tunnel-puck-exit dns off": [ "exec" ],
 				"/usr/local/sbin/owrt-port wan": [ "exec" ],
 				"/usr/local/sbin/owrt-port lan": [ "exec" ]
 			}

@@ -74,7 +74,7 @@ add rule inet tunnel_puck i_wgpke_bossk drop
 flush chain inet tunnel_puck d_wgpke_bossk
 add rule inet tunnel_puck d_wgpke_bossk meta l4proto { tcp, udp } th dport 53 redirect to :53
 --- state
-tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - here
+tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - on
 === up again
 nft list table inet tunnel_puck
 nft add map inet tunnel_puck exits { type ifname : verdict; }
@@ -151,7 +151,7 @@ add rule inet tunnel_puck i_wgpke_bossk drop
 flush chain inet tunnel_puck d_wgpke_bossk
 add rule inet tunnel_puck d_wgpke_bossk meta l4proto { tcp, udp } th dport 53 redirect to :53
 --- state
-tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - here
+tunnel-puck-exit.wgpke_bossk: phy0-sta0 - egress - - on
 === refresh, on eth1 now
 nft delete element inet tunnel_puck dnsmaps { wgpke_bossk }
 nft delete chain inet tunnel_puck d_wgpke_bossk
@@ -236,7 +236,7 @@ add rule inet tunnel_puck i_wgpke_bossk drop
 flush chain inet tunnel_puck d_wgpke_bossk
 add rule inet tunnel_puck d_wgpke_bossk meta l4proto { tcp, udp } th dport 53 redirect to :53
 --- state
-tunnel-puck-exit.wgpke_bossk: eth1 - egress - - here
+tunnel-puck-exit.wgpke_bossk: eth1 - egress - - on
 === down
 nft delete element inet tunnel_puck dnsmaps { wgpke_bossk }
 nft delete chain inet tunnel_puck d_wgpke_bossk

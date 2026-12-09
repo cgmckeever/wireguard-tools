@@ -174,7 +174,7 @@ EOF
 target_wifi_foreign() { :; }    # NetworkManager keeps the others: nothing is switched off
 target_ap() { die "access points (ap.conf) are for OpenWrt boxes: this puck only joins Wi-Fi"; }
 target_https() { die "https is for OpenWrt boxes (LuCI's web page): this puck has none"; }
-target_jump_dns() { [ -z "$1" ] && { echo "DNS=device"; return 0; }; die "a Pi puck has no resolver for its jumps: their DNS goes out as the device asked (dns is for OpenWrt)"; }
+target_jump_dns() { [ -z "$1" ] && { echo "DNS=off"; return 0; }; die "a Pi puck has no resolver for its jumps: their DNS goes out as the device asked (Puck DNS is OpenWrt's)"; }
 
 target_wifi_add() {
     need_nm; need WIFI_SSID
