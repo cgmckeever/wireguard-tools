@@ -584,3 +584,51 @@ def test_clients_off_refuses_a_gateway_with_no_jumps(puck):
     rc, _, err = gw(puck, "vps", "clients-off")
     assert rc == 1 and "vps has no jumps here" in err
     assert puck.file("etc/tunnel-puck/off/vps") is None
+
+
+# --- what a backup or a reflash keeps (OpenWrt's keep.d lists) ---
+
+def kept_patterns(b: Box) -> list:
+    d = b.root / "lib/upgrade/keep.d"
+    return [line.replace(str(b.root), "") for f in sorted(d.iterdir()) for line in f.read_text().splitlines()
+            if line and not line.startswith("#")] if d.is_dir() else []     # as on the box: the harness's root off
+
+
+def is_kept(path: str, patterns: list) -> bool:
+    import fnmatch
+    return any(path == p or (p.endswith("/") and path.startswith(p)) or fnmatch.fnmatch(path, p) for p in patterns)
+
+
+def test_every_file_the_tools_leave_on_a_box_is_in_its_backups(tmp_path):
+    """sysupgrade -b (LuCI's Backup) and a reflash keeping settings carry /etc/config and the
+    keep.d lists: each tool's files must be in one, or a restored box loses them (the puck's
+    keys among them). Both roles on one box, as a person sets it up; the files tpk-ctl and
+    wrt-ctl place from this machine too. A new file the tools install fails here until listed."""
+    import sys
+    sys.path.insert(0, str(TPK.parents[2]))
+    from wgt.tpk import reach
+    from wgt.wrt import core
+    shipped = {p.relative_to(tmp_path / "ref" / "box") for p in Box(tmp_path / "ref").root.rglob("*") if p.is_file()}
+    b = dual_box(tmp_path)
+    link = {"GATEWAY_PUBKEY": "pub-gateway", "GATEWAY_HOST": "bossk.example", "PUCK_PORT": "51900"}
+    assert b.step("link", **link)[0] == 0 and b.step("jump", "main")[0] == 0
+    assert b.router("sync", TUNNELS=f"@@@ wg_dengar_wp dengar.warp.r1\n{ROUTER_CONF}")[0] == 0
+    placed = [reach.EXIT_SCRIPT, reach.PORT_SCRIPT, reach.GATEWAY_SCRIPT, core.HELPER, core.PORT_HELPER,
+              *(r for _, r, _ in reach.LUCI_FILES), *(r for _, r, _ in core.LUCI_FILES)]
+    for p in placed:
+        b.write(p[1:], "placed\n")
+    b.write("etc/tunnel-puck/off/bossk", "clients\n")
+    patterns = kept_patterns(b)
+    left = sorted(f"/{p.relative_to(b.root)}" for p in b.root.rglob("*")
+                  if (p.is_file() or p.is_symlink()) and p.relative_to(b.root) not in shipped
+                  and p.relative_to(b.root).parts[0] in ("etc", "usr", "www", "lib")
+                  and p.relative_to(b.root).parts[:2] != ("etc", "config"))
+    assert left and [f for f in left if not is_kept(f, patterns)] == []
+    assert "/lib/upgrade/keep.d/tunnel-puck" in patterns and "/lib/upgrade/keep.d/wrt" in patterns
+
+
+def test_undo_takes_its_keep_list_away(puck):
+    gw_puck(puck)
+    puck.write("lib/upgrade/keep.d/tunnel-puck", "/etc/wireguard/\n")
+    assert puck.step("undo")[0] == 0
+    assert not (puck.root / "lib/upgrade/keep.d/tunnel-puck").exists()

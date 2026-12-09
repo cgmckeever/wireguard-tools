@@ -825,6 +825,19 @@ owrt_ap_list() {
 # out of the LAN bridge as the uplink owrt_wan. Two: the wan port the uplink (as shipped),
 # or a second LAN port. Its notes: $WDIR/port-lan, $WDIR/wan-port.
 PORT_HELPER=/usr/local/sbin/owrt-port
+KEEP_DIR=/lib/upgrade/keep.d
+
+# owrt_keep <name> <path>...: what the box's backups (sysupgrade -b, LuCI's Backup) and a
+# reflash that keeps settings carry: OpenWrt's keep.d list, as packages have, written
+# whole each time. Paths may be directories or globs (sysupgrade expands them); the list
+# names itself, so a box restored from a backup keeps it too. /etc/config is kept anyway.
+owrt_keep() {
+    n=$1; shift
+    mkdir -p "$KEEP_DIR"
+    { echo "# $n: its files, kept in the box's backups and through a sysupgrade (written by its tool)"
+      echo "$KEEP_DIR/$n"
+      for p in "$@"; do echo "$p"; done; } > "$KEEP_DIR/$n"
+}
 
 # owrt_port [wan|lan]: none: PORT=wan|lan|wanport|wanlan (and WANPORT=); else move it.
 owrt_port() {
@@ -844,6 +857,7 @@ start() { /usr/local/sbin/owrt-port wan; }
 stop() { /usr/local/sbin/owrt-port lan; }
 shutdown() { :; }    # not at power-off: the port keeps its role
 EOF
+    owrt_keep owrt "$PORT_HELPER" /etc/init.d/owrt-port '/etc/rc.d/*owrt-port' "$WDIR/"   # $WDIR: the port's and Wi-Fi's notes
 }
 
 # owrt_port_info: what check says about the port, one line (reads only).
@@ -868,13 +882,13 @@ owrt_port_undo() {
     fi
     [ ! -x "$1" ] || return 0
     [ ! -x /etc/init.d/owrt-port ] || { /etc/init.d/owrt-port disable; rm -f /etc/init.d/owrt-port; }
-    rm -f "${PORT_HELPER:?}"
+    rm -f "${PORT_HELPER:?}" "${KEEP_DIR:?}/owrt"
 }
 
 # --- the web page: HTTPS (LuCI's web server, uhttpd) ---
 #
-# One of the two settings of the router's own that both tools change, and only when asked
-# (https on|off; lan is the other): uhttpd.main, a named section (so uci never renames it). On: HTTPS on
+# One of the settings of the router's own that both tools change only when asked
+# (https on|off; lan is the other; init also sets the hostname, each time): uhttpd.main, a named section (so uci never renames it). On: HTTPS on
 # 443, and plain HTTP sent there. Off: plain HTTP only, nothing on 443. A small router
 # does TLS in software (0.3-1 s a connection on a 580 MHz MIPS), so off is much quicker.
 

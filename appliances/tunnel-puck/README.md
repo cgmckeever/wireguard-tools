@@ -1212,6 +1212,7 @@ the gateway through a pipe.
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the box's LAN address, only when asked; `undo` leaves it |
 | uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; `undo` leaves it |
+| `/lib/upgrade/keep.d/tunnel-puck`, `/lib/upgrade/keep.d/owrt` (the port helper's) | `link` | its files (the links' keys in `/etc/wireguard` among them), listed so the router's backups (`sysupgrade -b`, LuCI's Backup) and a reflash that keeps settings carry them (`/etc/config` is kept anyway); `undo` takes them away |
 | LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit` | where LuCI is installed |
 
 **On the gateway:**

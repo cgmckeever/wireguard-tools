@@ -327,6 +327,10 @@ a=$(cat /etc/wrt/active 2>/dev/null || echo none)
 [ "$a" != none ] || exit 0
 ubus call "network.interface.$a" status 2>/dev/null | grep -qE '"(up|pending)": true' || /usr/local/sbin/wrt up
 EOF
+    # Its files, kept in the box's backups and through a sysupgrade.
+    owrt_keep wrt "$DIR/" "$HELPER" /etc/init.d/wrt-tunnel /etc/init.d/wrt-killswitch '/etc/rc.d/*wrt-tunnel' \
+        '/etc/rc.d/*wrt-killswitch' "$HOTPLUG" "$DNS_NFT" /www/luci-static/resources/view/wrt.js \
+        /usr/share/luci/menu.d/luci-app-wrt.json /usr/share/rpcd/acl.d/luci-app-wrt.json
 }
 
 # --- check (reads only) ---
@@ -391,7 +395,7 @@ do_undo() {
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
     for x in wrt-tunnel wrt-killswitch; do [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }; done
-    rm -f "${HOTPLUG:?}" "${HELPER:?}" /usr/local/sbin/wrt-status /www/luci-static/resources/view/wrt.js \
+    rm -f "${HOTPLUG:?}" "${HELPER:?}" "${KEEP_DIR:?}/wrt" /usr/local/sbin/wrt-status /www/luci-static/resources/view/wrt.js \
           /usr/share/luci/menu.d/luci-app-wrt.json /usr/share/rpcd/acl.d/luci-app-wrt.json
     owrt_port_undo /usr/local/sbin/tunnel-puck-exit    # the box's port: as it's set (its helper too, unless unused)
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active" "$DIR/killswitch"

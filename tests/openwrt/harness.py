@@ -29,7 +29,7 @@ FAKES = HERE / "fakes"
 SHELL: List[str] = (["busybox", "sh"] if shutil.which("busybox")
                     else ["dash"] if shutil.which("dash") else ["sh"])
 
-_ABS = re.compile(r"(?<![\w$.})/-])/(etc|var|usr|www|tmp|run)/")
+_ABS = re.compile(r"(?<![\w$.})/-])/(etc|var|usr|www|tmp|run|lib)/")
 
 # Stand-ins for the init scripts the scripts call (a call is logged; enable/disable
 # leave a mark that enabled reads).

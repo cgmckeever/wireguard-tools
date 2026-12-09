@@ -287,6 +287,7 @@ for now, another WireGuard interface that takes the default route
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the router's LAN address, only when asked; `undo` leaves it |
 | uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<name>`), each time; `undo` leaves it |
+| `/lib/upgrade/keep.d/wrt`, `/lib/upgrade/keep.d/owrt` (the port helper's) | `sync` | its files, listed so the router's backups (`sysupgrade -b`, LuCI's Backup) and a reflash that keeps settings carry them (`/etc/config` is kept anyway); `undo` takes them away |
 
 ## A Router That's Also a Tunnel Puck
 

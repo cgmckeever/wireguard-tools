@@ -113,6 +113,12 @@ case "$INTERFACE" in
         done ;;
 esac
 EOF
+    # Its files, kept in the box's backups and through a sysupgrade: the links' keys and
+    # confs (/etc/wireguard) and the gateways switched off with them.
+    owrt_keep tunnel-puck /etc/wireguard/ "$OWN_DIR/" /etc/init.d/tunnel-puck '/etc/rc.d/*tunnel-puck' \
+        "$HOTPLUG" "$SYSCTL" /usr/local/sbin/tunnel-puck-exit "$GATEWAY_SCRIPT" /usr/local/sbin/tunnel-puck-status \
+        /www/luci-static/resources/view/tunnel-puck.js /usr/share/luci/menu.d/luci-app-tunnel-puck.json \
+        /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json
 }
 
 # --- the interfaces: /etc/wireguard/<if>.conf, in netifd's words ---
@@ -297,7 +303,7 @@ target_undo() {
           /usr/share/luci/menu.d/luci-app-tunnel-puck.json /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload    # LuCI's tunnel-puck page gone from its menu
-    rm -f "${HOTPLUG:?}" "${SYSCTL:?}"
+    rm -f "${HOTPLUG:?}" "${SYSCTL:?}" "${KEEP_DIR:?}/tunnel-puck"
     # The links' zone goes; the box's Wi-Fi (owrt_*) stays: it isn't the puck's alone.
     for s in tpk_fwd_wan tpk_fwd_lan tpk_fwd_up tpk_zone; do uci -q delete "firewall.$s" || true; done
     uci commit firewall
