@@ -181,7 +181,7 @@ function row(label, value, actions) {
 	return E('tr', { 'class': 'tr' }, [
 		E('td', { 'class': 'td left', 'width': '25%' }, label),
 		E('td', { 'class': 'td left' }, value),
-		E('td', { 'class': 'td right', 'style': 'white-space:nowrap' }, actions || '')
+		E('td', { 'class': 'td', 'style': 'text-align:right;width:1%;white-space:nowrap' }, actions || '')
 	]);
 }
 
