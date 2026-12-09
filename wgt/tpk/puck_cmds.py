@@ -210,8 +210,8 @@ class PuckCmds(Status):
 
     def cmd_wifi(self, args: List[str]) -> None:
         """The puck's Wi-Fi (its saved networks, through puck.sh). Nothing else is installed or
-        rewritten here: the exit script, port helper and LuCI page are link's, exit's and
-        init's. Without them (a puck not linked yet), its uplink shows as none."""
+        rewritten here: the exit script, port helper and LuCI page are link's and exit's.
+        Without them (a puck not linked yet), its uplink shows as none."""
         applwifi.cmd_wifi(self, args)
 
     def cmd_ap(self, args: List[str]) -> None:

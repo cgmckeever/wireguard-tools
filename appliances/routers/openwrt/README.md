@@ -160,7 +160,7 @@ From the checkout's top folder:
 ```sh
 bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/appliances/fruitsalad-tm/router/router.conf
 bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
-bin/wrt-ctl fruitsalad-tm init                 # packages; the network restarts once for WireGuard
+bin/wrt-ctl fruitsalad-tm init                 # hostname (its folder's name), packages; the network restarts once for WireGuard
 bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); it syncs:
                                                # the device's configs become its tunnels (sync again after a server changes them)
 bin/wrt-ctl fruitsalad-tm use wg_dengar_wpchi  # the LAN goes out through it
@@ -225,11 +225,11 @@ and back in: a new page shows from the next login.
 | `status` | the tunnels, the one in use, the kill switch, the uplink, the Wi-Fi uplink Travelmate reports |
 | `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` asks for the password (or reads one line of stdin); an open network takes `--open`. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
-| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the two settings of the router's own (`uhttpd.main`) wrt changes, and only when asked (`lan` is the other); no argument shows which it is |
+| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`) wrt changes only when asked (`lan` is the other; `init` also sets the hostname, each time); no argument shows which it is |
 | `lan [<address>/<bits>]` | the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`router.conf`'s `SSH`, and `puck.conf`'s `SSH_LAN` on a box that's a puck too); one naming it by hostname is left. So does ssh's key for it (`~/.ssh/known_hosts`: the key known at the old address, known at the new one too; a different key already there is left, with a warning). tunnel-puck's `lan` is the same |
 | `port [wan\|lan]` | the box's ethernet port (tunnel-puck's `port` is the same): one port, in the LAN or the uplink (`wan` asks first: a session over that cable ends); two, the wan port the uplink or a second LAN port; no argument: which it is. The page has the button, and System > Startup `owrt-port` (Start: the uplink, Stop: the LAN) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
-| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi, the port as it's set, and the settings stay |
+| `undo` | its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi, the port as it's set, the hostname and the settings stay |
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`); it never stands in for `--allow-empty`. `WRT_DRY_RUN=1` shows what would run.
@@ -265,7 +265,7 @@ wrt has no address ranges of its own: its tunnels use their servers' client addr
 Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
 sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared
-with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone. Starting a tunnel (the
+with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone; and the box's hostname, at `init`. Starting a tunnel (the
 page's Start, or `use`) also takes down,
 for now, another WireGuard interface that takes the default route
 ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)).
@@ -286,6 +286,7 @@ for now, another WireGuard interface that takes the default route
 | uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the router's LAN address, only when asked; `undo` leaves it |
+| uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<name>`), each time; `undo` leaves it |
 
 ## A Router That's Also a Tunnel Puck
 
@@ -321,7 +322,8 @@ Every uplink is in the router's **wan zone**: the router's own, and any network 
 makes for one (the box's Wi-Fi uplink `owrt_wwan`, its port `owrt_wan`), as Travelmate
 puts its own. So whatever forwards to wan (a puck's jumps, wrt's way out) reaches the
 uplink in use, and a puck and a wrt router can share a box. Adding that entry, and
-taking it out again, is the one change the tools make to a section that isn't theirs.
+taking it out again, is one of two changes the tools make to a section that isn't theirs; the other is
+`init` setting the box's hostname (`system.@system[0].hostname`) to its folder's name, each time.
 An older install's own uplink zone (`wr_up`, `tpk_up`) is moved into wan.
 
 `scripts/openwrt-lib.sh` is what OpenWrt targets share, streamed ahead of each

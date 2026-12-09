@@ -27,7 +27,8 @@ def usage() -> str:
     return f"""{PROG} new <router> [<address>] [--wifi]   its settings, fleet/appliances/<router>/router/
 {PROG} [<router>] config                  the settings, and the tunnels the device's configs make
 {PROG} [<router>] check                   on the router, reads only: what's there, and what would clash
-{PROG} [<router>] init                    the packages (WireGuard; Travelmate with a wifi.conf; LuCI's pages)
+{PROG} [<router>] init                    the hostname (its folder's name); the packages (WireGuard, Travelmate
+                                          with a wifi.conf, LuCI's pages)
 {PROG} [<router>] sync [{EMPTY_FLAG}]     the device's configs become its tunnels (wr_*); the wrt helper, services, page
                                           ({EMPTY_FLAG}: none left is meant: every tunnel goes, kill switch held off)
 {PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync

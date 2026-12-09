@@ -239,14 +239,15 @@ with these differences:
   jump's mode, so after `tpk-ctl mode --egress --lan` the `wgpke_` jump reads "… +
   uplink's LAN". A jump with no handshake since it came up says **idle: no device using
   it**. Each switch sits on the line it changes: on and off and at boot on the Tunnel Puck line,
-  the port's on the Ethernet port line (it asks before
-  making the port the uplink, as your browser may be on that cable), and in each
+  the port's on the Ethernet port line (it asks first when the move can cut you off: a
+  one-port router's port becoming the uplink, as your browser may be on that cable, or a
+  two-port's wan port becoming a LAN port), and in each
   gateway's section, on its state line, its own two: **Disable clients** (its jumps go down and the link
   stays up: its devices get no exit, since the gateway fails closed, and the router is
   still reached through it; not offered for a `TPK_ROUTING="tpk"` gateway, whose clients exit
   through the link itself) and **Disable link** (the link and its jumps go down: it asks
   first, as your browser may be on that link). Either stays off through reboots, and
-  through `tpk-ctl link` and `mode`, until its **Enable** button
+  through `tpk-ctl link`, `exit` and `mode`, until its **Enable link** or **Enable clients** button
   (`tunnel-puck-gateway <gateway> on` on the router). This is the puck's side only;
   `tpk-ctl <puck>.<gateway> disable` turns the clients off on the gateway instead. `tpk-ctl status` shows
   such a gateway as **link off** or **clients off**, and `test` skips what's switched off. After the first
@@ -267,7 +268,7 @@ with these differences:
 - **It changes only what's its own,** by name: its interfaces (`wgpk_<gateway>`,
   `wgpke_<gateway>`, ...), uci sections named `tpk_*`, the box's Wi-Fi (`owrt_*` and
   `/etc/owrt/`, shared with wrt), and an uplink network it makes goes into the router's
-  wan zone. `check` shows what's on the router, and anything
+  wan zone; and the box's hostname, at `init`. `check` shows what's on the router, and anything
   that would clash.
 
 **Flash it** clean, with the current stable release's sysupgrade image and the
@@ -434,7 +435,7 @@ any other host. It:
 
 To see the entry without changing anything: `bin/tpk-ctl ssh-config`.
 
-**OpenWrt:** `init` installs WireGuard, Travelmate and curl instead, then
+**OpenWrt:** `init` sets the hostname to the box's folder name, installs WireGuard, Travelmate and curl instead, then
 restarts the router's network once (its network daemon loads WireGuard only
 when it starts): the session pauses, and the router is back in about 30
 seconds. No `reboot` is needed there.
@@ -986,8 +987,8 @@ in at all, bring the puck home to change it.
 - **Look around on the puck:** `bin/tpk-ctl ssh`, the first way that
   answers.
 - **At a glance:** `bin/tpk-ctl status`, read-only and quick: how the
-  puck was reached, its uplink and LAN, public IP and Wi-Fi, then per gateway whether it's
-  serving, the link's and rtun's last handshakes and the jump's state, and
+  puck was reached, its uplink and LAN, public IP and Wi-Fi, then per gateway its state
+  (`serving`, `partly`, `disabled`, or `link off`/`clients off` when switched off on the puck's page), the link's and rtun's last handshakes and the jump's state, and
   under it each config on the jump with its last handshake and traffic (RX and TX,
   as the gateway counts it, the same columns as `wgt client list`), or `disabled`; with `tpk`, each of `CLIENT_IPS`,
   from the gateway's WireGuard. `test` says why
@@ -1033,6 +1034,12 @@ the gateway's settings file (`TPK_DISABLED_CONFIGS`), and wgt keeps `--all`'s in
 made while the puck is disabled works at once (`disable` again turns it off
 too). `status` and `gateway` show a gateway as `disabled` (`TPK_DISABLED="yes"` in its
 settings file), or `partly` with only some devices off.
+
+On an OpenWrt puck, its Tunnel Puck page has a second, puck-side switch per gateway:
+**Disable clients** (its jumps down, the link up) or **Disable link** (both down), kept
+through reboots ([An OpenWrt Puck](#an-openwrt-puck)). `tpk-ctl disable` and `enable`
+don't change it, nor it them; `status` then shows that gateway as `link off` or
+`clients off` (`gateway` still shows the gateway's side).
 
 With `tpk`, `disable` is for the whole gateway only (`link` is rebuilt without
 `CLIENT_IPS`'s routing, so the kill switch blocks them: no internet, never the
@@ -1103,13 +1110,13 @@ asks):
 | `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only; `add` asks for the password, `--open` for none; `remove` refuses the uplink, `all` too) |
 | `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
-| `https [on\|off]` | OpenWrt: LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the two settings of the router's own (`uhttpd.main`) tunnel-puck changes, and only when asked (`lan` is the other); no argument shows which it is |
+| `https [on\|off]` | OpenWrt: LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`) tunnel-puck changes only when asked (`lan` is the other; `init` also sets the hostname, each time); no argument shows which it is |
 | `lan [<address>/<bits>]` | OpenWrt: the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`puck.conf`'s `SSH_LAN`, and `router.conf`'s `SSH` on a box that's a wrt router too); one naming it by hostname is left. So does ssh's key for it (`~/.ssh/known_hosts`: the key known at the old address, known at the new one too; a different key already there is left, with a warning). wrt-ctl's `lan` is the same |
 | `test` | PASS/FAIL: the puck, then each gateway (or the one named) on both ends; with `wgt`, the LAN-only jump's routes (the link's `10.100.n.0/24`), then a client's way out end to end (`wgt jump test`: the IP must be the puck's) |
 | `ssh [<command>]` | a shell (or one command) on the puck, the first way that answers |
 | `reboot` | restart the puck, and wait until it answers again |
 | `shutdown` | power the puck off cleanly, safe to unplug (asks first: away from home, someone must replug it) |
-| `undo [all]` | take it off every gateway, device configs included, as `gateway remove` does, and the puck (`all`: cloudflared too); the settings files, and on OpenWrt the box's Wi-Fi and its port as it's set (`port lan` puts it back), stay |
+| `undo [all]` | take it off every gateway, device configs included, as `gateway remove` does, and the puck (`all`: cloudflared too); the settings files, and on OpenWrt the box's Wi-Fi, its hostname and its port as it's set (`port lan` puts it back), stay |
 
 Environment variables:
 
@@ -1197,14 +1204,15 @@ the gateway through a pipe.
 | `/usr/local/sbin/owrt-port` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, and puts an uplink network in the router's wan zone; `undo` leaves it while the port is moved, or wrt is there |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
-| `/usr/local/sbin/tunnel-puck-gateway`, `/etc/tunnel-puck/off/<gateway>` | `link`, `exit`; the page's buttons | one gateway's link, or only its clients (its jumps), switched off and kept off through reboots; the service, the hotplug hook, `link` and `mode` leave those down. `gateway remove` drops its file, `undo` all of it |
+| `/usr/local/sbin/tunnel-puck-gateway`, `/etc/tunnel-puck/off/<gateway>` | `link`, `exit`; the page's buttons | one gateway's link, or only its clients (its jumps), switched off and kept off through reboots; the service, the hotplug hook, `link`, `exit` and `mode` leave those down. `gateway remove` drops its file, `undo` all of it |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
 | `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` |
 | uci `network.owrt_wan`, `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the box's LAN address, only when asked; `undo` leaves it |
-| LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit`, `wifi` | where LuCI is installed |
+| uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; `undo` leaves it |
+| LuCI's Tunnel Puck page: `/usr/local/sbin/tunnel-puck-status`, `/www/luci-static/resources/view/tunnel-puck.js`, `/usr/share/luci/menu.d/luci-app-tunnel-puck.json`, `/usr/share/rpcd/acl.d/luci-app-tunnel-puck.json` | `link`, `exit` | where LuCI is installed |
 
 **On the gateway:**
 
