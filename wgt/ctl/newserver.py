@@ -8,10 +8,10 @@ import subprocess
 from typing import Dict, List, Tuple
 
 from .. import store, ui
-from ..config import FLEET_SUBNETS_ENV
+from ..config import FLEET_SUBNETS_ENV, server_number_word, valid_server_number
 from ..const import SET_UP_KEYS
 from ..errors import WgtError
-from . import home, remote, tunnels
+from . import fleet_cmds, home, remote, servernums, tunnels
 from .remote import out, q
 
 
@@ -37,7 +37,7 @@ def cmd_init(argv: List[str]) -> None:
     facts = probe(target, address)
     saved = facts.get("saved", "")
     if facts.get("finished") == "1":
-        _adopt(name, saved, target, facts.get("link", ""))
+        _adopt(name, saved, target, facts.get("link", ""), facts.get("number", ""))
         return
     if saved or facts.get("checkout") == "1":
         out.info("an unfinished setup is there; running it again")
@@ -47,6 +47,7 @@ def cmd_init(argv: List[str]) -> None:
     install_checkout(target, opts["--branch"])
     used = fleet_subnets()
     env = f"{FLEET_SUBNETS_ENV}={q(','.join(used))} " if used else ""
+    setup_args, number = _with_number(name, setup_args, facts.get("number", ""))
     out.log(f"Running wgt setup --name {name} on {address}")
     rc, _ = remote.ssh(target, f"{env}{remote.DEF_WGT} setup --name {q(name)} {q(*setup_args)}", tty=True)
     if rc != 0:
@@ -60,9 +61,31 @@ def cmd_init(argv: List[str]) -> None:
         out.info("dry run: not added to the list (run init again without --dry-run)")
         return
     record(name, target)
+    if number:
+        fleet_cmds.write_servers(servernums.given(fleet_cmds.read_servers(), name, number))
+        out.info(f"server number {number}: its devices are 10.9.{number}.<number>")
     # Setup rewrote any configs a re-run found (a machine kept its clients): copies follow.
     tunnels.after(remote.Server(name, target), "setup", setup_args)
     out.info(f"next: wgt-ctl {name} client add <device>   (or add jumps: wgt-ctl {name} jump-add)")
+
+
+def _with_number(name: str, setup_args: List[str], have: str) -> Tuple[List[str], int]:
+    """setup's flags with the new server's number, and that number: one --server-number
+    gives (free in the fleet), else one an unfinished setup there already saved, else the next."""
+    entries = fleet_cmds.read_servers()
+    given = next((a.split("=", 1)[1] for a in setup_args if a.startswith("--server-number=")), "")
+    if "--server-number" in setup_args:
+        at = setup_args.index("--server-number")
+        given = setup_args[at + 1] if at + 1 < len(setup_args) else ""
+    if given:
+        if not valid_server_number(given):
+            raise WgtError(f"--server-number is a number 1-254: '{given}'")
+        taken = servernums.holder(entries, int(given), but=name)
+        if taken:
+            raise WgtError(f"server number {given} is {taken}'s, or was (leave it out: the next free one)")
+        return setup_args, int(given)
+    number = int(have) if valid_server_number(have) else servernums.next_number(entries)
+    return setup_args + ["--server-number", str(number)], number
 
 
 def _parse_init(argv: List[str]) -> Tuple[Dict[str, str], List[str]]:
@@ -132,6 +155,10 @@ def probe(target: str, address: str) -> Dict[str, str]:
         raise WgtError(f"cannot reach {target}")
     facts = {k: v for k, v in (line.split("=", 1) for line in text.splitlines() if "=" in line)
              if k in ("uid", "os", "checkout", "link")}
+    try:
+        facts["number"] = server_number_word(text)
+    except WgtError:
+        facts["number"] = ""
     if any(store.state_get(text, key) for key in SET_UP_KEYS):
         facts["finished"] = "1"
     if store.state_get(text, "SERVER_NAME"):
@@ -153,9 +180,10 @@ def adopted_checkout(link: str) -> str:
     return remote.DEF_DIR
 
 
-def _adopt(name: str, saved: str, target: str, link: str = "") -> None:
+def _adopt(name: str, saved: str, target: str, link: str = "", number: str = "") -> None:
     """Setup finished on this server (at any version): record it under its
-    saved name and its own checkout; never re-install."""
+    saved name and its own checkout, and its own number if it's free; never re-install
+    nor renumber (a number for it: wgt-ctl <server> number)."""
     if not remote.valid_server(saved):
         raise WgtError(f"the server's saved name '{saved}' isn't a valid name")
     out.log(f"wireguard-tools is already set up there as '{saved}'")
@@ -164,6 +192,9 @@ def _adopt(name: str, saved: str, target: str, link: str = "") -> None:
         _refuse_listed(saved)
     checkout = adopted_checkout(link)
     record(saved, target, checkout)
+    if number:
+        for line in fleet_cmds.reconcile_numbers({saved: number}):
+            out.info(line)
     tunnels.after(remote.Server(saved, target, checkout), "setup", [])   # its clients' copies, here too
     out.info(f"update it to this version with: wgt-ctl {saved} pull")
 

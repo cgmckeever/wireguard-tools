@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterator, List, Optional, Sequence, Tuple
 
 from .. import store, ui
+from ..config import server_number_word
 from ..const import REPO_DIR, Paths
 from ..ctx import BOOL_FLAGS, VALUE_FLAGS
 from ..errors import WgtError
@@ -33,10 +34,10 @@ SSH_FIRST_LOGIN_OPTS = _SSH_BASE + ["-o", "StrictHostKeyChecking=ask", "-o", "Ba
 RESERVED = ("init", "clients", "devices", "summary", "all", "help", "list")
 SERVER_NAME_RULE = f"a letter first, then up to 31 of A-Za-z0-9_- (not {', '.join(RESERVED)} or a command's name)"
 # wgt-ctl's own per-server commands.
-CTL_COMMANDS = ("pull", "backup", "jump-add", "ssh", "branch", "forget", "remove", "move", "sync")
+CTL_COMMANDS = ("pull", "backup", "jump-add", "ssh", "branch", "forget", "remove", "move", "sync", "number")
 # The wgt commands (anything else after a server word is a mistake, not a command).
 WGT_COMMANDS = ("setup", "summary", "status", "test", "log", "history", "backup", "restore", "rollback", "client",
-                "device", "jump", "exit", "tunnel", "warp")
+                "device", "jump", "exit", "tunnel", "warp", "number")
 
 # user@host; never a leading - (ssh would read it as an option).
 TARGET = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]*@[A-Za-z0-9.:\[\]-]+$")
@@ -181,24 +182,43 @@ def q(*args: str) -> str:
 
 
 def cmd_list(quick: bool = False) -> None:
-    """The numbered server list; quick skips asking each server for its branch."""
-    from .tunnels import staged  # tunnels imports this module
+    """The numbered server list; quick skips asking each server for its branch and number.
+    Otherwise each server's own number is checked against fleet/server-list.json: one a
+    server was given on its own is adopted if it's free; anything else is reported."""
+    from . import fleet_cmds  # it imports this module
+    from .tunnels import staged
     ss = servers()
     if not ss:
         out.info(NO_SERVERS)
         return
     print("")
+    seen: Dict[str, str] = {}
     for i, s in enumerate(ss, 1):
         jumps = ",".join(sorted(os.path.basename(f)[:-len(".conf")] for f in staged(s.name)))
-        probe = ""
+        probe, number = "", ""
         if not quick:
             dq = shlex.quote(s.dir)
+            # The state file read as is: its number and subnet (a server set up before numbers has
+            # only the subnet), even on a server whose checkout predates `wgt number`.
             rc, o = ssh(s.target, f"cd {dq} && b=$(git rev-parse --abbrev-ref HEAD) && c=$(git rev-parse --short HEAD) "
-                                  "&& printf '%s@%s' \"$b\" \"$c\"", batch=True, capture=True)
-            probe = o.strip() if rc == 0 else "unreachable"
+                                  "&& printf '%s@%s\\n' \"$b\" \"$c\" && "
+                                  f"{{ sed -n '/^SERVER_NUMBER=/p;/^WG_SUBNET=/p' {q(STATE_FILE)} 2>/dev/null; "
+                                  "true; }",
+                        batch=True, capture=True)
+            probe = o.strip().splitlines()[0] if rc == 0 and o.strip() else "unreachable"
+            if rc == 0 and store.state_get(o, "WG_SUBNET"):
+                try:
+                    seen[s.name] = server_number_word(o)
+                except WgtError as e:
+                    out.warn(f"{s.name}: {e}")
+            number = seen.get(s.name, "")
         note = f"jump files staged: {jumps}" if jumps else ""
-        print(f"  {i:>2}) {s.name:<10} {s.target:<24} {probe:<22} {note}".rstrip())
+        number = f"#{number}" if number.isdigit() else number
+        print(f"  {i:>2}) {s.name:<10} {s.target:<24} {number:<6} {probe:<22} {note}".rstrip())
     print("")
+    if not quick:
+        for line in fleet_cmds.reconcile_numbers(seen):
+            (out.info if line.endswith("adopted into the fleet") else out.warn)(line)
 
 
 def repo_url() -> str:

@@ -1,15 +1,18 @@
-"""wgt-ctl's view across servers: every config, and each device's static number
-(fleet/device-list.json; the decisions are in fleet.py)."""
+"""wgt-ctl's view across servers: every config, each device's static number
+(fleet/device-list.json; the decisions are in fleet.py), and each server's number
+(fleet/server-list.json; servernums.py)."""
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Dict, List, Optional, Tuple
 
 from .. import store, ui
-from ..const import DEVICE_CTL_FIRST, DEVICE_DIRECT_LAST, device_ip
+from ..config import number_text, valid_server_number
+from ..const import DEVICE_CTL_FIRST, DEVICE_DIRECT_LAST, SERVER_FIRST, SERVER_LAST
 from ..errors import WgtError
-from . import fleet, home, remote, tunnels
+from . import fleet, home, remote, servernums, tunnels
 from .remote import out
 
 
@@ -30,7 +33,8 @@ def cmd_clients() -> None:
             continue
         rows = sorted((ui.ClientRow.from_tsv(line) for line in o.splitlines() if line),
                       key=lambda row: store.device_key(row.name))
-        seen[s.name] = {store.device_of(row.name): int(row.static.rsplit(".", 1)[1]) if row.static else None
+        # "10.9.<server>.<n>", or "number <n>" from a server with no number of its own.
+        seen[s.name] = {store.device_of(row.name): int(re.split(r"[. ]", row.static)[-1]) if row.static else None
                         for row in rows}
         if not rows:
             print(f"  {s.name:<10} (no configs)")
@@ -193,10 +197,10 @@ def cmd_devices(args: List[str]) -> int:
     if verb == "sync":
         seen, missed, entries = read_fleet()
     print("")
-    print(f"  {'DEVICE':<32} {'STATIC':<14} SERVERS")
+    print(f"  {'DEVICE':<32} {'NUMBER':<7} SERVERS (on each: 10.9.<server's number>.<number>)")
     for device, e in sorted(entries.items(), key=lambda kv: kv[1].number):
         where = [server for server in sorted(seen) if device in seen[server]]
-        print(f"  {device:<32} {device_ip(e.number):<14} " + (f"removed {e.removed}" if e.removed else " ".join(where)))
+        print(f"  {device:<32} {e.number:<7} " + (f"removed {e.removed}" if e.removed else " ".join(where)))
     print("")
     print_problems(entries, seen)
     for name in missed:
@@ -222,7 +226,7 @@ def _devices_fix(device: str, number: int) -> int:
     seen, missed, entries = read_fleet()
     owner = next((d for d, e in entries.items() if e.number == number and d != device), "")
     if owner:
-        raise WgtError(f"{device_ip(number)} belongs to '{owner}' (wgt-ctl devices fix {owner} <another>, or "
+        raise WgtError(f"number {number} belongs to '{owner}' (wgt-ctl devices fix {owner} <another>, or "
                        f"forget it if it's removed)")
     holders = [s for s in remote.servers() if device in seen.get(s.name, {})]
     if not holders:
@@ -256,3 +260,83 @@ def client_name(args: List[str]) -> str:
     neither a flag nor a value flag's value (`--warp off par-fr.mac`)."""
     _, rest = remote.subcommand(args)
     return next((a for a in remote.wgt_words(rest) if not a.startswith("-")), "")
+
+
+# --- server numbers (fleet/server-list.json) ---
+
+def read_servers() -> Dict[str, servernums.Entry]:
+    return servernums.parse(store.read_text(home.servers_file()))
+
+
+def write_servers(entries: Dict[str, servernums.Entry]) -> None:
+    remote.write_local(home.servers_file(), servernums.format_entries(entries))
+
+
+def reconcile_numbers(seen: Dict[str, str]) -> List[str]:
+    """The servers' own numbers (<seen>: server -> number word) against the fleet's:
+    free ones adopted (written), and what doesn't line up."""
+    before = read_servers()
+    entries, notes = servernums.reconcile(before, seen)
+    if entries != before:
+        write_servers(entries)
+    return notes
+
+
+def _server_word(s: remote.Server) -> str:
+    rc, o = remote.ssh(s.target, f"{s.wgt} number --tsv", batch=True, capture=True)
+    word = o.strip().splitlines()[-1] if o.strip() else ""
+    if rc != 0 or not word:
+        raise WgtError(f"can't read {s.name}'s number" + (" (unreachable)" if rc == 255 else f": {o.strip()}"))
+    return word
+
+
+def do_number(s: remote.Server, args: List[str]) -> int:
+    """`wgt-ctl <server> number [<n>]`: give one server its number, or change it. With no
+    <n>: the fleet's for it, else its own (adopted, if free), else the next free. Its next
+    apply (wgt number there runs setup) moves it to 10.9.<n>.0/24, and its configs, whose
+    header changes, are copied here. Never several servers at once."""
+    passed = [a for a in args if a in remote.YES or a == "--dry-run"]
+    words = [a for a in args if a not in passed]
+    usage = f"usage: wgt-ctl <server> number [<{SERVER_FIRST}-{SERVER_LAST}>] [--yes] [--dry-run]"
+    if len(words) > 1 or (words and not valid_server_number(words[0])):
+        raise WgtError(usage)
+    have = _server_word(s)
+    entries = read_servers()
+    e = entries.get(s.name)
+    if words:
+        want = int(words[0])
+        taken = servernums.holder(entries, want, but=s.name)
+        if taken:
+            raise WgtError(f"number {want} is {taken}'s, or was: wgt-ctl gives each number once "
+                           f"(wgt-ctl {s.name} number: the next free one)")
+    elif e is not None:
+        want = e.number
+    elif valid_server_number(have) and not servernums.holder(entries, int(have)):
+        want = int(have)
+    else:
+        want = servernums.next_number(entries)
+    if have == str(want):
+        out.info(f"{s.name}: server number {number_text(have)}")
+        if (e is None or e.number != want) and not remote.dry_run(passed):
+            write_servers(servernums.given(entries, s.name, want))
+            out.info(f"recorded in {home.shown(home.servers_file())}")
+        return 0
+    out.info(f"{s.name}: server number {number_text(have)} -> {number_text(str(want))}")
+    rc = remote.do_wgt(s, ["number", str(want), *passed])
+    if rc != 0 or remote.dry_run(passed):
+        return rc
+    write_servers(servernums.given(read_servers(), s.name, want))
+    try:
+        tunnels.deliver(s)   # every config's "# device-network:" changed
+    except (WgtError, OSError) as err:
+        out.warn(f"{s.name}: configs not delivered to {home.shown(home.root())}: {err} (wgt-ctl {s.name} sync retries)")
+    return 0
+
+
+def forget_server_number(name: str) -> None:
+    """`wgt-ctl remove`: its number stays taken (marked removed), never given again."""
+    entries = read_servers()
+    e = entries.get(name)
+    if e is not None and not e.removed:
+        e.removed = time.strftime("%Y-%m-%d")
+        write_servers(entries)

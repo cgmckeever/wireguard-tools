@@ -12,8 +12,19 @@ import tarfile
 import time
 from typing import TYPE_CHECKING, Dict, List, Optional, Sequence
 
-from . import clients, host, ops, store, units
-from .const import HOST_STATE_KEYS, KEEP_ARCHIVES, LEGACY_SETUP_DONE, SET_UP_KEYS, SETUP_DONE, Paths, archive_name
+from . import clients, config, host, ops, store, units
+from .const import (
+    HOST_STATE_KEYS,
+    KEEP_ARCHIVES,
+    LEGACY_SETUP_DONE,
+    PRE_NUMBER_COMMIT,
+    REPO_DIR,
+    SERVER_NUMBER_KEY,
+    SET_UP_KEYS,
+    SETUP_DONE,
+    Paths,
+    archive_name,
+)
 from .ctx import SETTING_FLAGS
 from .errors import WgtError
 from .system import history_files, write_private
@@ -122,6 +133,13 @@ def old_name_meanings(state: str) -> bool:
         and not store.state_get(state, SETUP_DONE)
 
 
+def before_numbers(state: str) -> bool:
+    """Made before servers had numbers: every backup since says the server's
+    (cmd_backup), whatever it is. Such an archive is restored by the code it was made
+    with: this one keeps no 10.9.8.x way of running a server."""
+    return not store.state_get(state, SERVER_NUMBER_KEY)
+
+
 def rebuild_backup_map(ctx: Ctx, keep_map: Optional[str], members: List[str]) -> None:
     """After extracting: keep this server's own backup record (not the
     archive's), and record every restored file as NEW, or its first change
@@ -172,6 +190,10 @@ def cmd_backup(ctx: Ctx, words: List[str]) -> None:
     if not sources or not os.path.isfile(ctx.paths.state):
         raise WgtError(f"nothing to back up: no {ctx.paths.state} (not set up here, or purged)")
     ops.take_lock(ctx)   # don't archive mid-change
+    # The number goes in the archive, so a restore brings the server back on its own network.
+    # A server set up before numbers hasn't saved it yet (its next setup does): it is now.
+    if not store.state_get(ctx.snap.state, SERVER_NUMBER_KEY) and not ctx.runner.dry_run:
+        ops.state_set(ctx, SERVER_NUMBER_KEY, config.server_number_word(ctx.snap.state))
     short_host = host.short_name(ctx.facts.hostname)
     archive = os.path.join(dest_dir, archive_name(short_host, time.strftime("%Y%m%d-%H%M%S")))
     ctx.runner.step(f"Back up {' '.join(sources)} to {archive}", f"rm {archive}")
@@ -214,11 +236,16 @@ def cmd_restore(ctx: Ctx, words: List[str]) -> None:
     # tar only adds, so a database the archive lacks would survive and mix with it. One
     # just as the archive has it is this restore's own, stopped after extracting: a re-run finishes it.
     p = ctx.paths
-    dbs = (p.client_db, p.exit_db, p.exit_routes_db, p.device_db, p.disabled_db, p.disabled_all_db)
+    dbs = (p.client_db, p.exit_db, p.exit_routes_db, p.device_db, p.disabled_db, p.disabled_all_db, p.resend_db)
     archived = _archive_files(archive, dbs)
     left = [path for path in dbs if os.path.exists(path) and store.read_text(path) != archived.get(path)]
     if left:
         raise WgtError(f"{' '.join(left)} would mix with the archive; run 'wgt rollback --purge' first")
+    if before_numbers(_archive_state(archive, p)):
+        raise WgtError(f"{archive} was made before servers had numbers (no {SERVER_NUMBER_KEY} in it), and this "
+                       f"version doesn't restore those: restore it with the tools at commit {PRE_NUMBER_COMMIT} "
+                       f"(git -C {REPO_DIR} checkout {PRE_NUMBER_COMMIT}, wgt restore, then back to "
+                       "this version, pull and wgt setup: the server keeps 10.9.8.0/24 until it's given a number)")
     if old_name_meanings(_archive_state(archive, p)) and not ctx.args.old_names:
         raise WgtError(f"{archive} is from before config names said WARP: its configs named plainly (phone) "
                        "used WARP then, and would leave straight out now. Rename them after restoring, "

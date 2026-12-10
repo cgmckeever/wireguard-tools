@@ -443,6 +443,7 @@ def cmd_rotate(ctx: Ctx, words: List[str]) -> None:
                     "none (old keys are discarded)")
     ops.confirm_then_lock(ctx, f"Rotate keys for {name}?")
     issue_client(ctx, name, c.ip, allowed, endpoint, c.pub)
+    ops.set_resend(ctx, [name], False)   # its new config, new keys, goes to the device whatever its header was
 
 
 def removal_targets(name: str, directory: str) -> List[str]:
@@ -467,7 +468,8 @@ def removal_targets(name: str, directory: str) -> List[str]:
 def _left_behind(ctx: Ctx, name: str) -> bool:
     """Files of a config that's no longer in clients.db: a remove that stopped."""
     return bool(removal_targets(name, ctx.paths.client_dir)) or os.path.exists(ctx.paths.psk(name)) \
-        or ctx.snap.is_disabled(name) or f"\n# {name}\n" in (ctx.files.read(ctx.cfg.wg_conf) or "")
+        or ctx.snap.is_disabled(name) or name in ctx.snap.resend \
+        or f"\n# {name}\n" in (ctx.files.read(ctx.cfg.wg_conf) or "")
 
 
 def _drop_left_rules(ctx: Ctx, name: str) -> None:
@@ -508,6 +510,7 @@ def cmd_remove(ctx: Ctx, words: List[str]) -> None:
         _drop_left_rules(ctx, name)   # before wg0.conf, which still names its address, is rewritten
     if ctx.snap.is_disabled(name):
         ops.set_disabled(ctx, name, False)
+    ops.set_resend(ctx, [name], False)
     # Before the files go: once they're gone, a re-run finds nothing left to finish.
     devices.drop_if_unused(ctx, store.device_of(name))
     # Not set up (after rollback): the next setup rebuilds wg0.conf from clients.db.
@@ -592,6 +595,8 @@ def rename_config(ctx: Ctx, old: str, new: str) -> None:
     if old in held:     # disable --all's list follows it, so enable --all brings the new name back
         ctx.files.write(ctx.paths.disabled_all_db, 0o600,
                         "".join(n + "\n" for n in dict.fromkeys(new if n == old else n for n in held)))
+    if old in ctx.snap.resend:   # still to be re-sent under its new name: the device's copy is the old one
+        ops.set_resend(ctx, [new], True)
     ops.rename_client(ctx, old, new_c)
     _after_rename(ctx, old, new_c, old_rules)
 
@@ -602,6 +607,7 @@ def _after_rename(ctx: Ctx, old: str, new_c: store.Client, old_rules: List[rules
     conf, newconf = client_conf(ctx, old), client_conf(ctx, new)
     if ctx.snap.is_disabled(old):
         ops.set_disabled(ctx, old, False)
+    ops.set_resend(ctx, [old], False)
     ops.write_wg_conf(ctx)
     # Moving between exits: the new exit's rules go in before the old ones come
     # out, so the client never falls back to the default exit in between; those
@@ -726,8 +732,30 @@ def show(ctx: Ctx, name: str, qr: bool) -> None:
     if qr:
         ctx.out.line()
         show_qr(ctx, conf)
+        handed_out(ctx, [name])
     ctx.out.line()
     fetch_hint(ctx, conf)
+
+
+def handed_out(ctx: Ctx, names: List[str]) -> None:
+    """<names> went to their devices (a QR code, a wormhole, wgt-ctl's copy): none of them is
+    to be re-sent any more (clients.resend)."""
+    due = [n for n in names if n in ctx.snap.resend]
+    if not due:
+        return
+    if ctx.lock_fd is None:
+        ops.take_lock(ctx)
+    ops.set_resend(ctx, due, False)
+
+
+def cmd_sent(ctx: Ctx, words: List[str]) -> None:
+    """sent <config>...: these went to their devices some other way (wgt-ctl runs it for the
+    copies it delivers): no longer listed as to be re-sent."""
+    if not words:
+        raise WgtError("usage: wgt client sent <config>...")
+    for name in words:
+        valid_name(name)
+    handed_out(ctx, words)
 
 
 def cmd_share(ctx: Ctx, words: List[str]) -> None:
@@ -749,6 +777,7 @@ def cmd_share(ctx: Ctx, words: List[str]) -> None:
                            check=False)
     if rc != 0:
         raise WgtError("not received (cancelled or timed out); nothing was sent")
+    handed_out(ctx, [name])
 
 
 def cmd_list(ctx: Ctx, words: List[str]) -> None:
@@ -911,4 +940,5 @@ def cmd_device(ctx: Ctx, words: List[str]) -> Optional[int]:
 CLIENT_COMMANDS = {
     "list": cmd_list, "add": cmd_add, "show": cmd_show, "share": cmd_share, "rotate": cmd_rotate,
     "rename": cmd_rename, "disable": cmd_disable, "enable": cmd_enable, "remove": cmd_remove,
+    "sent": cmd_sent,
 }

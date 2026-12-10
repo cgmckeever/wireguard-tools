@@ -19,6 +19,7 @@ up to date: change it through them rather than by hand.
     reach it), and `backups/` for copies of its settings (they hold private keys). Its
     tunnels are that device's configs in `../devices/<name>/config/`.
 - `device-list.json`: each device's static number, the same on every server.
+- `server-list.json`: each server's number (its device network, `10.9.<number>.0/24`), never given twice.
 
 The client configs the servers issue go to `../devices/<device>/config/`
 (see `README-tools.md` there).

@@ -8,18 +8,19 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
-from . import clients, config, devices, exits, host, live, ops, results, rules, store, ui
+from . import clients, config, devices, exits, host, live, ops, render, results, rules, store, ui
 from .const import (
     CLIENT_CONFIG_KEYS,
-    DEVICE_SERVER,
+    DEVICE_NETS,
     DIRECT_STOP_PRIO,
     EXIT_RULE_PRIO,
+    OLD_NUMBER,
+    SERVER_NUMBER_KEY,
     SETTING_ROWS,
     WARP_RULE_PRIO,
     WARP_WATCHDOG,
     WATCHDOG_STALE,
     WATCHDOGS,
-    device_ip,
 )
 
 if TYPE_CHECKING:
@@ -106,7 +107,31 @@ def settings_table(ctx: Ctx, running: bool = False, subnet_asked: bool = False) 
             rep.changes.append(f"{label:<15} {saved} -> {value}")
             if key in CLIENT_CONFIG_KEYS:
                 rep.changes_client_configs = True
+    _number_row(ctx, rep, running)
     return rep
+
+
+def _number_row(ctx: Ctx, rep: SettingsReport, running: bool) -> None:
+    """The server's number: not a setting (only a first setup and `wgt number` give it),
+    but setup's review shows it, and a change rewrites every config's header."""
+    saved = config.server_number_word(ctx.snap.state)
+    word = ctx.cfg.number_word
+    if word != saved:
+        src = "flag" if ctx.args.server_number else "entered"
+    else:
+        src = "saved" if store.state_get(ctx.snap.state, SERVER_NUMBER_KEY) else "old server" if word == OLD_NUMBER \
+            else "default"
+    extra = ""
+    if running:
+        now = ",".join(live.addrs_in(ctx.runner, ctx.cfg.WG_IF, DEVICE_NETS))
+        extra = f"running: {now or 'none'}"
+        if now != ctx.cfg.device_server_ip:
+            extra += "  (pending)"
+            rep.pending += 1
+    rep.lines.append(f"    {'number':<15} {config.number_text(word):<24} {src:<8} {extra}".rstrip(" "))
+    if word != saved:
+        rep.changes.append(f"{'number':<15} {config.number_text(saved)} -> {config.number_text(word)}")
+        rep.changes_client_configs = True
 
 
 # --- test ---
@@ -194,11 +219,25 @@ class Tests:
         return out
 
     def device_net_ok(self) -> bool:
-        """wg0 holds the server's static address, and an address with no config
-        in use is unreachable instead of taking a way out."""
+        """wg0 holds the server's static address and no other device network's (it
+        answers on its own network only), and an address with no config in use is
+        unreachable instead of taking a way out. With no number: none of it."""
         c = self.cfg
-        addrs = self.runner.query(["ip", "-4", "-o", "addr", "show", "dev", c.WG_IF])
-        return f" {device_ip(DEVICE_SERVER)}/" in addrs and rules.device_rule_text(c) in live.rules(self.runner, "ip")
+        held = live.addrs_in(self.runner, c.WG_IF, DEVICE_NETS)
+        if not c.device_net:
+            return not held and " iif " + c.WG_IF + " unreachable" not in live.rules(self.runner, "ip")
+        return held == [c.device_server_ip] and rules.device_rule_text(c) in live.rules(self.runner, "ip")
+
+    def resend_due(self) -> List[str]:
+        """The configs whose device network changed since they were handed out
+        (clients.resend), and any whose header isn't this server's network."""
+        c, snap = self.ctx, self.ctx.snap
+        due = [x.name for x in snap.clients if x.name in snap.resend]
+        for x in snap.clients:
+            text = store.read_text(clients.client_conf(c, x.name))
+            if text is not None and render.device_network_of(text) != self.cfg.device_net and x.name not in due:
+                due.append(x.name)
+        return due
 
     def hooks_missing(self) -> List[str]:
         """Every route and rule wg0's PostUp puts in, that isn't running (the line
@@ -274,8 +313,18 @@ class Tests:
             res.check(f"{f} rules: {direct} plain host config(s)"
                       + (f" and {routed} of routes-only jumps" if routed else "")
                       + " leave via this server's IP (main, then blackhole; no stale ones)", self.direct_rules_ok(f))
-        res.check(f"static addresses: {device_ip(DEVICE_SERVER)} on {c.WG_IF}; one with no config in use "
-                  "is unreachable", self.device_net_ok())
+        if c.device_net:
+            res.check(f"static addresses: {c.device_server_ip} on {c.WG_IF} (no other device network); one with no "
+                      "config in use is unreachable", self.device_net_ok())
+        else:
+            res.check(f"no static addresses on {c.WG_IF} (no server number)", self.device_net_ok())
+        if c.server_number is None or c.number_word == OLD_NUMBER:
+            res.result("WARN", f"server number: {config.number_text(c.number_word)}; give it one: "
+                               f"{config.number_hint(c.SERVER_NAME)}")
+        due = self.resend_due()
+        if due:
+            res.result("WARN", f"configs to re-send, their device network is now {c.device_net or 'none'} "
+                               f"(wgt client show --qr / share, or wgt-ctl {c.SERVER_NAME} sync): {' '.join(due)}")
         missing = self.hooks_missing()
         res.check(f"every route and rule in {c.WG_IF}'s hooks is running"
                   + (f" (missing: {'; '.join(missing[:3])})" if missing else ""), not missing)
@@ -432,6 +481,17 @@ def summary_lines(ctx: Ctx) -> List[Tuple[str, str]]:
     recorded = store.state_get(ctx.snap.state, "DEFAULT_ROUTE")
     lines.append(("route", "default route unchanged since install" if Tests(ctx).default_route_kept()
                   else f"default route CHANGED (was: {recorded}; now: {ctx.facts.default_route})"))
+
+    if c.number_word == OLD_NUMBER:
+        number = f"none, on 8: devices {c.device_net} (give it one: {config.number_hint(c.SERVER_NAME)})"
+    elif c.device_net:
+        number = f"{c.server_number}: devices {c.device_net}"
+    else:
+        number = f"none: no static addresses (give it one: {config.number_hint(c.SERVER_NAME)})"
+    due = Tests(ctx).resend_due()
+    if due:
+        number += f"; {len(due)} config(s) to re-send: {ui.first_few(due, ' ')}"
+    lines.append(("number", number))
 
     wanted = rules.ipt_rules(c, ctx.pub_if, ctx.snap.exits)
     missing = sum(1 for rule in wanted if not live.ipt_present(r, rule))

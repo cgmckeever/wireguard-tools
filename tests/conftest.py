@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from wgt import cli, store  # noqa: E402
-from wgt.config import resolve  # noqa: E402
+from wgt.config import resolve, server_number_word  # noqa: E402
 from wgt.const import SETTING_KEYS, Paths  # noqa: E402
 from wgt.host import Facts  # noqa: E402
 from wgt.system import FakeRunner, Out  # noqa: E402
@@ -44,6 +44,7 @@ class Server:
         saved = store.saved_settings(self.snap.state, SETTING_KEYS)
         self.cfg = resolve({}, {}, saved, paths=self.paths)
         self.cfg.finalize(kernel_ipv6=True)
+        self.cfg.number_word = server_number_word(self.snap.state)
         self.pub_if = store.state_get(self.snap.state, "PUB_IF")
 
     def norm(self, text: str) -> str:

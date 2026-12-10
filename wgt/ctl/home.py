@@ -8,6 +8,7 @@ kept in the checkout. Folders are 0700, files 0600.
   fleet/servers/<server>/backups/    archives fetched by backup and move (private keys)
   fleet/servers/<server>/carriers/   jump files staged for it (tunnels.py, jumpfiles.py)
   fleet/device-list.json             each device's static number, fleet-wide (fleet.py)
+  fleet/server-list.json             each server's number, its device network 10.9.<n>.0/24 (servernums.py)
   fleet/appliances/<name>/           hardware you own and place, by its roles:
       README.md                      people's notes; the tools keep one marked block (appliance.py)
       wifi.conf                      its Wi-Fi, whatever its roles
@@ -72,6 +73,10 @@ def carriers_dir(server: str) -> str:
 
 def devices_file() -> str:
     return os.path.join(root(), "fleet", "device-list.json")
+
+
+def servers_file() -> str:
+    return os.path.join(root(), "fleet", "server-list.json")
 
 
 def wifi_example(repo: str) -> str:
@@ -328,6 +333,7 @@ _OLD_READMES = {
         "04d652860f77e79673bd249e1cf50aca5bdef62ab1a09449f2a46599ef27117a",
         "2279cd1e23fa29a5776e2dd73cb1caefbc93d3e6240313eff55763031c69a52d",
         "f91a25d8b9d70ad1ab7d0739068e14c846d7c5bb9cfa5b3fa3fded35b6c2969c",
+        "fd157e8ae6049a5369889c64f9515e523ea591370640e3417eabbaa73af528ab",
     },
 }
 

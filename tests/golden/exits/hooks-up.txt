@@ -53,20 +53,20 @@ ip6tables -w -t filter -C FORWARD -i wx-nyc-us -o wg0 -m conntrack --ctstate REL
 ip6tables -w -t mangle -C FORWARD -o wx-nyc-us -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || ip6tables -w -t mangle -I FORWARD -o wx-nyc-us -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
 iptables -w -t filter -C INPUT -p udp --dport 51820 -j ACCEPT 2>/dev/null || iptables -w -t filter -I INPUT -p udp --dport 51820 -j ACCEPT
 ip6tables -w -t filter -C INPUT -p udp --dport 51820 -j ACCEPT 2>/dev/null || ip6tables -w -t filter -I INPUT -p udp --dport 51820 -j ACCEPT
-iptables -w -t nat -C PREROUTING -d 10.9.8.0/24 -i wg0 -j WGT-DEVICES 2>/dev/null || iptables -w -t nat -I PREROUTING -d 10.9.8.0/24 -i wg0 -j WGT-DEVICES
-iptables -w -t nat -C OUTPUT -d 10.9.8.0/24 -j WGT-DEVICES 2>/dev/null || iptables -w -t nat -I OUTPUT -d 10.9.8.0/24 -j WGT-DEVICES
+iptables -w -t nat -C PREROUTING -d 10.9.3.0/24 -i wg0 -j WGT-DEVICES 2>/dev/null || iptables -w -t nat -I PREROUTING -d 10.9.3.0/24 -i wg0 -j WGT-DEVICES
+iptables -w -t nat -C OUTPUT -d 10.9.3.0/24 -j WGT-DEVICES 2>/dev/null || iptables -w -t nat -I OUTPUT -d 10.9.3.0/24 -j WGT-DEVICES
 iptables -w -t nat -C POSTROUTING -o wg0 -m conntrack --ctstate DNAT -j WGT-DEVICE-SRC 2>/dev/null || iptables -w -t nat -I POSTROUTING -o wg0 -m conntrack --ctstate DNAT -j WGT-DEVICE-SRC
 iptables -w -t filter -C WGT-PEERS -j REJECT --reject-with icmp-port-unreachable 2>/dev/null || iptables -w -t filter -I WGT-PEERS -j REJECT --reject-with icmp-port-unreachable
 iptables -w -t filter -C FORWARD -i wg0 -o wg0 -j WGT-PEERS 2>/dev/null || iptables -w -t filter -I FORWARD -i wg0 -o wg0 -j WGT-PEERS
 iptables -w -t filter -C WGT-SERVER -j REJECT --reject-with icmp-port-unreachable 2>/dev/null || iptables -w -t filter -I WGT-SERVER -j REJECT --reject-with icmp-port-unreachable
 iptables -w -t filter -C WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || iptables -w -t filter -I WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 iptables -w -t filter -C INPUT -d 10.2.10.1/32 -i wg0 -j WGT-SERVER 2>/dev/null || iptables -w -t filter -I INPUT -d 10.2.10.1/32 -i wg0 -j WGT-SERVER
-iptables -w -t filter -C INPUT -d 10.9.8.1/32 -i wg0 -j WGT-SERVER 2>/dev/null || iptables -w -t filter -I INPUT -d 10.9.8.1/32 -i wg0 -j WGT-SERVER
+iptables -w -t filter -C INPUT -d 10.9.3.1/32 -i wg0 -j WGT-SERVER 2>/dev/null || iptables -w -t filter -I INPUT -d 10.9.3.1/32 -i wg0 -j WGT-SERVER
 ip6tables -w -t filter -C FORWARD -i wg0 -o wg0 -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null || ip6tables -w -t filter -I FORWARD -i wg0 -o wg0 -j REJECT --reject-with icmp6-port-unreachable
 ip6tables -w -t filter -C WGT-SERVER -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null || ip6tables -w -t filter -I WGT-SERVER -j REJECT --reject-with icmp6-port-unreachable
 ip6tables -w -t filter -C WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || ip6tables -w -t filter -I WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 ip6tables -w -t filter -C INPUT -d fdfc:cd08:368e::1/128 -i wg0 -j WGT-SERVER 2>/dev/null || ip6tables -w -t filter -I INPUT -d fdfc:cd08:368e::1/128 -i wg0 -j WGT-SERVER
-while ip rule del iif wg0 to 10.9.8.0/24 priority 9300 unreachable 2>/dev/null; do :; done; ip rule add iif wg0 to 10.9.8.0/24 priority 9300 unreachable
+while ip rule del iif wg0 to 10.9.3.0/24 priority 9300 unreachable 2>/dev/null; do :; done; ip rule add iif wg0 to 10.9.3.0/24 priority 9300 unreachable
 ip route replace default dev px-par-fr table 231 2>/dev/null || true
 ip route replace blackhole default metric 4096 table 231
 ip route replace 10.2.10.0/24 dev wg0 table 231

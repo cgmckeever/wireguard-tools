@@ -26,11 +26,13 @@ Per client, then, the way out is exit (host | jump) x WARP (on | off):
   host       RT_TABLE (the subnet's rule)  main (this server's IP)
   jump       client table 200+n (wx)       jump table 230+n (px)
 
-Static device addresses (DEVICE_NET; see devices.py): wg0 holds the network's
-first address, so the server's own connections to a device use it. The fixed
-part is here: the chains and what leads to them, and a rule making an address
-with no config in use unreachable rather than a packet for a way out. The chains'
-rules are the device watchdog's.
+Static device addresses (the server's own device network, 10.9.S.0/24 for its number
+S; see devices.py): wg0 holds the network's first address, so the server's own
+connections to a device use it. The fixed part is here: the chains and what leads
+to them, and a rule making an address with no config in use unreachable rather than
+a packet for a way out. The chains' rules are the device watchdog's. A server with
+no number has no device network: none of that but the filter chains (groups still
+say who reaches the server, and nothing passes between devices).
 
 Every line is idempotent, and "down" undoes "up", in reverse order. wg0.conf embeds
 them, so a change here restarts wg0 at the next setup (tests/golden pins the text)."""
@@ -44,10 +46,8 @@ from .config import Config
 from .const import (
     BLACKHOLE_METRIC,
     DEVICE_CHAIN,
-    DEVICE_NET,
     DEVICE_PEER_CHAIN,
     DEVICE_RULE_PRIO,
-    DEVICE_SERVER,
     DEVICE_SERVER_CHAIN,
     DEVICE_SOURCE_CHAIN,
     DIRECT_STOP_PRIO,
@@ -58,7 +58,6 @@ from .const import (
     EXIT_RULE_PRIO,
     EXIT_TABLE_BASE,
     WARP_RULE_PRIO,
-    device_ip,
 )
 from .store import Client, Exit, Snapshot, name_warp
 
@@ -141,9 +140,10 @@ def ipt_rules(cfg: Config, pub_if: str, exits: Sequence[Exit]) -> List[IptRule]:
 
 
 def device_chains(cfg: Config) -> List[Tuple[str, str, str]]:
-    """The chains the device rules use: command, table, chain."""
-    found = [("iptables", "nat", DEVICE_CHAIN), ("iptables", "nat", DEVICE_SOURCE_CHAIN),
-             ("iptables", "filter", DEVICE_PEER_CHAIN), ("iptables", "filter", DEVICE_SERVER_CHAIN)]
+    """The chains the device rules use: command, table, chain. The forwards' (nat) only
+    with a device network."""
+    found = [("iptables", "nat", DEVICE_CHAIN), ("iptables", "nat", DEVICE_SOURCE_CHAIN)] if cfg.device_net else []
+    found += [("iptables", "filter", DEVICE_PEER_CHAIN), ("iptables", "filter", DEVICE_SERVER_CHAIN)]
     if cfg.ipv6:
         found.append(("ip6tables", "filter", DEVICE_SERVER_CHAIN))
     return found
@@ -158,19 +158,22 @@ def device_ipt_rules(cfg: Config) -> List[IptRule]:
     other addresses (its public IP, warp's) stays reachable from any device, even
     where a provider's firewall would block the internet from it. Listed refusal
     first, as each rule goes in on top of the chain: live.ipt_count compares the text."""
-    wg = cfg.WG_IF
+    wg, net = cfg.WG_IF, cfg.device_net
     established = "-m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT"
     found: List[IptRule] = [
-        ("iptables", "nat", "PREROUTING", f"-d {DEVICE_NET} -i {wg} -j {DEVICE_CHAIN}"),
-        ("iptables", "nat", "OUTPUT", f"-d {DEVICE_NET} -j {DEVICE_CHAIN}"),
+        ("iptables", "nat", "PREROUTING", f"-d {net} -i {wg} -j {DEVICE_CHAIN}"),
+        ("iptables", "nat", "OUTPUT", f"-d {net} -j {DEVICE_CHAIN}"),
         ("iptables", "nat", "POSTROUTING", f"-o {wg} -m conntrack --ctstate DNAT -j {DEVICE_SOURCE_CHAIN}"),
+    ] if net else []
+    found += [
         ("iptables", "filter", DEVICE_PEER_CHAIN, "-j REJECT --reject-with icmp-port-unreachable"),
         ("iptables", "filter", "FORWARD", f"-i {wg} -o {wg} -j {DEVICE_PEER_CHAIN}"),
         ("iptables", "filter", DEVICE_SERVER_CHAIN, "-j REJECT --reject-with icmp-port-unreachable"),
         ("iptables", "filter", DEVICE_SERVER_CHAIN, established),
         ("iptables", "filter", "INPUT", f"-d {cfg.server_ip}/32 -i {wg} -j {DEVICE_SERVER_CHAIN}"),
-        ("iptables", "filter", "INPUT", f"-d {device_ip(DEVICE_SERVER)}/32 -i {wg} -j {DEVICE_SERVER_CHAIN}"),
     ]
+    if net:
+        found.append(("iptables", "filter", "INPUT", f"-d {cfg.device_server_ip}/32 -i {wg} -j {DEVICE_SERVER_CHAIN}"))
     if cfg.ipv6:   # IPv6 has no static addresses: nothing passes between devices
         found += [
             ("ip6tables", "filter", "FORWARD", f"-i {wg} -o {wg} -j REJECT --reject-with icmp6-port-unreachable"),
@@ -183,11 +186,12 @@ def device_ipt_rules(cfg: Config) -> List[IptRule]:
 
 def device_rule_text(cfg: Config) -> str:
     """How `ip rule` prints device_rule."""
-    return f"to {DEVICE_NET} iif {cfg.WG_IF} unreachable"
+    return f"to {cfg.device_net} iif {cfg.WG_IF} unreachable"
 
 
 def device_rule(cfg: Config) -> str:
-    return f"iif {cfg.WG_IF} to {DEVICE_NET} priority {DEVICE_RULE_PRIO} unreachable"
+    """With a device network: an address in it with no config in use is unreachable."""
+    return f"iif {cfg.WG_IF} to {cfg.device_net} priority {DEVICE_RULE_PRIO} unreachable"
 
 
 def ipt_rules_via(cfg: Config, out_if: str, v4_only: bool = False) -> List[IptRule]:
@@ -373,7 +377,8 @@ def hook_cmds(cfg: Config, snap: Snapshot, pub_if: str, up: bool) -> List[str]:
         out += warp_rule_cmds(cfg, True)
         out += [f"{x} -w -t {t} -N {c} 2>/dev/null || true" for x, t, c in device_chains(cfg)]
         out += ipt_cmds(ipt_rules(cfg, pub_if, snap.exits), up=True)
-        out.append(_rule_replace("ip", device_rule(cfg)))
+        if cfg.device_net:
+            out.append(_rule_replace("ip", device_rule(cfg)))
         for e in snap.exits:
             out += exit_hook_cmds(cfg, snap, e, up=True)
         for c in snap.direct_clients():
@@ -383,7 +388,8 @@ def hook_cmds(cfg: Config, snap: Snapshot, pub_if: str, up: bool) -> List[str]:
             out += client_rule_cmds(cfg, snap, c, up=False)
         for e in reversed(snap.exits):
             out += exit_hook_cmds(cfg, snap, e, up=False)
-        out.append(_rule_del("ip", device_rule(cfg)))
+        if cfg.device_net:
+            out.append(_rule_del("ip", device_rule(cfg)))
         out += ipt_cmds(reversed(ipt_rules(cfg, pub_if, snap.exits)), up=False)
         for cmd, table, chain in reversed(device_chains(cfg)):
             out.append(f"{cmd} -w -t {table} -F {chain} 2>/dev/null || true")

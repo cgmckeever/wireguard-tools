@@ -94,7 +94,8 @@ def test_a_jump_with_warp_configs_cant_be_routes_only(make_ctx):
 
 @pytest.mark.parametrize("word,why", [
     ("10.2.10.0/25", "this server's client subnet"), ("10.0.0.0/8", "this server's client subnet"),
-    ("10.9.8.128/25", "the devices' static addresses"), ("0.0.0.0/0", "every address"),
+    ("10.9.8.128/25", "the servers' device networks"),
+    ("10.9.200.0/24", "the servers' device networks"), ("0.0.0.0/0", "every address"),
     ("10.20.30.1/24", "IPv4 network"), ("fd00::/64", "IPv4 network"), ("lan", "IPv4 network"),
 ])
 def test_routes_are_checked(make_ctx, word, why):

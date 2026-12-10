@@ -11,12 +11,21 @@ from typing import Dict, List, Mapping, Optional
 from . import host, net, store
 from .const import (
     DEFAULTS,
-    DEVICE_NET,
+    DEVICE_NETS,
+    DEVICE_SERVER,
     EXIT_MAX,
     EXIT_PTABLE_BASE,
     EXIT_TABLE_BASE,
+    NO_NUMBER,
+    OLD_NUMBER,
+    OLD_SERVER,
+    SERVER_FIRST,
+    SERVER_LAST,
+    SERVER_NUMBER_KEY,
     SETTING_KEYS,
     Paths,
+    device_ip,
+    device_net,
 )
 from .errors import WgtError
 
@@ -52,6 +61,46 @@ def _in_range(value: str, lo: int, hi: int) -> bool:
     return store.is_uint(value) and lo <= int(value) <= hi
 
 
+def valid_server_number(word: str) -> bool:
+    """A server number: SERVER_FIRST to SERVER_LAST, plain digits."""
+    return _in_range(word, SERVER_FIRST, SERVER_LAST)
+
+
+def server_number_word(state: Optional[str]) -> str:
+    """This server's number as its state file holds it: a number, NO_NUMBER, or OLD_NUMBER
+    for a server set up before servers had numbers (no key, but a saved subnet: every
+    setup saves one), which keeps its 10.9.8.0/24 until it's given one."""
+    word = store.state_get(state, SERVER_NUMBER_KEY)
+    if not word:
+        return OLD_NUMBER if store.state_get(state, "WG_SUBNET") else NO_NUMBER
+    if word not in (NO_NUMBER, OLD_NUMBER) and not valid_server_number(word):
+        raise WgtError(f"{SERVER_NUMBER_KEY} in the state file isn't a server number "
+                       f"({SERVER_FIRST}-{SERVER_LAST}): {word!r}")
+    return word
+
+
+def number_hint(server: str) -> str:
+    """Both ways to give a server its number, for a message."""
+    return f"wgt-ctl {server} number, or on the server: wgt number <{SERVER_FIRST}-{SERVER_LAST}>"
+
+
+def number_text(word: str) -> str:
+    """A server number word for people: what it gives this server."""
+    n = number_of(word)
+    if word == OLD_NUMBER:
+        return f"none, on {OLD_SERVER} until given one ({device_net(OLD_SERVER)}; set up before server numbers)"
+    if n is None:
+        return "none (no static device addresses)"
+    return f"{n} (devices {device_net(n)}, the server {device_ip(n, DEVICE_SERVER)})"
+
+
+def number_of(word: str) -> Optional[int]:
+    """The device network a server number word gives: its number, 8 for OLD_NUMBER, None for none."""
+    if word == OLD_NUMBER:
+        return OLD_SERVER
+    return int(word) if valid_server_number(word) else None
+
+
 def short_hostname_name(hostname: str) -> str:
     """The default server name: the short hostname, with anything outside
     [A-Za-z0-9_-] turned into '-', at most 32 characters; "wg" if empty."""
@@ -77,6 +126,10 @@ class Config:
     last_host: int = 0
     ipv6: bool = False
     p6: str = ""
+    # The server's number (server_number_word): ctx.load sets it from the state file, and
+    # setup from --server-number or its question. Not a setting: nothing but setup's first
+    # run and `wgt number` changes it.
+    number_word: str = NO_NUMBER
 
     def __getattr__(self, name: str) -> str:
         """Each setting reads as an attribute: cfg.WG_IF is values["WG_IF"].
@@ -149,8 +202,8 @@ class Config:
         if net.int2ip(self.net_int) != base:
             raise WgtError(f"{subnet} is not a network address "
                            f"(did you mean {net.int2ip(self.net_int)}/{self.pfx}?)")
-        if ipaddress.ip_network(subnet).overlaps(ipaddress.ip_network(DEVICE_NET)):
-            raise WgtError(f"subnet {subnet} overlaps {DEVICE_NET}, the devices' static addresses")
+        if ipaddress.ip_network(subnet).overlaps(ipaddress.ip_network(DEVICE_NETS)):
+            raise WgtError(f"subnet {subnet} overlaps {DEVICE_NETS}, the servers' device networks")
         self.server_ip = net.int2ip(self.net_int + 1)
         self.first_host = self.net_int + 2
         self.last_host = self.net_int + (1 << (32 - self.pfx)) - 2
@@ -167,6 +220,30 @@ class Config:
             v["WG_SUBNET6"] = canon
             self.p6 = canon[: -len("::/64")]
             self.ipv6 = kernel_ipv6
+
+    # --- static device addresses ---
+
+    @property
+    def server_number(self) -> Optional[int]:
+        """The number in this server's device network (8 for an old server), None without one."""
+        return number_of(self.number_word)
+
+    @property
+    def device_net(self) -> str:
+        """10.9.S.0/24, or "" with no number (no static addresses)."""
+        n = self.server_number
+        return "" if n is None else device_net(n)
+
+    @property
+    def device_server_ip(self) -> str:
+        """The server's own static address, 10.9.S.1 ("" with no number)."""
+        n = self.server_number
+        return "" if n is None else device_ip(n, DEVICE_SERVER)
+
+    def device_ip(self, number: int) -> str:
+        """Device <number>'s static address here ("" with no server number)."""
+        n = self.server_number
+        return "" if n is None else device_ip(n, number)
 
     # --- client addresses ---
 

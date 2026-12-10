@@ -292,12 +292,19 @@ def report(server: str, actions: List[Action]) -> None:
 
 NO_DIR = "@@wgt-no-client-dir@@"
 HAS_CLIENTS = "@@wgt-clients-listed@@"
+RESEND = "@@wgt-resend@@"
 
 
 def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
+    """fetch_all() without the configs to re-send."""
+    return fetch_all(s)[:3]
+
+
+def fetch_all(s: Server) -> Tuple[Dict[str, str], str, Set[str], List[str]]:
     """Every client config the server has (config name -> text), the server's
     own SERVER_NAME ("" if unset), and the private keys of the files it can't name
-    (no header): not delivered, but still the server's, so no copy of one retires.
+    (no header): not delivered, but still the server's, so no copy of one retires; and
+    the configs its clients.resend lists (their device network changed since handed out).
     A config's name comes from its header (the file name also holds the server's own name)."""
     d = remote.REMOTE.client_dir
     # A non-UTF-8 byte (a jump's label) is kept as it was: copies are the server's files as is,
@@ -305,7 +312,9 @@ def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
     # No client folder (not set up, or not wgt) is said, never read as "no configs": that
     # would retire every copy naming this server. One that can't be read fails the same way.
     listed = f"grep -q '^[^#]' {remote.q(remote.REMOTE.client_db)} 2>/dev/null && echo {HAS_CLIENTS}"
+    resend = f"sed 's/^/{RESEND} /' {remote.q(remote.REMOTE.resend_db)} 2>/dev/null; "
     rc, o = remote.ssh(s.target, f"sed -n '/^SERVER_NAME=/p' {remote.q(remote.STATE_FILE)} 2>/dev/null | tail -n 1; "
+                                 f"{resend}"
                                  f"[ -d {remote.q(d)} ] || {{ echo {NO_DIR}; {listed}; exit 0; }}; "
                                  f"cd {remote.q(d)} 2>/dev/null || exit 3; for f in *.conf; do "
                                  f"[ -f \"$f\" ] || continue; printf '{MARK}%s\\n' \"$f\"; cat \"$f\"; done",
@@ -339,7 +348,8 @@ def fetch(s: Server) -> Tuple[Dict[str, str], str, Set[str]]:
         else:
             out.warn(f"{s.name}: {file} has no '# wireguard-tools client:' line; not delivered")
             kept.add(key_of(text))
-    return issued, store.state_get(head, "SERVER_NAME").strip(), kept - {""}
+    due = [line[len(RESEND):].strip() for line in head.splitlines() if line.startswith(RESEND)]
+    return issued, store.state_get(head, "SERVER_NAME").strip(), kept - {""}, [d for d in due if d]
 
 
 def server_name(issued: Dict[str, str], s: Server, own: str = "") -> str:
@@ -353,7 +363,7 @@ def server_name(issued: Dict[str, str], s: Server, own: str = "") -> str:
 def deliver(s: Server) -> int:
     """Copy <s>'s client configs into devices/<device>/config/. 0, or 1 if any
     file was refused or the server couldn't be read."""
-    issued, own, kept = fetch(s)
+    issued, own, kept, due = fetch_all(s)
     anchor(s.name)
     name = server_name(issued, s, own)
     # Another listed server's name (setup --name <its name>): its copies would retire
@@ -375,6 +385,10 @@ def deliver(s: Server) -> int:
     actions = refuse_taken(plan(name, issued, local_files(devices), complete=True, kept_keys=kept))
     apply(actions)
     report(s.name, actions)
+    # Copied here, they're handed out: the server stops listing them to re-send.
+    sent = sorted({a.config for a in actions if a.kind in ("new", "update", "same")} & set(due))
+    if sent and remote.ssh(s.target, f"{s.wgt} client sent {remote.q(*sent)} --yes", batch=True, capture=True)[0] != 0:
+        out.warn(f"{s.name}: couldn't mark as handed out: {' '.join(sent)} (wgt-ctl {s.name} sync again)")
     same = sum(a.kind == "same" for a in actions)
     if same:
         out.info(f"{s.name}: {same} config(s) already up to date")

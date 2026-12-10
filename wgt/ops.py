@@ -316,6 +316,18 @@ def set_disabled_many(ctx: Ctx, names: List[str], disabled: bool) -> None:
     _rewrite(ctx, ctx.paths.disabled_db, change)
 
 
+def set_resend(ctx: Ctx, names: List[str], due: bool) -> None:
+    """Mark each of <names> as to be re-sent (its device network changed) or handed out, in
+    clients.resend, in one write; reloads ctx.snap. Nothing to write is no write."""
+    if not names or all((n in ctx.snap.resend) == due for n in names):
+        return
+    def change(text: Optional[str]) -> str:
+        for name in names:
+            text = store.set_disabled(text, name, due)
+        return text or ""
+    _rewrite(ctx, ctx.paths.resend_db, change)
+
+
 def save_exit(ctx: Ctx, entry: store.Exit) -> None:
     """Add <entry> to exits.db, replacing any exit of that code; reloads ctx.snap."""
     _rewrite(ctx, ctx.paths.exit_db, lambda text: store.put_exit(text, entry.code, entry))

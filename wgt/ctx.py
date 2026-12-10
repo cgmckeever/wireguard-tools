@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 from . import host, store
-from .config import Config, resolve
+from .config import Config, resolve, server_number_word
 from .const import SETTING_KEYS, Paths
 from .errors import WgtError
 from .system import Files, Out, Runner
@@ -35,7 +35,7 @@ def _warp_choice(value: str) -> str:
 ARG_FLAGS: Dict[str, Tuple[str, Callable[[str], str]]] = {
     "--exit": ("exit_codes", str), "--label": ("exit_label", store.one_line), "--warp": ("warp", _warp_choice),
     "--location": ("location", store.one_line), "--device-number": ("device_number", str), "--group": ("groups", str),
-    "--routes": ("routes", str),
+    "--routes": ("routes", str), "--server-number": ("server_number", str),
 }
 VALUE_FLAGS = (*SETTING_FLAGS, *ARG_FLAGS)
 BOOL_FLAGS = {
@@ -77,6 +77,8 @@ class Args:
     device_number: str = ""     # client add: the device's static number (wgt-ctl passes the fleet's)
     groups: str = ""            # client add --group: groups for the device
     routes: str = ""            # jump add --routes: the subnets a routes-only jump carries
+    server_number: str = ""     # setup --server-number: this server's number (its first setup)
+    renumber: bool = False      # set by `wgt number`: setup may change a number it already has
     dry_run: bool = False
     yes: bool = False
     force: bool = False
@@ -179,4 +181,5 @@ def load(args: Args, paths: Optional[Paths] = None, runner: Optional[Runner] = N
     cfg = resolve(args.settings, os.environ if env is None else env, saved,
                   hostname=facts.hostname, routes=facts.routes4, paths=paths)
     cfg.finalize(kernel_ipv6=facts.kernel_ipv6)
+    cfg.number_word = server_number_word(snap.state)
     return Ctx(args, paths, runner, Files(paths, runner), facts, cfg, snap)

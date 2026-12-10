@@ -22,7 +22,9 @@ A WireGuard server for your devices. Each device (client) gets tunnel configs
 named [warp.][<jump>.]<device>: out of this server or a jump, with or without
 Cloudflare WARP. The device picks one at a time.
 
-  setup                      install or update everything
+  setup [--server-number N]  install or update everything (N: this server's number, its first setup)
+  number [N] [--tsv]         this server's number; N gives or changes it: its device network is
+                             10.9.N.0/24, and setup runs to move everything there at once
   summary | status | test    at a glance / everything running / all checks
   log [N] [--no-follow]      changes, watchdogs and tunnels: last N lines, then follows (Ctrl-C stops;
                              --no-follow, or piped: print and stop)
@@ -36,6 +38,7 @@ Cloudflare WARP. The device picks one at a time.
          list --watch (the table live, every 2s; q quits) | list --alert (and a bell when one connects)
          show <config> [--qr] | share <config> | rotate <config> [--allowed-ips ..]
          rename <old> <new> | disable <config>|--all | enable <config>|--all | remove <config>
+         sent <config>..  handed out another way: no longer listed to re-send (wgt-ctl sync runs it)
          (add: per exit, <device> and warp.<device> (--warp on|off: one); a full config
           name adds just that; rotate, remove, disable, enable, show, share: none picks;
           disable --all: every config, and enable --all lets just those back in)
@@ -176,7 +179,7 @@ def cmd_history(ctx: Ctx, words: List[str]) -> None:
 # The watchdogs run every 10s and still reach most modules (exits, warp, units), so
 # anything slow to import is imported where it's used: see warp._fetch.
 COMMANDS = {
-    "setup": ("server", "cmd_setup"), "backup": ("backup", "cmd_backup"),
+    "setup": ("server", "cmd_setup"), "number": ("server", "cmd_number"), "backup": ("backup", "cmd_backup"),
     "restore": ("backup", "cmd_restore"), "rollback": ("server", "cmd_rollback"),
     "summary": ("checks", "cmd_summary"),
     "status": ("checks", "cmd_status"), "test": ("checks", "cmd_test"), "log": ("cli", "cmd_log"),

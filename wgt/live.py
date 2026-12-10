@@ -4,6 +4,7 @@ tests can answer them."""
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import time
 from typing import Dict, List, Mapping, Optional, Tuple
@@ -193,6 +194,22 @@ def addr_of(r: Runner, ifc: str, family: str = "-4") -> str:
         if len(f) >= 4:
             return f[3]
     return ""
+
+
+def addrs_in(r: Runner, ifc: str, network: str) -> List[str]:
+    """The IPv4 addresses (no prefix) an interface holds within <network>."""
+    within = ipaddress.ip_network(network)
+    found = []
+    for line in r.query(["ip", "-4", "-o", "addr", "show", "dev", ifc]).splitlines():
+        f = line.split()
+        if len(f) >= 4:
+            ip = f[3].split("/")[0]
+            try:
+                if ipaddress.ip_address(ip) in within:
+                    found.append(ip)
+            except ValueError:
+                continue
+    return found
 
 
 def mtu(ifc: str) -> str:

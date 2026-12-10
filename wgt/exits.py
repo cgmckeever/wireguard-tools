@@ -20,7 +20,7 @@ import time
 from typing import TYPE_CHECKING, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import live, ops, render, results, rules, store, ui, units, warp
-from .const import DEVICE_NET, EXIT_IDLE, EXIT_MAX, EXIT_WARP_WAIT, EXIT_WATCHDOG, WATCHDOG_STALE, watchdog
+from .const import DEVICE_NETS, EXIT_IDLE, EXIT_MAX, EXIT_WARP_WAIT, EXIT_WATCHDOG, WATCHDOG_STALE, watchdog
 from .errors import WgtError
 
 if TYPE_CHECKING:
@@ -89,9 +89,9 @@ def parse_routes_arg(ctx: Ctx, word: str) -> Tuple[str, ...]:
 
 def route_clash(subnet: str, routes: Tuple[str, ...]) -> str:
     """Why <routes> can't be a routes-only jump's on a server with client <subnet>
-    ("" if they can): they mustn't overlap it or the devices' static addresses."""
+    ("" if they can): they mustn't overlap it or the servers' device networks (static addresses)."""
     for route in routes:
-        for other, what in ((subnet, "this server's client subnet"), (DEVICE_NET, "the devices' static addresses")):
+        for other, what in ((subnet, "this server's client subnet"), (DEVICE_NETS, "the servers' device networks")):
             if ipaddress.ip_network(route).overlaps(ipaddress.ip_network(other)):
                 return f"{route} overlaps {other}, {what}: a routes-only jump can't take it"
     return ""

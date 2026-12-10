@@ -9,7 +9,7 @@ from typing import Dict, List, Tuple
 from .. import ui
 from ..const import archive_name
 from ..errors import WgtError
-from . import home, newserver, remote, tunnels
+from . import fleet_cmds, home, newserver, remote, tunnels
 from .remote import Server, out, q
 
 
@@ -61,6 +61,7 @@ def do_remove(s: Server, args: List[str]) -> int:
     if teardown(s.target, s.dir) != 0:
         raise WgtError(f"teardown failed on {s.name}; it stays listed - fix the cause and re-run")
     rc = do_forget(s, ["--yes"])
+    fleet_cmds.forget_server_number(s.name)   # kept as removed: never given to another server
     left = tunnels.drop_server_dir(s.name)
     if left:
         out.info(f"{left} still has jump files or backups: kept (delete it by hand when they're done with)")

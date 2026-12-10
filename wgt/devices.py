@@ -1,5 +1,8 @@
 """Static device addresses: each device (all its configs) has one number, and
-10.9.8.<number> reaches it whichever config it is using.
+10.9.<server>.<number> reaches it whichever config it is using, <server> being this
+server's number (config.Config.server_number: its device network is its own, so the
+address says which server a device is on). A server with no number keeps the devices'
+numbers but serves no static addresses: no forwards, no 10.9.S.1.
 
 A config's own address stays what routing goes by (rules.py), so a static address
 is only a forward: the device watchdog points it at the config with the newest
@@ -22,6 +25,7 @@ from itertools import combinations
 from typing import TYPE_CHECKING, Dict, List, Mapping, Optional, Tuple
 
 from . import live, ops, store
+from .config import number_hint
 from .const import (
     DEVICE_ACTIVE,
     DEVICE_CHAIN,
@@ -43,9 +47,15 @@ FAILED = "could not"   # starts sync's lines about a rule it couldn't change
 
 
 def static_of(ctx: Ctx, config: str) -> str:
-    """The static address of a config's device ("" if it has none)."""
+    """The static address of a config's device ("" if it has none; "number <n>" on a server
+    with no number: wgt-ctl reads the number from the end)."""
     number = ctx.snap.device_number(store.device_of(config))
-    return "" if number is None else device_ip(number)
+    return "" if number is None else _shown(ctx, number)
+
+
+def _shown(ctx: Ctx, number: int) -> str:
+    """A device number for people: its address here, or the bare number on a server without one."""
+    return ctx.cfg.device_ip(number) or f"number {number}"
 
 
 def _number_word(word: str) -> int:
@@ -74,12 +84,12 @@ def ensure_number(ctx: Ctx, device: str) -> None:
     have = ctx.snap.device_number(device)
     if have is not None:
         if asked is not None and asked != have:
-            ctx.out.warn(f"'{device}' is {device_ip(have)} here, not {device_ip(asked)} as on your other servers "
+            ctx.out.warn(f"'{device}' is {_shown(ctx, have)} here, not {_shown(ctx, asked)} as on your other servers "
                          f"(fix: wgt-ctl devices fix {device} <number>)")
         return
     number = asked
     if asked is not None and _owner(ctx, asked):
-        ctx.out.warn(f"{device_ip(asked)} is '{_owner(ctx, asked)}' on this server; giving '{device}' another number "
+        ctx.out.warn(f"{_shown(ctx, asked)} is '{_owner(ctx, asked)}' on this server; giving '{device}' another number "
                      f"(fix: wgt-ctl devices fix {device} <number>)")
         number = None
     if number is None:
@@ -87,7 +97,11 @@ def ensure_number(ctx: Ctx, device: str) -> None:
         if number is None:
             return
     ops.set_device(ctx, device, number)
-    ctx.out.info(f"device '{device}': always at {device_ip(number)}, whichever config it's using")
+    if ctx.cfg.device_net:
+        ctx.out.info(f"device '{device}': always at {ctx.cfg.device_ip(number)} here, whichever config it's using")
+    else:
+        ctx.out.info(f"device '{device}': number {number}; no static address until this server has a number "
+                     f"({number_hint(ctx.cfg.SERVER_NAME)})")
     if asked is None:
         ctx.out.info("(number picked on this server, not checked against any others: see wgt-ctl devices)")
 
@@ -128,14 +142,18 @@ def config_renamed(ctx: Ctx, old: str, new: str) -> None:
 
 # --- the watchdog's rules ---
 
-def desired(snap: store.Snapshot, handshakes: Mapping[str, int], now: float) -> Tuple[Dict[str, str], List[str]]:
-    """What the device chains should hold: {static address: DNAT rule} for
-    each device with a config in use (the newest handshake, within
-    DEVICE_ACTIVE), and a sender's SNAT rule for each enabled config."""
+def desired(snap: store.Snapshot, handshakes: Mapping[str, int], now: float,
+            server: Optional[int]) -> Tuple[Dict[str, str], List[str]]:
+    """What the device chains should hold on server number <server>: {static address:
+    DNAT rule} for each device with a config in use (the newest handshake, within
+    DEVICE_ACTIVE), and a sender's SNAT rule for each enabled config. Nothing without
+    a number (nor are there chains for it)."""
     forwards: Dict[str, str] = {}
     sources: List[str] = []
+    if server is None:
+        return forwards, sources
     for d in snap.devices:
-        static = device_ip(d.number)
+        static = device_ip(server, d.number)
         configs = _enabled(snap, d.name)
         sources += [f"-s {c.ip}/32 -j SNAT --to-source {static}" for c in configs]
         recent = [c for c in configs if live.seen_within(handshakes, c.pub, DEVICE_ACTIVE, now)]
@@ -182,7 +200,7 @@ def sync(ctx: Ctx) -> List[str]:
     for the log. Nothing to do until wg0 has been restarted with the chains
     (setup). Takes the caller's lock."""
     r = ctx.runner
-    forwards, sources = desired(ctx.snap, live.handshakes(r, ctx.cfg.WG_IF), ctx.clock())
+    forwards, sources = desired(ctx.snap, live.handshakes(r, ctx.cfg.WG_IF), ctx.clock(), ctx.cfg.server_number)
     log: List[str] = []
     for chain, want in ((DEVICE_CHAIN, list(forwards.values())), (DEVICE_SOURCE_CHAIN, sources)):
         have = live.ipt_chain(r, "nat", chain)
@@ -286,7 +304,7 @@ def cmd_list(ctx: Ctx, words: List[str]) -> None:
         if ctx.args.tsv:
             ctx.out.line(f"{device}\t{'' if number is None else number}" + (f"\t{groups}" if groups else ""))
         else:
-            ctx.out.line(f"{device:<32} {'(none)' if number is None else device_ip(number):<14} "
+            ctx.out.line(f"{device:<32} {'(none)' if number is None else _shown(ctx, number):<14} "
                          f"{groups or 'isolated'}")
 
 
@@ -302,16 +320,16 @@ def cmd_set(ctx: Ctx, words: List[str]) -> None:
     have = ctx.snap.device_number(device)
     if number is None:
         if have is not None:
-            ctx.out.info(f"'{device}' is already {device_ip(have)}")
+            ctx.out.info(f"'{device}' is already {_shown(ctx, have)}")
             return
         number = _next_direct(ctx)
         if number is None:
             raise WgtError("no number to give it")
     owner = _owner(ctx, number)
     if owner and owner != device:
-        raise WgtError(f"{device_ip(number)} is already '{owner}'")
+        raise WgtError(f"{_shown(ctx, number)} is already '{owner}'")
     if have != number:
-        ctx.runner.step(f"Device '{device}': static address {device_ip(number)}",
+        ctx.runner.step(f"Device '{device}': static address {_shown(ctx, number)}",
                         f"wgt device set {device} {have if have is not None else '<number>'}")
         ops.set_device(ctx, device, number)
         apply_now(ctx)

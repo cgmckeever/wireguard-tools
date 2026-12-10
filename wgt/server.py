@@ -16,22 +16,25 @@ import re
 import signal
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
-from . import checks, clients, devices, exits, host, live, net, ops, render, rules, store, ui, units, warp
+from . import checks, clients, config, devices, exits, host, live, net, ops, render, rules, store, ui, units, warp
 from .const import (
     ALL_WATCHDOGS,
-    DEVICE_NET,
-    DEVICE_SERVER,
+    DEVICE_NETS,
     LEGACY_SETUP_DONE,
     MARKER,
+    NO_NUMBER,
+    OLD_NUMBER,
     ORIG_HOSTNAME,
+    SERVER_FIRST,
     SERVER_GROUP,
+    SERVER_LAST,
+    SERVER_NUMBER_KEY,
     SET_HOSTNAME,
     SET_UP_KEYS,
     SETTING_KEYS,
     SETUP_DONE,
     TPK_NETS,
     WATCHDOGS,
-    device_ip,
 )
 from .errors import CommandFailed, Declined, WgtError
 from .system import write_private
@@ -161,6 +164,34 @@ def ask_subnet(ctx: Ctx) -> bool:
         return bool(reply)
 
 
+def settle_number(ctx: Ctx) -> None:
+    """This run's server number (ctx.cfg.number_word), before the review shows it: kept once
+    the server has one (only `wgt number` changes it); --server-number gives one; a first
+    setup on a terminal asks, suggesting the last (wgt alone counts down, as for devices:
+    wgt-ctl counts up from the first and passes its own). Without one, nothing static runs."""
+    have, asked = ctx.cfg.number_word, ctx.args.server_number
+    if asked and not config.valid_server_number(asked):
+        raise WgtError(f"--server-number is {SERVER_FIRST}-{SERVER_LAST}: '{asked}'")
+    if asked and asked != have and have not in (NO_NUMBER, OLD_NUMBER) and not ctx.args.renumber:
+        raise WgtError(f"this server is number {have}, which setup never changes: wgt number {asked}")
+    if asked:
+        ctx.cfg.number_word = asked
+        return
+    fresh = not ctx.cfg.saved.get("WG_SUBNET")
+    if have != NO_NUMBER or not fresh or ctx.runner.dry_run or ctx.args.yes or not ui.have_tty():
+        return
+    while True:
+        reply = ui.ask(f"    Server number, for its device network 10.9.<number>.0/24 ({SERVER_FIRST}-{SERVER_LAST}; "
+                       f"each of your servers its own; 'none' for no static addresses) [{SERVER_LAST}]: ")
+        if reply == NO_NUMBER:
+            return
+        word = reply or str(SERVER_LAST)
+        if config.valid_server_number(word):
+            ctx.cfg.number_word = word
+            return
+        ctx.out.info(f"a server number is {SERVER_FIRST}-{SERVER_LAST}, or none")
+
+
 def ensure_subnet6(ctx: Ctx) -> None:
     """Pick the client IPv6 /64 once (saved with the rest)."""
     if not ctx.cfg.values.get("WG_SUBNET6"):
@@ -210,7 +241,7 @@ def review_settings(ctx: Ctx, subnet_asked: bool) -> None:
 def dns_on_server(ctx: Ctx) -> List[str]:
     """The WG_DNS entries that are this server's own tunnel addresses (WGT-SERVER
     guards them: devices outside the server group are refused there)."""
-    own = {ipaddress.ip_address(a) for a in (ctx.cfg.server_ip, device_ip(DEVICE_SERVER))}
+    own = {ipaddress.ip_address(a) for a in (ctx.cfg.server_ip, ctx.cfg.device_server_ip) if a}
     if ctx.cfg.ipv6:
         own.add(ipaddress.ip_address(f"{ctx.cfg.p6}::1"))
     found = []
@@ -304,7 +335,11 @@ def renumber_clients(ctx: Ctx) -> None:
 
 def save_config(ctx: Ctx) -> None:
     """Persist the settings for later runs, ENDPOINT as ops.resolve_endpoint left it.
-    One place, after the last question: a no leaves every saved setting as wg0 runs it."""
+    One place, after the last question: a no leaves every saved setting as wg0 runs it.
+    The server's number too: always written, so a server set up before numbers is told
+    from one with none (and its backups from those made before them)."""
+    if store.state_get(ctx.snap.state, SERVER_NUMBER_KEY) != ctx.cfg.number_word:
+        ops.state_set(ctx, SERVER_NUMBER_KEY, ctx.cfg.number_word)
     for k in SETTING_KEYS:
         if store.state_get(ctx.snap.state, k) != ctx.cfg.values[k]:
             ops.state_set(ctx, k, ctx.cfg.values[k])
@@ -388,10 +423,15 @@ def write_server_keys(ctx: Ctx) -> None:
 def sync_client_configs(ctx: Ctx, old_name: str) -> None:
     """Keep every client config named <server>.<client>.conf (renaming ones
     still under the server's previous name), pointed at the current
-    endpoint, port, DNS and MTU, with its current addresses and allowed IPs.
-    Keys are unchanged, so only the configs need re-sending."""
+    endpoint, port, DNS and MTU, with its current addresses and allowed IPs,
+    and the server's device network. Keys are unchanged, so only the configs
+    need re-sending. One whose device network changed is recorded until it's
+    handed out again (clients.resend: wgt test lists them), since a device's
+    copy, swept into a warped carrier, routes the old one."""
     endpoint = f"{ctx.cfg.values['ENDPOINT']}:{ctx.cfg.WG_PORT}"
     stale: List[str] = []
+    renetted: List[str] = []
+    writes: List[Tuple[str, str]] = []
     for c in ctx.snap.clients:
         conf = clients.client_conf(ctx, c.name)
         # Before the move: once moved (not in a dry run) src is conf, and a renamed one must still be listed.
@@ -402,12 +442,19 @@ def sync_client_configs(ctx: Ctx, old_name: str) -> None:
         text = store.read_text(src) or ""
         new = render.with_client_settings(ctx.cfg, text, c.ip, c.allowed, endpoint)
         changed = new != text   # a setting a device uses: re-send
-        # Comments only: the header follows a --name change (wgt-ctl reads the server from it).
-        new = render.with_device_network(render.with_client_header(ctx.cfg, new, c.name))
+        if render.device_network_of(text) != ctx.cfg.device_net:
+            changed = True
+            renetted.append(c.name)
+        # A comment only: the header follows a --name change (wgt-ctl reads the server from it).
+        new = render.with_device_network(render.with_client_header(ctx.cfg, new, c.name), ctx.cfg.device_net)
         if new != text:
-            ctx.files.write(conf, 0o600, new)
+            writes.append((conf, new))
         if (changed or moved) and c.name not in stale:
             stale.append(c.name)
+    # Recorded before the headers change: after, a re-run would find them current and never know.
+    ops.set_resend(ctx, renetted, True)
+    for conf, new in writes:
+        ctx.files.write(conf, 0o600, new)
     if stale:
         ctx.out.warn(f"configs changed (now {ctx.cfg.SERVER_NAME}.<config>.conf at {endpoint}); re-send them "
                      f"(wgt client share/show --qr): {' '.join(stale)}")
@@ -546,14 +593,15 @@ def refuse_interface_change(ctx: Ctx) -> None:
 
 def refuse_routed_subnet(ctx: Ctx) -> None:
     """A subnet the host already routes could cut off the way to it (SSH included).
-    The devices' static network too: wg0 takes its first address whatever the subnet."""
+    The servers' device networks too, all of them (a number can change): wg0 takes its
+    own one's first address whatever the subnet."""
     own_if = ctx.cfg.saved.get("WG_IF") or ctx.cfg.WG_IF
     # Up or not: a wg0 started before static addresses existed doesn't hold it yet, and
     # its own routes (once it does) are left out by routed_overlap.
-    clash = net.routed_overlap(DEVICE_NET, ctx.facts.routes4, own_if)
+    clash = net.routed_overlap(DEVICE_NETS, ctx.facts.routes4, own_if)
     if clash:
-        raise WgtError(f"this host already routes {clash}, which overlaps {DEVICE_NET}, the devices' static "
-                       f"addresses ({ctx.cfg.WG_IF} would take {device_ip(DEVICE_SERVER)}): free it first")
+        raise WgtError(f"this host already routes {clash}, which overlaps {DEVICE_NETS}, the servers' device "
+                       f"networks (static addresses; {ctx.cfg.WG_IF} takes one): free it first")
     subnet = ctx.cfg.WG_SUBNET
     for reserved in TPK_NETS:
         if ipaddress.ip_network(subnet, strict=False).overlaps(ipaddress.ip_network(reserved)):
@@ -620,6 +668,7 @@ def cmd_setup(ctx: Ctx, words: List[str]) -> None:
     ops.no_more_words(words, "wgt setup [--name N] [--subnet ...] (settings are flags)")
     old_name = ctx.cfg.saved.get("SERVER_NAME", "")
     asked = ask_subnet(ctx)
+    settle_number(ctx)
     ensure_subnet6(ctx)
     review_settings(ctx, asked)
     # Not before the review: the watchdogs skip every run while the lock is held, and its
@@ -704,12 +753,39 @@ def _apply_setup(ctx: Ctx, old_name: str) -> None:
     if unnumbered:
         ctx.out.info(f"no static address yet: {' '.join(unnumbered)} "
                      "(wgt-ctl devices sync, or here: wgt device set <device>)")
+    if ctx.cfg.server_number is None or ctx.cfg.number_word == OLD_NUMBER:
+        ctx.out.info(f"server number: {config.number_text(ctx.cfg.number_word)}; give it one: "
+                     f"{config.number_hint(ctx.cfg.SERVER_NAME)}")
     # Last, so a setup that stopped part-way doesn't count as set up.
     ops.state_set(ctx, SETUP_DONE, "1")
     ops.state_unset(ctx, LEGACY_SETUP_DONE)
     ctx.out.line()
     ctx.out.info(f"REMINDER: open UDP {ctx.cfg.WG_PORT} in your VPS provider's firewall / security group.")
     ctx.out.info("Next: wgt client add <device> (makes <device> and warp.<device>)")
+
+
+def cmd_number(ctx: Ctx, words: List[str]) -> None:
+    """wgt number [<n>]: this server's number (--tsv: as its state file has it, for
+    wgt-ctl); with <n>, give or change it: setup runs with it, and its apply moves wg0's
+    static addresses, rules and own address to 10.9.<n>.0/24 at once (nothing answers on
+    the old network after). Configs whose header changes are listed until re-sent."""
+    usage = f"wgt number [<{SERVER_FIRST}-{SERVER_LAST}>] [--tsv]"
+    ops.no_more_words(words[1:], usage)
+    have = ctx.cfg.number_word
+    if not words:
+        ctx.out.line(have if ctx.args.tsv else f"server number: {config.number_text(have)}")
+        return
+    if not config.valid_server_number(words[0]):
+        raise WgtError(f"usage: {usage}")
+    if not ops.is_set_up(ctx):
+        raise WgtError(f"not set up here yet: wgt setup --server-number {words[0]}")
+    if words[0] == have and ops.wg_up(ctx) and not checks.Tests(ctx).wg0_drift() \
+            and store.entries(ctx.files.read(ctx.cfg.wg_conf)) == store.entries(ops.render_wg_conf(ctx)):
+        ctx.out.info(f"already: server number {config.number_text(have)}")
+        return
+    # Saved but not (all) applied, a run stopped part way, say: setup finishes it.
+    ctx.args.server_number, ctx.args.renumber = words[0], True
+    cmd_setup(ctx, [])
 
 
 def cmd_rollback(ctx: Ctx, words: List[str]) -> None:
@@ -849,7 +925,7 @@ def _purge(ctx: Ctx) -> None:
         if text is not None and MARKER in text:
             files.remove(path)
     files.remove(p.server_key, p.server_pub, p.client_db, p.disabled_db, p.disabled_all_db, p.state, p.backup_map,
-                 p.exit_db, p.exit_routes_db, p.device_db, p.handshake_db)
+                 p.exit_db, p.exit_routes_db, p.device_db, p.handshake_db, p.resend_db)
     for d in (p.wgcf_dir, p.wgcf_scratch(p.wgcf_dir), p.client_dir, p.psk_dir, p.exit_dir):
         files.remove_tree(d)
     files.remove(p.wgt_link)

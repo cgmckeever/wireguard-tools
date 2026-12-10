@@ -49,11 +49,21 @@ DIRECT_STOP_PRIO = 9501      # WARP-off host clients: blackhole after their main
 JUMP_MTU = 1420
 EXIT_IDLE = 300              # seconds without a client handshake before an exit goes down
 
-# Static device addresses: one number per device, the same on every server.
-DEVICE_NET = "10.9.8.0/24"
-_DEVICE_PREFIX = DEVICE_NET.rsplit(".", 1)[0]
-DEVICE_ADDRESS_FORM = _DEVICE_PREFIX + ".<number>"   # for people: 10.9.8.<number>
+# Static device addresses. Each server has a number S (SERVER_NUMBER in its state file) and
+# its own device network, 10.9.S.0/24: the server is 10.9.S.1, device n is 10.9.S.n. A
+# device's number is the same on every server, so the address says which server it's on.
+DEVICE_NETS = "10.9.0.0/16"  # every server's device network is a /24 in it (NETWORKS.md)
+DEVICE_ADDRESS_FORM = "10.9.<server>.<number>"   # for people
 DEVICE_SERVER = 1            # the server itself
+SERVER_NUMBER_KEY = "SERVER_NUMBER"   # in wg-tools.state: a number, NO_NUMBER or OLD_NUMBER
+SERVER_FIRST, SERVER_LAST = 1, 254   # wgt-ctl counts up from the first, wgt alone suggests the last
+NO_NUMBER = "none"           # no number given yet: no static addresses
+# Set up before servers had numbers (the key missing from a server that has been set up): it
+# keeps its 10.9.8.0/24 until it's given a number. Not a number: wgt-ctl never adopts it.
+OLD_NUMBER = "old-8"
+OLD_SERVER = 8
+# The tools' commit that restores a backup made before server numbers (backup.py refuses one).
+PRE_NUMBER_COMMIT = "7fa975b"
 # tunnel-puck's ranges on a gateway (its ids.sh; NETWORKS.md has them all): a link's jumps,
 # the links, and the LAN jumps' maps (the LAN a puck is on; a puck's own LAN). A server's
 # own subnet stays clear of them.
@@ -69,9 +79,14 @@ SERVER_GROUP = "server"      # the group that reaches the server, and not the ot
 DEVICE_RULE_PRIO = 9300      # before every client rule: no config in use means unreachable, not a way out
 
 
-def device_ip(number: int) -> str:
-    """A device's static address."""
-    return f"{_DEVICE_PREFIX}.{number}"
+def device_net(server: int) -> str:
+    """Server <server>'s device network."""
+    return f"10.9.{server}.0/24"
+
+
+def device_ip(server: int, number: int) -> str:
+    """Device <number>'s static address on server <server> (DEVICE_SERVER: the server's own)."""
+    return f"10.9.{server}.{number}"
 
 
 LOG_TAG = "wg-tools"            # journal tag for the changes wgt makes
@@ -214,6 +229,11 @@ class Paths:
     def disabled_all_db(self) -> str:
         """The configs `client disable --all` turned off, for `enable --all`."""
         return self.wg("clients.disabled-all")
+
+    @property
+    def resend_db(self) -> str:
+        """The configs whose device network changed since they were last handed out."""
+        return self.wg("clients.resend")
 
     @property
     def handshake_db(self) -> str:

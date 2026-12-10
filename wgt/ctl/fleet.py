@@ -4,7 +4,7 @@ unreachable. The servers hold the numbers that count (devices.db); this is
 refreshed from them whenever wgt-ctl reads them. Pure: no ssh, no files.
 
   {
-    "phone": {"number": 3},                          its static address ends .3 everywhere
+    "phone": {"number": 3},                          its static address is 10.9.<server>.3 on each
     "tab": {"number": 252, "removed": "2026-11-24"}   gone from every server that day
   }
 
@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Mapping, Optional
 
-from ..const import DEVICE_CTL_FIRST, DEVICE_CTL_LAST, device_ip
+from ..const import DEVICE_CTL_FIRST, DEVICE_CTL_LAST
 from ..errors import WgtError
 
 NAME = "fleet/device-list.json"
@@ -106,7 +106,7 @@ def problems(entries: Mapping[str, Entry], seen: Seen) -> List[str]:
         owners.setdefault(e.number, []).append(device)
     for owned, devices in sorted(owners.items()):
         if len(devices) > 1:
-            out.append(f"{device_ip(owned)} is claimed by {' and '.join(devices)} "
+            out.append(f"number {owned} is claimed by {' and '.join(devices)} "
                        f"(fix one: wgt-ctl devices fix <device> <number>)")
     for server in sorted(seen):
         for device, number in sorted(seen[server].items()):
@@ -114,6 +114,6 @@ def problems(entries: Mapping[str, Entry], seen: Seen) -> List[str]:
             if number is None:
                 out.append(f"{device} has no static address on {server} (wgt-ctl devices sync)")
             elif want is not None and number != want:
-                out.append(f"{device} is {device_ip(number)} on {server}, but {device_ip(want)} in the fleet "
+                out.append(f"{device} is number {number} on {server}, but {want} in the fleet "
                            f"(wgt-ctl devices fix {device} {want})")
     return out

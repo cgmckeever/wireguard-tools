@@ -18,20 +18,20 @@ ip route flush table 201 2>/dev/null || true
 while ip rule del fwmark 22273 lookup 231 priority 9400 2>/dev/null; do :; done
 ip -6 route flush table 231 2>/dev/null || true
 ip route flush table 231 2>/dev/null || true
-while ip rule del iif wg0 to 10.9.8.0/24 priority 9300 unreachable 2>/dev/null; do :; done
+while ip rule del iif wg0 to 10.9.3.0/24 priority 9300 unreachable 2>/dev/null; do :; done
 while ip6tables -w -t filter -C INPUT -d fdfc:cd08:368e::1/128 -i wg0 -j WGT-SERVER 2>/dev/null; do ip6tables -w -t filter -D INPUT -d fdfc:cd08:368e::1/128 -i wg0 -j WGT-SERVER || break; done
 while ip6tables -w -t filter -C WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null; do ip6tables -w -t filter -D WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || break; done
 while ip6tables -w -t filter -C WGT-SERVER -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null; do ip6tables -w -t filter -D WGT-SERVER -j REJECT --reject-with icmp6-port-unreachable || break; done
 while ip6tables -w -t filter -C FORWARD -i wg0 -o wg0 -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null; do ip6tables -w -t filter -D FORWARD -i wg0 -o wg0 -j REJECT --reject-with icmp6-port-unreachable || break; done
-while iptables -w -t filter -C INPUT -d 10.9.8.1/32 -i wg0 -j WGT-SERVER 2>/dev/null; do iptables -w -t filter -D INPUT -d 10.9.8.1/32 -i wg0 -j WGT-SERVER || break; done
+while iptables -w -t filter -C INPUT -d 10.9.3.1/32 -i wg0 -j WGT-SERVER 2>/dev/null; do iptables -w -t filter -D INPUT -d 10.9.3.1/32 -i wg0 -j WGT-SERVER || break; done
 while iptables -w -t filter -C INPUT -d 10.2.10.1/32 -i wg0 -j WGT-SERVER 2>/dev/null; do iptables -w -t filter -D INPUT -d 10.2.10.1/32 -i wg0 -j WGT-SERVER || break; done
 while iptables -w -t filter -C WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null; do iptables -w -t filter -D WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || break; done
 while iptables -w -t filter -C WGT-SERVER -j REJECT --reject-with icmp-port-unreachable 2>/dev/null; do iptables -w -t filter -D WGT-SERVER -j REJECT --reject-with icmp-port-unreachable || break; done
 while iptables -w -t filter -C FORWARD -i wg0 -o wg0 -j WGT-PEERS 2>/dev/null; do iptables -w -t filter -D FORWARD -i wg0 -o wg0 -j WGT-PEERS || break; done
 while iptables -w -t filter -C WGT-PEERS -j REJECT --reject-with icmp-port-unreachable 2>/dev/null; do iptables -w -t filter -D WGT-PEERS -j REJECT --reject-with icmp-port-unreachable || break; done
 while iptables -w -t nat -C POSTROUTING -o wg0 -m conntrack --ctstate DNAT -j WGT-DEVICE-SRC 2>/dev/null; do iptables -w -t nat -D POSTROUTING -o wg0 -m conntrack --ctstate DNAT -j WGT-DEVICE-SRC || break; done
-while iptables -w -t nat -C OUTPUT -d 10.9.8.0/24 -j WGT-DEVICES 2>/dev/null; do iptables -w -t nat -D OUTPUT -d 10.9.8.0/24 -j WGT-DEVICES || break; done
-while iptables -w -t nat -C PREROUTING -d 10.9.8.0/24 -i wg0 -j WGT-DEVICES 2>/dev/null; do iptables -w -t nat -D PREROUTING -d 10.9.8.0/24 -i wg0 -j WGT-DEVICES || break; done
+while iptables -w -t nat -C OUTPUT -d 10.9.3.0/24 -j WGT-DEVICES 2>/dev/null; do iptables -w -t nat -D OUTPUT -d 10.9.3.0/24 -j WGT-DEVICES || break; done
+while iptables -w -t nat -C PREROUTING -d 10.9.3.0/24 -i wg0 -j WGT-DEVICES 2>/dev/null; do iptables -w -t nat -D PREROUTING -d 10.9.3.0/24 -i wg0 -j WGT-DEVICES || break; done
 while ip6tables -w -t filter -C INPUT -p udp --dport 51820 -j ACCEPT 2>/dev/null; do ip6tables -w -t filter -D INPUT -p udp --dport 51820 -j ACCEPT || break; done
 while iptables -w -t filter -C INPUT -p udp --dport 51820 -j ACCEPT 2>/dev/null; do iptables -w -t filter -D INPUT -p udp --dport 51820 -j ACCEPT || break; done
 while ip6tables -w -t mangle -C FORWARD -o wx-nyc-us -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null; do ip6tables -w -t mangle -D FORWARD -o wx-nyc-us -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu || break; done

@@ -251,7 +251,7 @@ def test_summary_block(make_ctx, capsys):
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith(f"{ctx.cfg.SERVER_NAME}  (203.0.113.9)")
     labels = [line.split()[0] for line in out[1:] if line.startswith("    ") and line[4] != " "]
-    assert labels == ["WARP", "tunnels", "settings", "route", "firewall", "watchdog", "jumps", "clients"]
+    assert labels == ["WARP", "tunnels", "settings", "route", "number", "firewall", "watchdog", "jumps", "clients"]
     assert any("par-fr (Paris, France)" in line for line in out)
 
 

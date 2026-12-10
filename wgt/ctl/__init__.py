@@ -8,6 +8,9 @@ One server:
                                         ~/wg-tunnels/fleet/servers/SERVER/backups/
   wgt-ctl SERVER jump-add [n|all]       push a jump file from ~/wg-tunnels/fleet/servers/SERVER/carriers/
   wgt-ctl SERVER sync                   copy its client configs to ~/wg-tunnels/devices/<device>/config/
+  wgt-ctl SERVER number [<n>]           give it its number (one server at a time): its device network
+                                        is 10.9.<n>.0/24 (no <n>: the fleet's, else its own, else the
+                                        next free; kept in ~/wg-tunnels/fleet/server-list.json)
   wgt-ctl SERVER ssh [command] | branch <b>
   wgt-ctl SERVER forget [--yes]         drop it from the list: its login file (the server is untouched)
   wgt-ctl SERVER remove [--yes]         tear wireguard-tools off it (rollback --purge, delete its
@@ -22,7 +25,9 @@ Every server, in turn:
   wgt-ctl all <wgt command> | pull | backup | branch <b> | sync
 
 No server:
-  wgt-ctl [list]                        the servers: branch@commit (or unreachable), jump files staged
+  wgt-ctl [list]                        the servers: number, branch@commit (or unreachable), jump files
+                                        staged; then whose number doesn't match the fleet's (a free one
+                                        numbered on its own is adopted)
   wgt-ctl summary                       every server at a glance (wgt summary on each)
   wgt-ctl clients                       every config on every server
   wgt-ctl devices                       each device's static address, and what doesn't line up
@@ -112,7 +117,7 @@ def do_ssh(s: Server, args: List[str]) -> int:
 
 CTL = {"pull": do_pull, "backup": rebuild.do_backup, "jump-add": jumpfiles.do_exit_add, "ssh": do_ssh,
        "branch": do_branch, "forget": rebuild.do_forget, "remove": rebuild.do_remove, "move": rebuild.do_move,
-       "sync": tunnels.do_sync}
+       "sync": tunnels.do_sync, "number": fleet_cmds.do_number}
 
 
 ALL_OK = ("pull", "backup", "branch", "sync")   # ctl commands that take "all" (every wgt command does)

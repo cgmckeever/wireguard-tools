@@ -10,7 +10,7 @@ from typing import Callable, Iterator, List, Optional, Tuple
 
 from . import rules
 from .config import Config
-from .const import DEVICE_NET, DEVICE_SERVER, JUMP_MTU, MARKER, TEMPLATE_DIR, device_ip, jump_source_name
+from .const import JUMP_MTU, MARKER, TEMPLATE_DIR, jump_source_name
 from .errors import WgtError
 from .store import Exit, Snapshot, client_exit, name_warp
 
@@ -90,7 +90,8 @@ def render_wg_conf(cfg: Config, snap: Snapshot, pub_if: str, psk: Callable[[str]
     disabled one leaves just a comment)."""
     p = cfg.paths
     addr = f"{cfg.server_ip}/{cfg.pfx}" + (f", {cfg.p6}::1/64" if cfg.ipv6 else "")
-    addr += f", {device_ip(DEVICE_SERVER)}/{DEVICE_NET.split('/')[1]}"
+    if cfg.device_net:
+        addr += f", {cfg.device_server_ip}/{cfg.device_net.split('/')[1]}"
     out: List[str] = [
         f"{MARKER}; peers are rebuilt from {p.client_db} (use wgt client)",
         "[Interface]",
@@ -251,13 +252,15 @@ def exit_desc(snap: Snapshot, name: str) -> str:
 
 def render_client_conf(cfg: Config, snap: Snapshot, name: str, ip: str, private_key: str,
                        server_pub: str, psk: str, endpoint: str, allowed: str) -> str:
-    return render_template(
+    text = render_template(
         "client.conf.tmpl",
         NAME=name, SERVER_NAME=cfg.SERVER_NAME, EXIT=exit_desc(snap, name), PRIVATE_KEY=private_key,
         ADDRESS=_address_text(cfg, ip), DNS=cfg.WG_DNS, MTU=cfg.WG_MTU,
         SERVER_PUBLIC_KEY=server_pub, PRESHARED_KEY=psk, ENDPOINT=f"{endpoint}:{cfg.WG_PORT}",
-        ALLOWED_IPS=spaced(allowed), DEVICE_NETWORK=DEVICE_NET,
+        ALLOWED_IPS=spaced(allowed), DEVICE_NETWORK=cfg.device_net,
     )
+    # No number, no device network: no line (an empty one would read as one to the sweep).
+    return text if cfg.device_net else with_device_network(text, "")
 
 
 # Existing configs are patched, not re-rendered: that would need each private key
@@ -303,13 +306,22 @@ def with_first_line(text: str, prefix: str, line: str) -> str:
     return line + "\n" + "".join(x + "\n" for x in text.splitlines() if not x.startswith(prefix))
 
 
-def with_device_network(text: str) -> str:
-    """The config with its "# device-network:" header line, added before
-    [Interface] in configs written before the line existed, and without the
-    "# server-address:" line it replaced. A comment: a device only needs it
-    re-sent to have it swept into a warped carrier (wireguard-tunnels)."""
+def device_network_of(text: str) -> str:
+    """A client config's "# device-network:" value ("" for none)."""
+    m = re.search(r"(?m)^# device-network: *(.*?) *$", text)
+    return m.group(1) if m else ""
+
+
+def with_device_network(text: str, net: str) -> str:
+    """The config with its "# device-network: <net>" header line (none for no <net>: a
+    server with no number), added before [Interface] in configs written before the line
+    existed, and without the "# server-address:" line it replaced. A comment, but a
+    warped carrier routes it (wireguard-tunnels' sweep): a changed one is re-sent
+    (server.sync_client_configs records it)."""
     text = re.sub(r"(?m)^# server-address:.*\n", "", text)
-    line = f"# device-network: {DEVICE_NET}"
+    if not net:
+        return re.sub(r"(?m)^# device-network:.*\n", "", text)
+    line = f"# device-network: {net}"
     if re.search(r"(?m)^# device-network:.*$", text):
         return _set_line(r"(?m)^# device-network:.*$", line, text)
     return re.sub(r"(?m)^\[Interface\]", line + "\n[Interface]", text, count=1)

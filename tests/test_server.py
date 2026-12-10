@@ -340,10 +340,14 @@ def test_warp_rotate_unknown_jump(make_ctx, rotating):
 def test_with_device_network_adds_and_replaces_server_address():
     old = "# wireguard-tools client: a on s\n# exit: x\n[Interface]\nPrivateKey = K\n"
     want = "# wireguard-tools client: a on s\n# exit: x\n# device-network: 10.9.8.0/24\n[Interface]\nPrivateKey = K\n"
-    assert render.with_device_network(old) == want
-    assert render.with_device_network(want) == want
+    net = "10.9.8.0/24"
+    assert render.with_device_network(old, net) == want
+    assert render.with_device_network(want, net) == want
     swapped = old.replace("[Interface]", "# server-address: 10.8.0.1/32, fd00::1/128\n[Interface]")
-    assert render.with_device_network(swapped) == want
+    assert render.with_device_network(swapped, net) == want
+    assert render.with_device_network(want, "10.9.3.0/24") == want.replace("10.9.8.", "10.9.3.")
+    assert render.with_device_network(want, "") == old   # a server with no number: no line
+    assert render.device_network_of(want) == net and render.device_network_of(old) == ""
 
 
 # --- settings belong to setup; setup says when it's finished ---
@@ -429,14 +433,18 @@ def test_a_checksum_file_that_wont_download_stops_the_install(make_ctx):
 
 def test_wgt_test_notices_the_static_address_rule_missing(make_ctx):
     from wgt import checks
-    answers = {"ip -4 -o addr show dev wg0": (0, "85: wg0 inet 10.9.8.1/24 scope global wg0\n"),
-               "ip rule show": (0, "9300:\tfrom all to 10.9.8.0/24 iif wg0 unreachable\n")}
+    answers = {"ip -4 -o addr show dev wg0": (0, "85: wg0 inet 10.9.3.1/24 scope global wg0\n"),
+               "ip rule show": (0, "9300:\tfrom all to 10.9.3.0/24 iif wg0 unreachable\n")}
     assert checks.Tests(make_ctx(answers=answers)).device_net_ok()
+    # Still holding the old network's address beside it: it would answer there too (R8).
+    both = dict(answers, **{"ip -4 -o addr show dev wg0": (0, "85: wg0 inet 10.9.3.1/24 scope global wg0\n"
+                                                                  "85: wg0 inet 10.9.8.1/24 scope global wg0\n")})
+    assert not checks.Tests(make_ctx(answers=both)).device_net_ok()
 
 
 def test_wgt_test_fails_without_the_static_address_rule(make_ctx):
     from wgt import checks
-    answers = {"ip -4 -o addr show dev wg0": (0, "85: wg0 inet 10.9.8.1/24 scope global wg0\n"),
+    answers = {"ip -4 -o addr show dev wg0": (0, "85: wg0 inet 10.9.3.1/24 scope global wg0\n"),
                "ip rule show": (0, "")}
     assert not checks.Tests(make_ctx(answers=answers)).device_net_ok()
 
@@ -470,7 +478,8 @@ def test_restore_refuses_old_name_meanings_unless_told(make_ctx, tmp_path, monke
         if os.path.exists(db):
             os.remove(db)
     ctx.reload()
-    archive = _archive(tmp_path, "WARP=on\nWG_PORT=1\n", ctx.paths.state.lstrip("/"))
+    # Backed up by this version (its number, old-8, is in it) from a server not set up since names said WARP.
+    archive = _archive(tmp_path, "WARP=on\nWG_PORT=1\nSERVER_NUMBER=old-8\n", ctx.paths.state.lstrip("/"))
     with pytest.raises(WgtError, match="--old-names"):
         backup.cmd_restore(ctx, [archive])
 
@@ -745,7 +754,7 @@ def test_dns_on_the_servers_own_tunnel_address_is_named(make_ctx):
     """WGT-SERVER refuses devices outside the server group there: DNS on it fails for them."""
     ctx = make_ctx()
     assert srv.dns_on_server(ctx) == []
-    for own in (ctx.cfg.server_ip, "10.9.8.1", f"{ctx.cfg.p6}::1"):
+    for own in (ctx.cfg.server_ip, "10.9.3.1", f"{ctx.cfg.p6}::1"):
         ctx.cfg.values["WG_DNS"] = f"1.1.1.1, {own}, home.lan"
         assert srv.dns_on_server(ctx) == [own]
 

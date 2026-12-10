@@ -5,6 +5,8 @@ so keep them compatible):
   clients.db         "name ip public-key allowed-ips" (no private keys)
   clients.disabled   one name per line
   clients.disabled-all   one name per line: what `client disable --all` turned off
+  clients.resend     one name per line: configs whose "# device-network:" changed (the
+                     server's number did) and that haven't been handed out since
   clients.handshakes "public-key unix-time": each config's newest handshake, kept by
                      the device watchdog (WireGuard forgets it when wg0 reloads a peer)
   exits.db           "code idx label..."
@@ -248,12 +250,13 @@ def put_client(text: Optional[str], name: str, entry: Optional[Client] = None) -
 
 
 def parse_disabled(text: Optional[str]) -> List[str]:
-    """clients.disabled: one name per line."""
+    """clients.disabled (and the other lists of names: clients.disabled-all, clients.resend):
+    one name per line."""
     return [line for line in (text or "").splitlines() if line]
 
 
 def set_disabled(text: Optional[str], name: str, disabled: bool) -> str:
-    """clients.disabled with <name> added (disabled) or dropped."""
+    """clients.disabled (or another list of names) with <name> added (disabled) or dropped."""
     names = [n for n in parse_disabled(text) if n != name]
     if disabled:
         names.append(name)
@@ -489,6 +492,7 @@ class Snapshot:
     exits: List[Exit]
     devices: List[Device] = field(default_factory=list)
     routes: Dict[str, Tuple[str, ...]] = field(default_factory=dict)   # exits.routes
+    resend: List[str] = field(default_factory=list)   # clients.resend
 
     def host_label(self) -> str:
         """This server as a way out, for people: host:<its location>."""
@@ -558,6 +562,7 @@ def load(paths: Paths, read: Optional[Reader] = None) -> Snapshot:
         exits=parse_exits(read(paths.exit_db)),
         devices=parse_devices(read(paths.device_db)),
         routes=parse_routes(read(paths.exit_routes_db)),
+        resend=parse_disabled(read(paths.resend_db)),
     )
 
 

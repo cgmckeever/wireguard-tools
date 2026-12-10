@@ -681,7 +681,7 @@ def test_init_reads_the_state_file_as_wgt_does(monkeypatch):
     state = "uid=0\nos=debian 12\ncheckout=1\nSERVER_NAME=old\nWARP_MTU=1280\nSERVER_NAME=boba\nSETUP_DONE=1\n"
     monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, state))
     assert newserver.probe("root@h", "h") == {"uid": "0", "os": "debian 12", "checkout": "1",
-                                              "finished": "1", "saved": "boba"}
+                                              "finished": "1", "saved": "boba", "number": "none"}
     monkeypatch.setattr(remote, "ssh", lambda target, command, **k: (0, state.replace("SETUP_DONE=1\n", "")))
     assert "finished" not in newserver.probe("root@h", "h")
 

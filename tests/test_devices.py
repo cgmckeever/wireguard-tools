@@ -69,10 +69,11 @@ def test_direct_numbers_count_down_and_ignore_wgt_ctls():
 
 # --- the subnet can't overlap the static network ---
 
-@pytest.mark.parametrize("subnet", ["10.9.8.0/24", "10.9.0.0/16", "10.9.8.128/25"])
-def test_subnet_overlapping_the_static_network_refused(subnet):
+@pytest.mark.parametrize("subnet", ["10.9.8.0/24", "10.9.0.0/16", "10.9.8.128/25", "10.9.200.0/24", "10.9.1.0/24"])
+def test_subnet_overlapping_any_device_network_refused(subnet):
+    """Every server's device network, not just this one's: a number can change (R3)."""
     cfg = resolve({"WG_SUBNET": subnet}, {}, {}, paths=Paths(wg_dir="/nonexistent"))
-    with pytest.raises(WgtError, match="overlaps 10.9.8.0/24"):
+    with pytest.raises(WgtError, match="overlaps 10.9.0.0/16"):
         cfg.finalize(kernel_ipv6=False)
 
 
@@ -86,23 +87,24 @@ def test_subnet_with_leading_zeros_is_a_plain_refusal():
 
 def test_server_holds_the_first_static_address(server):
     text = render.render_wg_conf(server.cfg, server.snap, server.pub_if, store.psk_reader(server.paths))
-    assert next(line for line in text.splitlines() if line.startswith("Address = ")).endswith(", 10.9.8.1/24")
+    want = "10.9.3.1/24" if server.case == "exits" else "10.9.8.1/24"   # numbered 3; the others set up before numbers
+    assert next(line for line in text.splitlines() if line.startswith("Address = ")).endswith(f", {want}")
 
 
 def test_device_rules_read_back_exactly_once(server, make_ctx):
     """Their text must be how `iptables -S` prints them, or wgt test fails and
     setup restarts wg0 every time (live.ipt_count compares the text)."""
     ctx = make_ctx()
-    wg, ip = server.cfg.WG_IF, server.cfg.server_ip
-    printed = [f"-A PREROUTING -d 10.9.8.0/24 -i {wg} -j WGT-DEVICES",
-               "-A OUTPUT -d 10.9.8.0/24 -j WGT-DEVICES",
+    wg, ip, net = server.cfg.WG_IF, server.cfg.server_ip, server.cfg.device_net
+    printed = [f"-A PREROUTING -d {net} -i {wg} -j WGT-DEVICES",
+               f"-A OUTPUT -d {net} -j WGT-DEVICES",
                f"-A POSTROUTING -o {wg} -m conntrack --ctstate DNAT -j WGT-DEVICE-SRC",
                "-A WGT-PEERS -j REJECT --reject-with icmp-port-unreachable",
                f"-A FORWARD -i {wg} -o {wg} -j WGT-PEERS",
                "-A WGT-SERVER -j REJECT --reject-with icmp-port-unreachable",
                "-A WGT-SERVER -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
                f"-A INPUT -d {ip}/32 -i {wg} -j WGT-SERVER",
-               f"-A INPUT -d 10.9.8.1/32 -i {wg} -j WGT-SERVER"]
+               f"-A INPUT -d {server.cfg.device_server_ip}/32 -i {wg} -j WGT-SERVER"]
     if server.cfg.ipv6:
         printed += [f"-A FORWARD -i {wg} -o {wg} -j REJECT --reject-with icmp6-port-unreachable",
                     "-A WGT-SERVER -j REJECT --reject-with icmp6-port-unreachable",
@@ -150,7 +152,7 @@ def test_add_counts_down_without_wgt_ctl(make_ctx, capsys):
     ctx = make_ctx(argv=["--exit", "host"])
     clients.cmd_add(ctx, ["ipad"])
     assert numbers(ctx) == {"ipad": 254}
-    assert "10.9.8.254" in capsys.readouterr().out
+    assert "10.9.3.254" in capsys.readouterr().out
     clients.cmd_add(ctx, ["pixel"])
     assert numbers(ctx) == {"ipad": 254, "pixel": 253}
 
@@ -181,7 +183,7 @@ def test_add_warns_when_the_fleets_number_differs_or_is_taken(make_ctx, again, c
     assert numbers(ctx) == {"ipad": 9, "pixel": 254}
     captured = capsys.readouterr()
     text = captured.out + captured.err
-    assert "not 10.9.8.10" in text and "10.9.8.9 is 'ipad'" in text
+    assert "not 10.9.3.10" in text and "10.9.3.9 is 'ipad'" in text
 
 
 @pytest.mark.parametrize("word", ["1", "255", "x"])
@@ -287,7 +289,7 @@ def test_client_table_shows_the_static_address(make_ctx):
     ctx = make_ctx()
     devices.cmd_set(ctx, ["tv", "12"])
     row = next(r for r in clients.client_rows(ctx) if r.name == "warp.par-fr.tv")
-    assert row.static == "10.9.8.12"
+    assert row.static == "10.9.3.12"
     assert next(r for r in clients.client_rows(ctx) if r.name == "mbp-1").static == ""
 
 
@@ -302,27 +304,27 @@ def numbered(ctx):
 def test_desired_points_at_the_newest_recent_config(make_ctx):
     ctx = make_ctx()
     plain, warped = numbered(ctx)
-    forwards, sources = devices.desired(ctx.snap, {plain.pub: NOW - 100, warped.pub: NOW - 5}, NOW)
-    assert forwards == {"10.9.8.4": f"-d 10.9.8.4/32 -j DNAT --to-destination {warped.ip}"}
-    assert sources == [f"-s {plain.ip}/32 -j SNAT --to-source 10.9.8.4",
-                       f"-s {warped.ip}/32 -j SNAT --to-source 10.9.8.4"]
+    forwards, sources = devices.desired(ctx.snap, {plain.pub: NOW - 100, warped.pub: NOW - 5}, NOW, 3)
+    assert forwards == {"10.9.3.4": f"-d 10.9.3.4/32 -j DNAT --to-destination {warped.ip}"}
+    assert sources == [f"-s {plain.ip}/32 -j SNAT --to-source 10.9.3.4",
+                       f"-s {warped.ip}/32 -j SNAT --to-source 10.9.3.4"]
 
 
 @pytest.mark.parametrize("age", [181, 100000])
 def test_desired_has_no_forward_without_a_recent_handshake(make_ctx, age):
     ctx = make_ctx()
     plain, _ = numbered(ctx)
-    assert devices.desired(ctx.snap, {plain.pub: NOW - age}, NOW)[0] == {}
-    assert devices.desired(ctx.snap, {plain.pub: 0}, NOW)[0] == {}
+    assert devices.desired(ctx.snap, {plain.pub: NOW - age}, NOW, 3)[0] == {}
+    assert devices.desired(ctx.snap, {plain.pub: 0}, NOW, 3)[0] == {}
 
 
 def test_desired_skips_disabled_configs(make_ctx):
     ctx = make_ctx()
     plain, warped = numbered(ctx)
     clients.cmd_disable(ctx, ["warp.par-fr.mbp-1"])
-    forwards, sources = devices.desired(ctx.snap, {plain.pub: NOW - 50, warped.pub: NOW - 5}, NOW)
-    assert forwards["10.9.8.4"].endswith(plain.ip)
-    assert sources == [f"-s {plain.ip}/32 -j SNAT --to-source 10.9.8.4"]
+    forwards, sources = devices.desired(ctx.snap, {plain.pub: NOW - 50, warped.pub: NOW - 5}, NOW, 3)
+    assert forwards["10.9.3.4"].endswith(plain.ip)
+    assert sources == [f"-s {plain.ip}/32 -j SNAT --to-source 10.9.3.4"]
 
 
 def chain_answer(chain, specs=()):
@@ -336,7 +338,7 @@ def changes_to(ctx, chain):
 def test_sync_adds_the_new_forward_before_removing_the_old(make_ctx):
     ctx = make_ctx()
     plain, warped = numbered(ctx)
-    old = f"-d 10.9.8.4/32 -j DNAT --to-destination {plain.ip}"
+    old = f"-d 10.9.3.4/32 -j DNAT --to-destination {plain.ip}"
     ctx.runner.answers.update({
         "wg show wg0 latest-handshakes": (0, f"{warped.pub}\t{NOW - 5}\n"),
         f"iptables -t nat -S {DEVICE_CHAIN}": chain_answer(DEVICE_CHAIN, [old]),
@@ -344,10 +346,10 @@ def test_sync_adds_the_new_forward_before_removing_the_old(make_ctx):
     })
     log = devices.sync(ctx)
     assert changes_to(ctx, DEVICE_CHAIN) == [
-        f"iptables -t nat -A {DEVICE_CHAIN} -d 10.9.8.4/32 -j DNAT --to-destination {warped.ip}",
+        f"iptables -t nat -A {DEVICE_CHAIN} -d 10.9.3.4/32 -j DNAT --to-destination {warped.ip}",
         f"iptables -t nat -D {DEVICE_CHAIN} {old}"]
     assert len(changes_to(ctx, DEVICE_SOURCE_CHAIN)) == 2
-    assert log == [f"10.9.8.4 -> {warped.ip}"]
+    assert log == [f"10.9.3.4 -> {warped.ip}"]
 
 
 def test_sync_changes_nothing_when_right(make_ctx):
@@ -356,10 +358,10 @@ def test_sync_changes_nothing_when_right(make_ctx):
     ctx.runner.answers.update({
         "wg show wg0 latest-handshakes": (0, f"{plain.pub}\t{NOW - 5}\n"),
         f"iptables -t nat -S {DEVICE_CHAIN}": chain_answer(
-            DEVICE_CHAIN, [f"-d 10.9.8.4/32 -j DNAT --to-destination {plain.ip}"]),
+            DEVICE_CHAIN, [f"-d 10.9.3.4/32 -j DNAT --to-destination {plain.ip}"]),
         f"iptables -t nat -S {DEVICE_SOURCE_CHAIN}": chain_answer(DEVICE_SOURCE_CHAIN, [
-            f"-s {plain.ip}/32 -j SNAT --to-source 10.9.8.4",
-            f"-s {warped.ip}/32 -j SNAT --to-source 10.9.8.4"]),
+            f"-s {plain.ip}/32 -j SNAT --to-source 10.9.3.4",
+            f"-s {warped.ip}/32 -j SNAT --to-source 10.9.3.4"]),
     })
     assert devices.sync(ctx) == []
     assert not changes_to(ctx, DEVICE_CHAIN) and not changes_to(ctx, DEVICE_SOURCE_CHAIN)
@@ -371,9 +373,9 @@ def test_sync_logs_a_device_going_quiet(make_ctx):
     ctx.runner.answers.update({
         "wg show wg0 latest-handshakes": (0, ""),
         f"iptables -t nat -S {DEVICE_CHAIN}": chain_answer(
-            DEVICE_CHAIN, [f"-d 10.9.8.4/32 -j DNAT --to-destination {plain.ip}"]),
+            DEVICE_CHAIN, [f"-d 10.9.3.4/32 -j DNAT --to-destination {plain.ip}"]),
     })
-    assert devices.sync(ctx) == ["10.9.8.4: no config in use"]
+    assert devices.sync(ctx) == ["10.9.3.4: no config in use"]
 
 
 def test_sync_waits_for_the_chains(make_ctx):
@@ -386,7 +388,7 @@ def test_sync_waits_for_the_chains(make_ctx):
 
 def test_watchdog_logs_to_its_own_tag_and_skips_while_locked(make_ctx, monkeypatch):
     ctx = make_ctx(bare=True, has_ipv6=False)
-    monkeypatch.setattr(devices, "sync", lambda c: ["10.9.8.4: no config in use"])
+    monkeypatch.setattr(devices, "sync", lambda c: ["10.9.3.4: no config in use"])
     watchdog.cmd_watchdog(ctx, ["devices"])
     assert any(DEVICE_WATCHDOG in c and "no config in use" in c for c in ctx.runner.calls)
     ctx.runner.calls.clear()
@@ -444,14 +446,14 @@ def test_next_low_never_reuses_and_runs_out():
 def test_problems_says_what_to_run():
     entries = {"a": Entry(5), "b": Entry(5), "c": Entry(6)}
     found = fleet.problems(entries, {"s1": {"c": 7, "d": None}})
-    assert any("10.9.8.5 is claimed by a and b" in p for p in found)
-    assert any("c is 10.9.8.7 on s1" in p and "devices fix c 6" in p for p in found)
+    assert any("number 5 is claimed by a and b" in p for p in found)
+    assert any("c is number 7 on s1, but 6" in p and "devices fix c 6" in p for p in found)
     assert any("d has no static address on s1" in p for p in found)
     assert fleet.problems({"a": Entry(5)}, {"s1": {"a": 5}}) == []
 
 
 def test_device_ip():
-    assert device_ip(4) == "10.9.8.4"
+    assert device_ip(3, 4) == "10.9.3.4" and device_ip(254, 1) == "10.9.254.1"
 
 
 # --- groups ---
@@ -586,7 +588,7 @@ def test_device_rename_with_a_missing_psk_renames_nothing(make_ctx):
 
 
 def test_a_dry_run_sync_changes_no_firewall_rule(make_ctx):
-    stale = "-A WGT-DEVICES -d 10.9.8.9/32 -j DNAT --to-destination 192.168.250.9\n"
+    stale = "-A WGT-DEVICES -d 10.9.3.9/32 -j DNAT --to-destination 192.168.250.9\n"
     ctx = make_ctx(answers={"iptables -t nat -S WGT-DEVICES": (0, "-N WGT-DEVICES\n" + stale)})
     ctx.runner.dry_run = True
     devices.sync(ctx)
@@ -633,7 +635,7 @@ def test_ungroup_closes_the_server_at_once(make_ctx):
 def test_a_new_number_reaches_the_firewall_at_once(make_ctx):
     ctx = make_ctx(answers=dict(CHAINS, **_server_chain()))
     devices.cmd_set(ctx, ["mbp-1", "77"])
-    assert any(c.startswith("iptables -t nat -A WGT-DEVICE-SRC") and "--to-source 10.9.8.77" in c
+    assert any(c.startswith("iptables -t nat -A WGT-DEVICE-SRC") and "--to-source 10.9.3.77" in c
                for c in ctx.runner.calls)
 
 
@@ -650,7 +652,7 @@ def test_a_rule_that_wont_go_is_reported_by_the_command(make_ctx, capsys):
 
 
 def test_a_nat_rule_that_wont_change_is_reported_too(make_ctx):
-    stale = "-A WGT-DEVICES -d 10.9.8.9/32 -j DNAT --to-destination 192.168.250.9"
+    stale = "-A WGT-DEVICES -d 10.9.3.9/32 -j DNAT --to-destination 192.168.250.9"
     ctx = make_ctx(answers={"iptables -t nat -S WGT-DEVICES": (0, f"-N WGT-DEVICES\n{stale}\n"),
                             "iptables -t nat -D WGT-DEVICES*": (1, "")})
     assert any(m.startswith("could not remove from WGT-DEVICES") for m in devices.sync(ctx))

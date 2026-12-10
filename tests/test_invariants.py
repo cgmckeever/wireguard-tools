@@ -121,6 +121,7 @@ class World:
                 if f[:-4] not in names:
                     found.append(f"psk with no entry: {f}")
             found.extend(f"disabled line with no entry: {n}" for n in snap.disabled if n not in names)
+            found.extend(f"resend line with no entry: {n}" for n in snap.resend if n not in names)
             found.extend(f"number with no config: {d.name}" for d in snap.devices if not snap.device_clients(d.name))
             found.extend(f"access: {w}" for w in devices.access_wrong(ctx))
             codes = {e.code for e in snap.exits}
@@ -146,7 +147,14 @@ def hasnt(*names):
     return lambda snap: not any(snap.client(n) for n in names)
 
 
+def renumbered(n):
+    """Server number <n>, and every config to be re-sent (their header changed)."""
+    return lambda s: (store.state_get(s.state, "SERVER_NUMBER") == str(n)
+                      and sorted(s.resend) == sorted(c.name for c in s.clients))
+
+
 JOURNEY = [
+    (["number", "5"], renumbered(5)),   # the switch first: the rest runs on 10.9.5.0/24
     (["client", "add", "zed", "--exit", "host,par-fr"], has("zed", "warp.zed", "par-fr.zed", "warp.par-fr.zed")),
     (["client", "add", "tab", "--warp", "off", "--group", "home"], has("tab")),
     (["device", "group", "zed", "home,server"], lambda s: "server" in s.device_groups("zed")),
@@ -274,6 +282,7 @@ CRASHES = [
     (["device", "set", "mbp-1", "99"], lambda s: s.device_number("mbp-1") == 99, None),
     (["device", "group", "mbp-1", "server"], lambda s: "server" in s.device_groups("mbp-1"), None),
     (["setup"], lambda s: store.state_get(s.state, "SETUP_DONE") == "1", None),
+    (["number", "5"], renumbered(5), None),
     (["setup", "--subnet", "10.3.10.0/24"],   # renumbered, then stopped before the subnet is saved: re-runnable
      lambda s: store.state_get(s.state, "WG_SUBNET") == "10.3.10.0/24"
      and all(c.ip.startswith("10.3.10.") for c in s.clients), None),
@@ -404,7 +413,8 @@ def file_contents(top):
     return found
 
 
-@pytest.mark.parametrize("argv", [["setup"], ["rollback"], ["rollback", "--purge"], ["client", "add", "zed"],
+@pytest.mark.parametrize("argv", [["setup"], ["number", "5"], ["rollback"], ["rollback", "--purge"],
+                                  ["client", "add", "zed"],
                                   ["client", "remove", "warp.par-fr.mbp-1"], ["client", "rotate", "warp.par-fr.mbp-1"],
                                   ["client", "rename", "warp.par-fr.mbp-1", "phone2"],
                                   ["client", "disable", "warp.par-fr.mbp-1"],

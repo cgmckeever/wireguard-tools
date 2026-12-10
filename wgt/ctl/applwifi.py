@@ -16,7 +16,7 @@ import os
 import re
 from typing import Dict, List, Protocol, Tuple
 
-from ..const import DEVICE_NET, TPK_NETS
+from ..const import DEVICE_NETS, TPK_NETS
 from . import home
 from .applctl import (
     OPEN_FLAG,
@@ -169,7 +169,7 @@ def lan_address(text: str) -> ipaddress.IPv4Interface:
     if (not isinstance(a, ipaddress.IPv4Interface) or "/" not in text or not a.ip.is_private
             or not 16 <= a.network.prefixlen <= 30 or a.ip in (a.network.network_address, a.network.broadcast_address)):
         die(f"lan wants the box's address and its network's size, a private one like 192.168.100.1/24 (got: {text})")
-    taken = [("the devices' static addresses", DEVICE_NET)] + [("tunnel-puck's", n) for n in TPK_NETS]
+    taken = [("the servers' device networks", DEVICE_NETS)] + [("tunnel-puck's", n) for n in TPK_NETS]
     for puck in home.with_role("puck"):
         gws = os.path.join(home.puck_dir(puck), "gateways")
         for n in sorted(os.listdir(gws)) if os.path.isdir(gws) else []:
