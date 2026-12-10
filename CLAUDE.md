@@ -28,7 +28,7 @@ everything private this machine keeps, and the checkout holds none of it (no
 - **Its own, beside them:** `fleet/servers/<server>/login` (the server list:
   one `user@host [/checkout]` line; listed when present, in name order; nord.sh
   offers the same servers), `fleet/servers/<server>/backups/` (fetched
-  archives), `fleet/device-list.json` (static numbers) and `fleet/appliances/<name>/`,
+  archives), `fleet/device-list.json` (static numbers), `fleet/server-list.json` (server numbers) and `fleet/appliances/<name>/`,
   one per box you own and place: `README.md` (the person's, with one block the tools
   keep), `wifi.conf` (the box's one list, whatever its roles), `ap.conf` (what an OpenWrt box
   broadcasts), `puck/` (tpk-ctl:
@@ -97,8 +97,12 @@ server, bossk too.
   server's own, and people read it: add to a line, don't reshape it. A server
   set up before `HISTORY_MONTHS` has no such key saved: 12 applies.
 - `wgt-ctl` assumes every server runs a recent `wgt`: pull everywhere first.
+- A server's number: `SERVER_NUMBER` in the state file (1-254, `none`); a server
+  set up before numbers has no key and runs as 8 (`old-8`), which nothing counts
+  as a given number. `clients.resend` lists configs whose `# device-network:`
+  changed. Archives without the key are refused, naming `PRE_NUMBER_COMMIT`.
 - The address ranges in `NETWORKS.md` (each server's `WG_SUBNET`, the devices'
-  `10.9.8.0/24`, tunnel-puck's `10.98.n`, `10.99.0`, `10.100.n`, `10.101.n`): running servers and
+  `10.9.S.0/24` in `10.9.0.0/16`, tunnel-puck's `10.98.n`, `10.99.0`, `10.100.n`, `10.101.n`): running servers and
   pucks hold them. A new range goes there first, kept clear of the others by a check.
 
 ## Rules

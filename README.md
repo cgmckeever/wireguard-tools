@@ -324,19 +324,20 @@ puts it back; the same config works, nothing to re-send.
 #### Static device addresses
 
 A config's address belongs to that config, so a device's address changes when
-it switches configs. A **static address** doesn't: each device has a number, and
-`10.9.8.<number>` reaches it from the WireGuard Server it's connected to, and
-from other devices on that server in the same [group](#groups-who-can-reach-what),
-whichever of its configs is on. The server you're connected to is always
-`10.9.8.1`.
+it switches configs. A **static address** doesn't: each server has a number S
+and its own device network, `10.9.S.0/24`; each device has a number, and
+`10.9.S.<number>` reaches it from WireGuard Server S, and from other devices on
+that server in the same [group](#groups-who-can-reach-what), whichever of its
+configs is on. Server S itself is `10.9.S.1`.
 
 These addresses work within one WireGuard Server: a device connected to dengar
-can't reach one connected to boba. Keeping a device's number the same on every
-server just means there's only one to remember.
+can't reach one connected to boba. A device's number is the same on every
+server, so it's `10.9.1.12` on server 1 and `10.9.2.12` on server 2: the address
+says which server you're going through, and there's one number to remember.
 
 ```bash
-ssh 10.9.8.1                           # from a device in the server group: the server it's connected to
-ssh 10.9.8.4                           # from the server or a device sharing a group: the device numbered 4 (it must be running sshd)
+ssh 10.9.1.1                           # from a device in the server group: server 1, the one it's connected to
+ssh 10.9.1.4                           # from server 1 or a device on it sharing a group: the device numbered 4 (it must be running sshd)
 wgt device list                        # each device, its static address and groups (--tsv for scripts)
 wgt device set laptop 42               # give it this number, 2-254 (none given: the next free one)
 wgt device rename laptop work-laptop   # every config of it, and its number; keys and addresses stay
@@ -370,14 +371,46 @@ at the config with the newest handshake in the last 180s. Good to know:
   example).
 - **The other side sees a static address too.** A connection through a static
   address appears to come from the sender's static address, or from
-  `10.9.8.1` if the server made it, so firewall rules on a device can rely on it.
+  `10.9.S.1` if the server made it, so firewall rules on a device can rely on it:
+  allow `10.9.0.0/16` to allow your devices through any of your servers.
 - **IPv4 only.**
 - **Split tunnels:** a config with a narrower `--allowed-ips` must also allow
-  `10.9.8.0/24` ([Split tunnels](#split-tunnels)).
-- **The network is fixed.** A server's subnet can't overlap `10.9.8.0/24` (setup
-  refuses one that does), and a device on a LAN using that range will clash.
-- **SSH host keys:** every server answers at `10.9.8.1`, so `ssh 10.9.8.1` warns
-  that the host key changed when a device switches servers.
+  its server's device network, `10.9.S.0/24` (its `# device-network:` line), or
+  `10.9.0.0/16` ([Split tunnels](#split-tunnels)).
+- **The networks are kept clear.** A server's subnet can't overlap any of
+  `10.9.0.0/16` (setup refuses one that does: a server's number can change), and a
+  device on a LAN using its server's range will clash.
+- **SSH host keys:** each server answers at its own `10.9.S.1`, so a device that
+  switches servers reaches a different address, not the same one with a new key.
+
+#### Server numbers
+
+A server's number S (1-254) picks its device network, `10.9.S.0/24`. Give each of
+your servers its own.
+
+- **With `wgt-ctl`,** `wgt-ctl init` gives a new server the next number,
+  counting up from 1, and `wgt-ctl SERVER number` gives one to a server that has
+  none (see [Server numbers across servers](#server-numbers-across-servers)).
+- **With `wgt` alone,** the first `wgt setup` asks, suggesting 254 (`wgt` alone
+  counts down, as it does for devices, so it rarely meets `wgt-ctl`'s numbers);
+  `wgt setup --server-number N` sets it unattended. Unattended without it, the
+  server has no number.
+- **`wgt number`** shows it; `wgt number N` gives or changes it. A change is
+  a clean switch: wg0 restarts on the new network, the old one is gone at once,
+  and every config's `# device-network:` line is rewritten. The configs keep their
+  keys and addresses, but re-send them (`wgt client share`, `show --qr`, or
+  `wgt-ctl SERVER sync`) so devices and routers learn the new network: `wgt test`
+  and `wgt summary` list the ones still to re-send. Setup never changes a number.
+- **No number:** the server works as before, but with no static addresses (no
+  `10.9.S.1`, nothing forwarded by device number). Groups still apply. `wgt test`
+  warns, naming how to give it one.
+- **A server set up before numbers** has none saved, and keeps running on
+  `10.9.8.0/24` until it's given one (`wgt test` warns). An update changes
+  nothing there. Give each such server its number one at a time: `wgt-ctl SERVER
+  number`, then re-send its configs.
+- **Backups** carry the number: a restore brings the server back on its own
+  network. A backup made before numbers can't be restored by this version: the
+  refusal names the commit whose tools restore it.
 
 #### Groups: who can reach what
 
@@ -416,7 +449,7 @@ Internet traffic isn't affected.
   devices and to the server.
 - **The server can always start a connection** to a device, and the device can
   answer it.
-- **`server` covers the server's tunnel addresses** (`10.9.8.1`, and the first
+- **`server` covers the server's tunnel addresses** (`10.9.S.1`, and the first
   address of its subnet, IPv4 and IPv6).
 - **Groups don't guard the server's other addresses.** Anything listening on them,
   like SSH on its public IP, stays reachable from any device, even if your provider's
@@ -537,7 +570,7 @@ can't become routes-only). Their IPv4 to the subnets goes through the jump; the 
 IPv6 included, leaves from the server's IP like a plain host config. While the jump
 is down, those subnets are blocked (fail closed) and the internet still works.
 The routes are IPv4 networks (`10.20.30.0/24`, not `10.20.30.1/24`), not
-`0.0.0.0/0`, and clear of the server's subnet and `10.9.8.0/24`. Its WARP is never
+`0.0.0.0/0`, and clear of the server's subnet and `10.9.0.0/16`. Its WARP is never
 started, and `jump test` checks the jump's handshake without tracing the internet
 through it. `jump list` shows them after its name: `Pat's house (routes 10.20.30.0/24)`.
 
@@ -576,7 +609,8 @@ What to list, comma-separated:
   jump's /24, like `192.168.101.0/24`), your server's subnet (`WG_SUBNET`) to reach the
   server itself (a device in its `server` [group](#groups-who-can-reach-what)), or your
   own networks.
-- **`10.9.8.0/24`,** to keep reaching other devices by their
+- **The server's device network** (`10.9.S.0/24`, its configs' `# device-network:` line;
+  `10.9.0.0/16` covers every server's), to keep reaching other devices by their
   [static addresses](#static-device-addresses) and to be reached by them.
 - **IPv6:** without `::/0` (or your IPv6 subnet) the device's IPv6 leaves directly, if
   the local network has any. Many hotels' have none: then the device has no IPv6 to the
@@ -597,7 +631,7 @@ and `frui-p` is a tunnel-puck's jump into the puck's own LAN
 that LAN through dengar but use the hotel's internet for everything else:
 
 ```bash
-bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
+bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.1.0/24"   # dengar is server 1
 bin/wrt-ctl mcnugget sync              # the router takes the new config
 bin/wrt-ctl mcnugget add dengar --warp off   # and a full one beside it, to switch to
 bin/wrt-ctl mcnugget use wg_dengar_fruip   # split: the puck's LAN through dengar, the rest from the hotel
@@ -761,6 +795,7 @@ and nothing in your clone:
       puck/        tunnel-puck's settings: it's a puck (puck.conf, gateways/)
       router/      wrt-ctl's settings: it routes its LAN through WireGuard (router.conf, backups/)
     device-list.json each device's static number, across servers
+    server-list.json each server's number (its device network), never given twice
 ```
 
 A server is listed when its folder has a `login` file, in name order (the
@@ -819,6 +854,7 @@ wgt-ctl boba forget                    # drop it from the list (its login file);
 wgt-ctl boba remove                    # tear it down: rollback --purge, delete its checkout,
                                        #   wgcf, backup archives and history, then forget it (asks for its name)
 wgt-ctl boba move [--to <address>]     # rebuild it from its backup, elsewhere or in place (also --user, --branch; below)
+wgt-ctl boba number [<n>]              # give it a server number (the next free one, or <n>); one server at a time, never all
 ```
 
 **Every server: `wgt-ctl all COMMAND`.** Runs on each server in turn; one
@@ -841,7 +877,7 @@ already another device.
 **No server.** Overviews of every server, and adding a new one:
 
 ```bash
-wgt-ctl [list]                         # the servers: branch@commit (or unreachable), jump files in carriers/
+wgt-ctl [list]                         # the servers: branch@commit (or unreachable), number, jump files in carriers/
 wgt-ctl summary                        # every server at a glance (wgt summary on each, one block each)
 wgt-ctl clients                        # every config on every server: device, exit, static address, last handshake, traffic
 wgt-ctl devices                        # each device's number and servers, with warnings (below)
@@ -882,6 +918,28 @@ a new machine by accident. Adding the device through `wgt-ctl` brings the number
 back. New numbers always go above the highest on the list, so `devices forget` on
 a number in the middle only frees it for `devices fix`. A `wgt client add` run
 directly on a server uses its own range and can reuse a freed number there.
+
+### Server numbers across servers
+
+`wgt-ctl` keeps each server's [number](#server-numbers) in
+`~/wg-tunnels/fleet/server-list.json`. `wgt-ctl init` gives a new server the next
+one, counting up from 1 (one above any ever given), and `wgt-ctl SERVER number`
+gives one to a server that has none (or `wgt-ctl SERVER number N`, any not taken).
+A number is never given twice: a removed server's and a server's earlier ones stay
+taken. `wgt-ctl` refuses a 255th. It numbers one server at a time: `wgt-ctl all
+number` is refused, as a switch means re-sending that server's configs.
+
+`wgt-ctl list` reads each server's number and says what doesn't line up:
+
+| Note | Fix |
+|---|---|
+| a server numbered with `wgt` alone, its number free | adopted into the list, nothing to do |
+| a server's number is another's in the list | `wgt-ctl SERVER number` (the next free one) |
+| a server's number differs from the list | `wgt-ctl SERVER number <the list's>`, or `<its own>` to keep it |
+| a server has no number, or was set up before numbers (on 8) | `wgt-ctl SERVER number` |
+
+A server set up before numbers isn't counted as number 8: it gets its own like any
+other.
 
 ### Configs on your machine
 

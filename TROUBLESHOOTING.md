@@ -15,7 +15,8 @@ For the [wireguard-tools README](README.md).
   revoked (Proton does both): get a new jump file and add it again (same code).
   `wgt log` shows the watchdog bringing jumps up and down.
 - **A static address doesn't answer:** the device must be connected to the same
-  WireGuard Server as you, with a handshake in the last 180s (`wgt client list`),
+  WireGuard Server as you (the address's third number is the server's: `10.9.S.n`;
+  a server with no number has no static addresses, `wgt number`), with a handshake in the last 180s (`wgt client list`),
   and share a [group](README.md#groups-who-can-reach-what) with you (to reach the server,
   be in `server`). Check its own firewall and sshd, and any narrower `AllowedIPs`.
 - **Handshake works but nothing loads:** the device's config is out of date
