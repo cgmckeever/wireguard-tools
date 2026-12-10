@@ -662,8 +662,9 @@ your device ──▶ gateway ──▶ puck (router) ── its LAN ──▶ t
   LAN-only one, sends everything into the gateway (`AllowedIPs = 0.0.0.0/0, ::/0`).
   There, only the puck's LAN goes on to the puck; the rest leaves from the gateway. To
   send only the puck's LAN into the tunnel and keep the device's internet local (quicker
-  away from home), list just that LAN and the devices' static addresses:
-  `bin/tpk-ctl client <device> --puck --allowed-ips "192.168.101.0/24, 10.9.8.0/24"`. Use
+  away from home), list just that LAN and the devices' static addresses (`10.9.0.0/16`
+  covers every server's device network; the gateway's own is `10.9.S.0/24`):
+  `bin/tpk-ctl client <device> --puck --allowed-ips "192.168.101.0/24, 10.9.0.0/16"`. Use
   your `JUMP_PUCKLAN_MAP`, or the link's `10.101.n.0/24` if you didn't set one.
   - A config that exists already keeps its list (`client` doesn't remake it). Change it
     with `bin/wgt-ctl <gateway> client rotate <code>.<device> --allowed-ips "…"` (new keys,

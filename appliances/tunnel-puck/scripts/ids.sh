@@ -62,18 +62,18 @@ link_ids() {
 }
 
 # map_ok <a.b.c.0/24>: a puck-LAN map of your choosing: a private /24, clear of the
-# tools' other ranges (NETWORKS.md): the devices' 10.9.8.0/24 and tunnel-puck's 10.98,
+# tools' other ranges (NETWORKS.md): the servers' device networks, 10.9.0.0/16, and tunnel-puck's 10.98,
 # 10.99.0, 10.100 and 10.101 (another link's default map). A server's subnet and routes are
 # checked when its jump is added.
 map_ok() {
-    m=$1 bad="JUMP_PUCKLAN_MAP must be a private /24 like 192.168.101.0/24, clear of 10.9.8.0/24, 10.98.0.0/16, 10.99.0.0/24, 10.100.0.0/16 and 10.101.0.0/16 (got: $1)"
+    m=$1 bad="JUMP_PUCKLAN_MAP must be a private /24 like 192.168.101.0/24, clear of 10.9.0.0/16, 10.98.0.0/16, 10.99.0.0/24, 10.100.0.0/16 and 10.101.0.0/16 (got: $1)"
     case "$m" in *.0/24) ;; *) ids_die "$bad" ;; esac
     m=${m%.0/24}
     case "$m" in *[!0-9.]*|*..*|.*|*.|*.*.*.*) ids_die "$bad" ;; *.*.*) ;; *) ids_die "$bad" ;; esac
     a=${m%%.*} rest=${m#*.}; b=${rest%%.*} c=${rest#*.}
     for o in "$a" "$b" "$c"; do [ "$o" -le 255 ] 2>/dev/null || ids_die "$bad"; done
     if [ "$a" = 10 ]; then
-        case "$b" in 98|100|101) ids_die "$bad" ;; 99) [ "$c" != 0 ] || ids_die "$bad" ;; 9) [ "$c" != 8 ] || ids_die "$bad" ;; esac
+        case "$b" in 9|98|100|101) ids_die "$bad" ;; 99) [ "$c" != 0 ] || ids_die "$bad" ;; esac
     elif [ "$a" = 172 ]; then
         { [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } || ids_die "$bad"
     elif [ "$a" != 192 ] || [ "$b" != 168 ]; then

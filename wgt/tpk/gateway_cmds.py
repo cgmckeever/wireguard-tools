@@ -246,7 +246,7 @@ class GatewayCmds(Reach):
             elif a == "--allowed-ips":
                 # What the device sends into the tunnel (a split tunnel); wgt checks the CIDRs.
                 if not rest or not rest[0].strip() or rest[0].startswith("-"):
-                    die(f"{use}: --allowed-ips needs a comma list, like \"192.168.101.0/24, 10.9.8.0/24\"")
+                    die(f"{use}: --allowed-ips needs a comma list, like \"192.168.101.0/24, 10.9.0.0/16\"")
                 allowed = rest.pop(0)
             elif a.startswith("-"):
                 die(use)

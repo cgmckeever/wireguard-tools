@@ -164,7 +164,7 @@ SCENARIOS = {
     "test-pucklan": (["home.boba", "test"], {}, "", _boba(**PUCKLAN)),
     "status-pucklan": (["home.boba", "status"], {}, "", _boba(**PUCKLAN)),
     "client-puck": (["home.boba", "client", "mac", "--puck"], YES, "", _boba(JUMP_PUCKLAN="yes")),
-    "client-puck-split": (["home.boba", "client", "mac", "--puck", "--allowed-ips", "192.168.101.0/24, 10.9.8.0/24"],
+    "client-puck-split": (["home.boba", "client", "mac", "--puck", "--allowed-ips", "192.168.101.0/24, 10.9.0.0/16"],
                           YES, "", _boba(**PUCKLAN)),
     "client-allowed-ips-empty": (["home.boba", "client", "mac", "--puck", "--allowed-ips"], YES, "",
                                  _boba(JUMP_PUCKLAN="yes")),
