@@ -10,7 +10,7 @@ from conftest import assert_golden
 from openwrt.harness import OPENWRT, Box
 from test_openwrt_shell import fresh_router
 
-from wgt.wrt.rules import router_constant, rules_batch
+from wgt.wrt.rules import device_networks, router_constant, rules_batch
 
 BATCH = rules_batch(str(OPENWRT))
 
@@ -120,3 +120,10 @@ def test_sync_refuses_a_tunnel_batch_without_a_tunnel_it_was_sent(tmp_path):
     assert rc == 1 and "wrt-ctl's tunnels don't include wg_boba (nothing was changed)" in err
     assert b.get("network.wg_dengar_wp") is None and b.get("firewall.wr_block") is None
     assert not list((b.root / "etc/wrt/tunnels").iterdir())                # no config of it kept
+
+
+def test_the_router_takes_every_device_network_once():
+    confs = ["# device-network: 10.9.1.0/24\n[Interface]\n", "[Interface]\n",   # a provider's: nothing
+             "# device-network: 10.9.2.0/24\n", "# device-network: 10.9.1.0/24\n"]
+    assert device_networks(confs) == ["10.9.1.0/24", "10.9.2.0/24"]
+    assert device_networks(["[Interface]\n"]) == []

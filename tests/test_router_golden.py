@@ -19,7 +19,10 @@ from test_openwrt_shell import CONF, fresh_router
 ONE = f"@@@ wg_dengar_wp dengar.warp.r1\n{CONF}"
 TWO = ONE + "@@@ wg_boba boba.r1\n" + CONF.replace("dengar.example", "boba.example").replace(
     "# wireguard-tools client: warp.r1 on dengar",
-    "# wireguard-tools client: r1 on boba\n# device-network: 10.9.8.0/24")
+    "# wireguard-tools client: r1 on boba\n# device-network: 10.9.2.0/24")
+# Configs from two servers, each with its own device network: both are let in.
+BOTH = TWO.replace("# wireguard-tools client: warp.r1 on dengar",
+                   "# wireguard-tools client: warp.r1 on dengar\n# device-network: 10.9.1.0/24")
 SERVICE = ("init.d/", "ubus call network reload", "ifup ", "ifdown ")
 NOTES = ("etc/wrt/active", "etc/wrt/killswitch", "etc/wrt/lan-wan-was")
 WATCHED = ("etc/wrt/", "etc/init.d/wrt", "etc/hotplug.d/", "etc/rc.d/wrt", "usr/share/nftables.d/")
@@ -93,6 +96,7 @@ def legacy(b: Box) -> None:
 SCENARIOS = {
     "sync": lambda b: last(b, "sync", TUNNELS=ONE),
     "sync-two-devnet": lambda b: last(b, "sync", TUNNELS=TWO),
+    "sync-two-servers": lambda b: last(b, "sync", TUNNELS=BOTH),
     "sync-again": lambda b: (last(b, "sync", TUNNELS=ONE), last(b, "sync", TUNNELS=ONE)),
     "sync-killswitch-on": lambda b: (last(b, "sync", TUNNELS=ONE), wrt(b, "killswitch", "on"),
                                      last(b, "sync", TUNNELS=ONE)),
@@ -117,12 +121,12 @@ def test_router_leaves_what_the_golden_says(case, tmp_path):
     assert_golden("router", f"{case}.txt", record(b))
 
 
-@pytest.mark.parametrize("case", ["sync-two-devnet", "sync-legacy"])
+@pytest.mark.parametrize("case", ["sync-two-devnet", "sync-two-servers", "sync-legacy"])
 def test_a_second_sync_changes_no_setting_and_reloads_no_firewall(case, tmp_path):
     b = fresh_router(tmp_path)
     SCENARIOS[case](b)
     before = (shown(b, "network"), shown(b, "firewall"), files(b))
-    payload = TWO if case == "sync-two-devnet" else ONE
+    payload = {"sync-two-devnet": TWO, "sync-two-servers": BOTH}.get(case, ONE)
     last(b, "sync", TUNNELS=payload)
     assert (shown(b, "network"), shown(b, "firewall"), files(b)) == before
     assert "init.d/firewall reload" not in b.calls()

@@ -53,18 +53,18 @@ add_list firewall.wr_tun_zone.network=wg_dengar_wp
 set firewall.wr_devnet_ssh=rule
 delete firewall.wr_devnet_ssh
 set firewall.wr_devnet_ssh=rule
-set firewall.wr_devnet_ssh.name='wrt: tcp from the device network'
+set firewall.wr_devnet_ssh.name='wrt: tcp from the device networks'
 set firewall.wr_devnet_ssh.src=wr_tun
-set firewall.wr_devnet_ssh.src_ip='10.9.8.0/24'
+add_list firewall.wr_devnet_ssh.src_ip='10.9.2.0/24'
 set firewall.wr_devnet_ssh.proto=tcp
 set firewall.wr_devnet_ssh.dest_port=22
 set firewall.wr_devnet_ssh.target=ACCEPT
 set firewall.wr_devnet_ping=rule
 delete firewall.wr_devnet_ping
 set firewall.wr_devnet_ping=rule
-set firewall.wr_devnet_ping.name='wrt: icmp from the device network'
+set firewall.wr_devnet_ping.name='wrt: icmp from the device networks'
 set firewall.wr_devnet_ping.src=wr_tun
-set firewall.wr_devnet_ping.src_ip='10.9.8.0/24'
+add_list firewall.wr_devnet_ping.src_ip='10.9.2.0/24'
 set firewall.wr_devnet_ping.proto=icmp
 set firewall.wr_devnet_ping.icmp_type=echo-request
 set firewall.wr_devnet_ping.target=ACCEPT

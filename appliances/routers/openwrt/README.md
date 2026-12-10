@@ -158,8 +158,9 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
   With no tunnel up, they go out the uplink as before, which a hotel's login page needs.
   A [split tunnel](#split-tunnels) takes only its own networks, so its lookups go out
   the uplink, mostly even when the DNS server is one of them (below).
-- **The device network.** A config's `# device-network:` line (wgt's static
-  addresses, `10.9.8.0/24`) lets ssh and ping reach the router through its tunnel.
+- **The device networks.** A config's `# device-network:` line (wgt's static
+  addresses on its server, `10.9.S.0/24`) lets ssh and ping reach the router through
+  its tunnel; with configs from several servers, each one's network is let in.
 
 ## Split Tunnels
 
@@ -173,9 +174,9 @@ path says `some routes` for a routes-only jump, a puck-LAN or LAN-only one, and
 
 ```sh
 # a new config with only those networks (wgt client add's options pass through; add syncs by itself):
-bin/wrt-ctl mcnugget add dengar --exit frui-p --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
+bin/wrt-ctl mcnugget add dengar --exit frui-p --allowed-ips "192.168.101.0/24, 10.9.1.0/24"   # dengar is server 1
 # or an existing config: new keys with the narrower list, then sync:
-bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.8.0/24"
+bin/wgt-ctl dengar client rotate frui-p.mcnugget --allowed-ips "192.168.101.0/24, 10.9.1.0/24"
 bin/wrt-ctl mcnugget sync
 # put it in use (or the page's Start): the kill switch steps aside
 bin/wrt-ctl mcnugget use wg_dengar_fruip
@@ -319,7 +320,7 @@ for now, another WireGuard interface that takes the default route
 | uci `network.wr_lan`, `wr_lan6` | `sync` | the rules: what arrives from the LAN looks up table 2600 first (IPv4, IPv6) |
 | uci `network.wr_dns`, `wr_dns6`; `/usr/share/nftables.d/chain-pre/mangle_output/91-wrt-dns.nft` | `sync` | the router's own DNS: fw4 marks it (0x2600), and marked traffic looks up table 2600 first |
 | uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_tun_ok`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's two rules ahead of everything |
-| uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device network through a tunnel |
+| uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device networks through a tunnel |
 | `/etc/wrt/` | `sync`, `use`, `killswitch` | the tunnels' configs (mode 600) and descriptions, the one in use, the kill switch as chosen |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |

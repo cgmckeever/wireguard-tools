@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import List, Tuple
+from typing import Iterable, List, Tuple
 
 Options = List[Tuple[str, str]]
 
@@ -152,23 +152,38 @@ def tunnel_lines(name: str, desc: str, conf: str, table: str) -> List[str]:
 
 def tunnel_batch(tunnels: List[Tuple[str, str, str]], scripts: str) -> str:
     """The uci batch for a sync's tunnels (name, description, config), in name order as the
-    router lists its copies, and the device network's way in: ssh and ping into the router
-    through a tunnel (the first config's `# device-network:`), as wgt's devices reach each other.
-    Which of the router's own tunnels go is the box's (drop_tunnel): what it has now is live."""
+    router lists its copies, and the device networks' way in: ssh and ping into the router
+    through a tunnel, from every device network its configs' `# device-network:` lines name
+    (each server has its own, 10.9.S.0/24), as wgt's devices reach each other, so it works on
+    whichever server it's connected to. A config with none (a provider's) adds nothing; with
+    none at all there is no rule. Which of the router's own tunnels go is the box's
+    (drop_tunnel): what it has now is live."""
     table = router_constant(scripts, "TABLE")
     lines: List[str] = []
     ordered = sorted(tunnels, key=lambda t: t[0].encode())
     for name, desc, conf in ordered:
         lines += tunnel_lines(name, desc, conf, table)
-    net = next((m.group(1) for _, _, conf in ordered
-                for m in [re.search(r"^# device-network: (.*)$", conf, re.M)] if m), "")
+    nets = device_networks(conf for _, _, conf in ordered)
     for sec, proto, port in DEVNET:
         ref = f"firewall.{sec}"
         lines += _gone(ref, "rule")
-        if not net:
+        if not nets:
             continue
-        lines += [f"set {ref}=rule", f"set {ref}.name={_q(f'wrt: {proto} from the device network')}",
-                  f"set {ref}.src=wr_tun", f"set {ref}.src_ip={_q(net)}", f"set {ref}.proto={proto}"]
+        lines += [f"set {ref}=rule", f"set {ref}.name={_q(f'wrt: {proto} from the device networks')}",
+                  f"set {ref}.src=wr_tun"]
+        lines += [f"add_list {ref}.src_ip={_q(net)}" for net in nets]
+        lines.append(f"set {ref}.proto={proto}")
         lines.append(f"set {ref}.icmp_type=echo-request" if port == "-" else f"set {ref}.dest_port={port}")
         lines.append(f"set {ref}.target=ACCEPT")
     return "".join(x + "\n" for x in lines)
+
+
+def device_networks(confs: Iterable[str]) -> List[str]:
+    """Every network the configs' `# device-network:` lines name, once each, in order."""
+    found: List[str] = []
+    for conf in confs:
+        for m in re.finditer(r"^# device-network: *(.*?) *$", conf, re.M):
+            for net in re.split(r"[, ]+", m.group(1)):
+                if net and net not in found:
+                    found.append(net)
+    return found
