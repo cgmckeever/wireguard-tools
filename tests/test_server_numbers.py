@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import tarfile
 import time
+from pathlib import Path
 
 import pytest
 from conftest import KEYS  # noqa: F401  (make_ctx's answers)
@@ -309,17 +310,23 @@ def test_a_new_backup_restores_onto_its_own_number(make_ctx, tmp_path, monkeypat
     assert server_number_word(state) == "6"
 
 
-def test_a_backup_says_the_number_even_of_a_server_set_up_before_them(make_ctx, monkeypatch):
+def test_a_backup_says_the_number_even_of_a_server_set_up_before_them(make_ctx, tmp_path, monkeypatch):
+    """A backup only reads: an older server's live state is left byte for byte, and the
+    number word goes into the archive's copy alone. Restored, that copy reads as old-8."""
     ctx = make_ctx("basic", argv=["backup"])
+    live = Path(ctx.paths.state).read_bytes()
     assert not store.state_get(ctx.snap.state, "SERVER_NUMBER")
-    archived = []
 
-    def tar(args, check=True, **k):    # the state as it is when tar reads it
-        archived.append(store.read_text(ctx.paths.state))
-        open(args[2], "w").close()
+    def tar(args, check=True, **k):    # tar -czf <archive> -P <sources...>: the state as it is on disk
+        with tarfile.open(args[2], "w:gz") as t:
+            t.add(ctx.paths.state, arcname=ctx.paths.state)
         return 0, ""
     monkeypatch.setattr(ctx.runner, "run", tar)
-    backup.cmd_backup(ctx, [])
-    assert store.state_get(archived[0], "SERVER_NUMBER") == OLD_NUMBER
-    assert store.state_get(store.read_text(ctx.paths.state), "SERVER_NUMBER") == OLD_NUMBER
-    assert not backup.before_numbers(store.read_text(ctx.paths.state))
+    backup.cmd_backup(ctx, [str(tmp_path / "out")])
+    assert Path(ctx.paths.state).read_bytes() == live
+    archive = next(str(p) for p in (tmp_path / "out").iterdir() if p.name.endswith(".tar.gz"))
+    archived = backup._archive_state(archive, ctx.paths)
+    assert archived == store.state_set(live.decode(), "SERVER_NUMBER", OLD_NUMBER)
+    assert not backup.before_numbers(archived)
+    assert server_number_word(archived) == OLD_NUMBER and number_of(OLD_NUMBER) == 8
+    assert backup.check_archive(archive, ctx.paths) == [ctx.paths.state]

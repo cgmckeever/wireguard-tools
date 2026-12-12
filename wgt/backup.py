@@ -4,6 +4,7 @@ jumps and settings, and setting a new server up from it."""
 from __future__ import annotations
 
 import glob
+import io
 import ipaddress
 import os
 import re
@@ -175,6 +176,29 @@ def prune_archives(ctx: Ctx, dest_dir: str, short_host: str) -> None:
         ctx.out.info(f"pruned old archive: {stale}")
 
 
+def archive_state_number(archive: str, state_path: str, word: str) -> None:
+    """Write SERVER_NUMBER=<word> into the archive's copy of the state, leaving the live
+    file alone: the archive is read back and written again (whole, or not at all), every
+    other member as tar made it. Python's tarfile, so GNU tar and BSD tar alike."""
+    tmp = archive + ".tmp"
+    try:
+        with tarfile.open(archive, "r:gz") as src, tarfile.open(tmp, "w:gz", format=tarfile.GNU_FORMAT) as dst:
+            for m in src.getmembers():
+                data = src.extractfile(m) if m.isfile() else None
+                if data is not None and _member_path(m) == state_path:
+                    text = data.read().decode("utf-8", "surrogateescape")
+                    raw = store.state_set(text, SERVER_NUMBER_KEY, word).encode("utf-8", "surrogateescape")
+                    m.size, data = len(raw), io.BytesIO(raw)
+                dst.addfile(m, data)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, archive)
+    except (tarfile.TarError, OSError) as e:
+        for path in (tmp, archive):   # without its number, restore would refuse it as made before numbers
+            if os.path.exists(path):
+                os.remove(path)
+        raise WgtError(f"cannot write the server number into {archive} (removed; back up again): {e}") from None
+
+
 def cmd_backup(ctx: Ctx, words: List[str]) -> None:
     """Archive keys, configs, clients, jumps and state (mode 600: it holds
     private keys), then prune old archives and change copies."""
@@ -191,9 +215,10 @@ def cmd_backup(ctx: Ctx, words: List[str]) -> None:
         raise WgtError(f"nothing to back up: no {ctx.paths.state} (not set up here, or purged)")
     ops.take_lock(ctx)   # don't archive mid-change
     # The number goes in the archive, so a restore brings the server back on its own network.
-    # A server set up before numbers hasn't saved it yet (its next setup does): it is now.
-    if not store.state_get(ctx.snap.state, SERVER_NUMBER_KEY) and not ctx.runner.dry_run:
-        ops.state_set(ctx, SERVER_NUMBER_KEY, config.server_number_word(ctx.snap.state))
+    # A server set up before numbers hasn't saved it yet (its next setup does): only the
+    # archive's copy of the state gets it. A backup changes nothing on the server.
+    unsaved = "" if store.state_get(ctx.snap.state, SERVER_NUMBER_KEY) else \
+        config.server_number_word(ctx.snap.state)
     short_host = host.short_name(ctx.facts.hostname)
     archive = os.path.join(dest_dir, archive_name(short_host, time.strftime("%Y%m%d-%H%M%S")))
     ctx.runner.step(f"Back up {' '.join(sources)} to {archive}", f"rm {archive}")
@@ -208,6 +233,8 @@ def cmd_backup(ctx: Ctx, words: List[str]) -> None:
                 raise WgtError(f"tar failed (exit {rc}) writing {archive}")
             if rc == 1:
                 ctx.out.info("a file changed while it was archived (the history, as a watchdog wrote): kept as read")
+            if unsaved:
+                archive_state_number(archive, ctx.paths.state, unsaved)
         finally:
             os.umask(old_umask)
         os.chmod(archive, 0o600)

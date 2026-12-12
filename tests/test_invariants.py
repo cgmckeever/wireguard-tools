@@ -14,13 +14,14 @@ import os
 import re
 import shutil
 import signal
+from pathlib import Path
 
 import pytest
 from conftest import FIXTURES, temp_paths
 from fakehost import Died, Host, Kernel
 
-from wgt import checks, cli, devices, exits, host, ops, render, results, rules, server, store, system, ui, units
-from wgt.const import ALL_WATCHDOGS, EXIT_WATCHDOG
+from wgt import backup, checks, cli, devices, exits, host, ops, render, results, rules, server, store, system, ui, units
+from wgt.const import ALL_WATCHDOGS, EXIT_WATCHDOG, OLD_NUMBER
 from wgt.errors import WgtError
 from wgt.host import Facts
 
@@ -1021,6 +1022,34 @@ def test_backup_then_purge_then_restore_brings_the_same_server_back(world, monke
         assert store.read_text(path) == before[name], name
     assert world.problems() == []
 
+
+
+def test_an_older_servers_backup_leaves_it_alone_and_restores_on_8(world, monkeypatch):
+    """Through real tar: a server set up before numbers (no SERVER_NUMBER saved) backs up
+    without its live state changing; the archive says old-8, and a restore comes back on 8."""
+    world.run(["setup"])
+    state = store.read_text(world.paths.state)
+    with open(world.paths.state, "w") as f:
+        f.write(store.state_unset(state, "SERVER_NUMBER"))
+    live = Path(world.paths.state).read_bytes()
+    world.run(["backup"])
+    assert Path(world.paths.state).read_bytes() == live
+    archive = next(os.path.join(world.paths.backup_dir, f) for f in os.listdir(world.paths.backup_dir)
+                   if f.endswith(".tar.gz"))
+    assert os.stat(archive).st_mode & 0o777 == 0o600
+    members = backup.check_archive(archive, world.paths)
+    assert world.paths.client_db in members and world.paths.server_key in members
+    kept = os.path.join(world.tmp, "kept.tar.gz")
+    shutil.copy(archive, kept)
+    world.run(["rollback", "--purge"])
+
+    class Exec(Exception):
+        pass
+    monkeypatch.setattr(os, "execv", lambda path, args: (_ for _ in ()).throw(Exec()))
+    os.makedirs(world.paths.wg_dir, exist_ok=True)
+    with pytest.raises(Exec):
+        world.run(["restore", kept])
+    assert store.state_get(store.load(world.paths).state, "SERVER_NUMBER") == OLD_NUMBER
 
 def test_a_restore_stopped_after_extracting_leaves_none_of_the_old_hosts_state(world, monkeypatch):
     """The state goes in last, cleaned, in one write: stopped before it, the archive's
