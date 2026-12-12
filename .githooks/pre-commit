@@ -8,7 +8,7 @@
 # tests/, which hold .md the code reads; LICENSE*; anything under docs/). Then only
 # `git diff --cached --check` (whitespace errors) runs, not the suite: no code changed, and CI still
 # runs ./test.sh all on every push. Anything else, or anything that can't be read, runs the full suite.
-# A commit that touches nothing the shell tests test (SHELL_PATHS) runs ./test.sh quick: the suite
+# A commit that touches nothing the shell tests test (shell_touched) runs ./test.sh quick: the suite
 # without them (they are most of its time; CI runs them on every push). Anything that does, the
 # full ./test.sh all. WGT_HOOK_FULL=1 always runs the full suite.
 cd "$(git rev-parse --show-toplevel)" || exit 1

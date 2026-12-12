@@ -193,8 +193,10 @@ with these differences:
 - **Wi-Fi through Travelmate,** from the box's one `wifi.conf`: a station the router
   already has for a listed network is used as it is, Travelmate's own entries for
   anything else are switched off while the list is in charge, and `wifi remove all`
-  puts the router's own as they were (the rules: [Appliances](../README.md#in-the-store)).
-  `wifi add` and `wifi sync` ask first.
+  puts the router's own as they were (not after a `wifi edit` push: that brings them into
+  `wifi.conf` and deletes the router's entries, notes and all; the rules:
+  [Appliances](../README.md#in-the-store)). While the router has stations of its own,
+  `wifi add`, `wifi sync` and `wifi on`/`off` ask first.
 - **A page in LuCI,** Services > **Tunnel Puck**: status and on/off switches for the puck
   and each gateway ([The Tunnel Puck Page](#the-tunnel-puck-page-openwrt)).
 - **The same OpenWrt code as wrt:** packages, the clock, netifd's WireGuard and
@@ -229,8 +231,8 @@ Then in [1.2a](#12a-fill-in-the-settings) `SSH_LAN` is `root@<its LAN address>`.
 
 - **One command does the work:** `bin/tpk-ctl`, run on your computer from the
   checkout's top folder (as every command here is written). It ssh-es to the puck and the
-  gateway and runs `puck.sh` there, and on the gateway `wgt gateway`. `bin/tpk-ctl` with no arguments lists
-  its commands.
+  gateway and runs `puck.sh` there, and on the gateway `wgt gateway`. `bin/tpk-ctl` with no arguments, at a
+  terminal, opens a menu ([Commands](#commands)); `bin/tpk-ctl help` lists its commands.
 - **Each puck has a name, `<puck>`:** it's an appliance, and its settings live outside
   this repo, in `~/wg-tunnels/fleet/appliances/<puck>/puck/` (`$WG_CONFIG_HOME`, the
   folder wireguard-tools and wireguard-tunnels share): `puck.conf`, and one
@@ -379,12 +381,14 @@ any other host. It:
 
 To see the entry without changing anything: `bin/tpk-ctl ssh-config`.
 
-**OpenWrt:** `init` sets the hostname to the box's folder name, installs WireGuard, Travelmate and curl instead, then
-restarts the router's network once (its network daemon loads WireGuard only
-when it starts): the session pauses, and the router is back in about 30
+**OpenWrt:** `init` sets the hostname to the box's folder name and, with no uplink yet and a
+`wifi.conf`, first joins the list's first network (not a `!` one) so it can download; it
+installs WireGuard, Travelmate and curl instead, then, if netifd doesn't have WireGuard
+yet, restarts the router's network once (its network daemon loads WireGuard only when it
+starts): the session pauses, and the router is back in about 30
 seconds. No `reboot` is needed there.
 
-**Check:** `check` ends with `nothing on the puck clashes with tunnel-puck`. `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and on Debian/Pi `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
+**Check:** `check` says `nothing on the puck clashes with tunnel-puck` (then notes the box in its `README.md`). `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and on Debian/Pi `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
 **Healthy**, and `ssh SSH_CLOUDFLARE` opens a browser login once **[Browser]**,
 then a shell.
 
@@ -442,7 +446,8 @@ on the same gateway, and gives the jumps their ports and addresses
 then the machine at the other end: on the puck the link to `dengar` is `wgpk_dengar`
 and its jumps `wgpke_dengar` (egress), `wgpka_dengar` (egress + LAN), `wgpkl_dengar`
 (LAN only) and `wgpkp_dengar` (the puck's own LAN); on the gateway the link to `mom` is `wgpk_mom`. `bin/tpk-ctl gateway`
-lists them. A gateway's name is 9 characters at most, so they fit an interface name.
+lists them. A gateway's name is a-z and 0-9 (no `-`), 9 characters at most, so they fit an interface
+name; for a wgt server whose name doesn't fit, use a shorter one and set `WGT_SERVER`.
 
 The gateway's settings (each line of the file has a comment):
 
@@ -838,18 +843,22 @@ helps where a cable can't reach:
 
 ```sh
 bin/tpk-ctl wifi                              # what's saved, and what the puck is using (reads only)
-bin/tpk-ctl wifi add "<friend's network>"     # add their Wi-Fi (asks for the password; --open: none)
+bin/tpk-ctl wifi add "<friend's network>"     # first in wifi.conf, then pushed (asks for the password; --open: none)
+bin/tpk-ctl wifi edit                         # the list, numbered: enable, disable, delete, add; then push
 bin/tpk-ctl wifi remove all                   # back to ethernet only
 ```
 
-`remove` won't remove the network the puck is using right now, and nor will `remove
-all`: plug in ethernet first.
+`remove <name>` takes it off the puck and out of `wifi.conf`; `remove all`, the puck only
+(`wifi.conf` keeps the list for `wifi sync`). Neither removes the network the puck is
+using right now: plug in ethernet first.
 
 **Or keep a list:** several networks, most preferred first,
 in `~/wg-tunnels/fleet/appliances/<puck>/wifi.conf`, the box's list, one folder above
 `puck/` (wrt-ctl uses the same one)
 (`tpk-ctl` keeps it mode 600). One `name::password` per line: an empty
-password for an open network, otherwise 8 to 63 characters:
+password for an open network, otherwise 8 to 63 characters; a `!` before a line keeps it
+on the puck but never joined (`wifi on|off <name>` sets it), and a `captive=off` line turns
+Travelmate's portal handling off ([Appliances](../README.md#in-the-store)):
 
 ```sh
 cp appliances/wifi.conf.example ~/wg-tunnels/fleet/appliances/<puck>/wifi.conf   # or tpk-ctl new made it
@@ -935,8 +944,9 @@ one puck; `<puck>.<gateway>` for one gateway):
   the LAN it serves itself ([The Puck's Own LAN](#the-pucks-own-lan)).
 - **Off and on, nothing deleted:** `disable [<device>]`, `enable [<device>]`
   ([Turning Clients Off and On](#turning-clients-off-and-on)).
-- **Its Wi-Fi:** edit `wifi.conf` (and on OpenWrt `ap.conf`, what it broadcasts), then
-  `wifi sync` or `ap sync`; `wifi add <name>` (`--open` for no password)
+- **Its Wi-Fi:** `wifi edit` (a numbered list, then push), or edit `wifi.conf` (and on
+  OpenWrt `ap.conf`, what it broadcasts), then `wifi sync` or `ap sync`; `wifi add <name>`
+  (first in `wifi.conf`, then pushed; `--open` for no password)
   ([Appliances](../README.md#in-the-store)).
 - **A shell on it:** `ssh`, the first way that answers (its LAN, a gateway's link, or
   Cloudflare).
@@ -1129,19 +1139,20 @@ asks):
 | `ssh-config` | the `~/.ssh/config` entry for `SSH_CLOUDFLARE`, printed |
 | `ssh-config install` | every puck's entry into your ssh config (its own file, plus one `Include` line); not needed by `tpk-ctl` itself |
 | `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH); then notes what it found in the box's `README.md` block |
-| `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: its hostname set to its folder's name, as stored (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; WireGuard, Travelmate and curl, then the network restarts once) |
-| `port [wan\|lan]` | the ethernet ports: which they are; on OpenWrt, one port: the uplink or the LAN (asks first); two ports: the wan port the uplink or a second LAN port ([4.1](#41-network-connectivity-computer)) |
+| `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: its hostname set to its folder's name, as stored (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; with no uplink yet, `wifi.conf`'s first network joined; WireGuard, Travelmate and curl, then the network restarts once if netifd hasn't WireGuard yet) |
+| `port [wan\|lan]` | the ethernet ports: which they are; on OpenWrt, one port: the uplink or the LAN (`wan` asks first); two ports: the wan port the uplink or a second LAN port ([4.1](#41-network-connectivity-computer)) |
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
 | `link` | one gateway. The gateway picks a free subnet (apart from the puck's other links) and port the first time. The puck: WireGuard, IP forwarding, a retry at boot, its key, and a hook that moves the exit rules when the network changes. The gateway: its key, its end of the link (`wgpk_<puck>`), `PUCK_PORT/udp` in ufw if active, and with `tpk` the routing and kill switch for `CLIENT_IPS`. Then the puck's end (`wgpk_<gateway>`) |
 | `exit` | one gateway. `tpk`: the DNS resolver (unbound) on the puck. `wgt`: the reverse tunnel(s) on the puck (`wgpke_<gateway>`, and `wgpka_<gateway>`, `wgpkl_<gateway>`, `wgpkp_<gateway>` when on), piped into `wgt jump add` on the gateway; the LAN-only jump's routes set to the link's `10.100.n.0/24`, the puck-LAN jump's to its map |
-| `all` | `link` and `exit` for each gateway (or the one named), then `wifi sync` (only with a `wifi.conf`), `test` |
+| `all` | `link` and `exit` for each gateway (or the one named), then `wifi sync` (only with a `wifi.conf` that lists networks), `test` |
 | `client <device> ([--egress] [--lan] \| --puck) [--allowed-ips <cidrs>]` | `wgt`, one gateway: a config for the device: the internet (no flags, `--egress`), the internet and the LAN (`--egress --lan`: `JUMP_LAN`), the LAN only (`--lan`: `JUMP_LANONLY`), or the puck's own LAN only (`--puck`: `JUMP_PUCKLAN`) ([2.2](#22-device-configs)). `--allowed-ips`: only those networks into the tunnel, the rest from where the device is ([split tunnel](#the-pucks-own-lan)); a config that exists already keeps its own (`wgt-ctl <gateway> client rotate … --allowed-ips`) |
 | `mode [--egress [--lan]] [<interface>]` | one gateway, every client: the internet only, or the friend's LAN too (default `wgpk_<gateway>` or `wgpke_<gateway>`); no flags: show it. `--lan` alone is per device (`client --lan`) |
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
-| `status` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs |
-| `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only; `add` asks for the password, `--open` for none; `remove` refuses the uplink, `all` too) |
+| `status [--watch\|--alert [<seconds>]]` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs; `--watch`: redrawn every 5 seconds (or `<seconds>`), `--alert`: the same with a bell when a client connects |
+| `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only). `add` puts it first in `wifi.conf` (asks for the password, `--open` for none), then syncs; `on`/`off` take away or add the `!` before its line, then sync; `remove <name>`: off the puck and out of `wifi.conf`, `remove all`: the puck only (the list stays for `wifi sync`); `remove` refuses the uplink, `all` too |
+| `wifi edit` | one numbered list, `wifi.conf` and what the puck has (its own networks join it): enable, disable, delete, a new password, add; then push (saves `wifi.conf` and makes the puck exactly that list; asks first, `TPK_YES` doesn't answer it), save only, or quit |
 | `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
 | `dns [on\|off]` | OpenWrt: **Puck DNS**, for devices using the puck's internet (egress and egress + LAN jumps). **on** (the default): the puck answers their DNS itself (its resolver, dnsmasq, from the network's DNS), so they work on a network that blocks outside DNS (hotels, some guest Wi-Fi); the network then sees which names are looked up, as it would for any device there. **off**: their DNS goes out as the device asked (its config's `DNS`, 1.1.1.1). Kept through reboots; the jumps that are up move at once. LAN-only jumps get the gateway's internet, and DNS, either way. A Pi puck: always off. No argument shows which |
@@ -1158,7 +1169,8 @@ Environment variables:
 | Variable | Does |
 |---|---|
 | `TPK_DRY_RUN=1` | shows what would run, and changes nothing |
-| `TPK_YES=1` | answers yes to "This changes the gateway ... Continue?" |
+| `TPK_YES=1` | answers every question yes (the gateway's "This changes the gateway ... Continue?", `shutdown`, `port wan`, `lan`, the Wi-Fi takeover), except `wifi edit`'s |
+| `WGT_NO_MENU=1` | `tpk-ctl` with no arguments prints the help instead of opening the menu |
 | `TPK_RENEW=1` | with `exit`: makes new jump keys |
 | `TPK_TAKEOVER=1` | with `exit`: lets this puck take over a jump code the gateway already uses for something else (normally refused, since `wgt jump add` would repoint it and `undo` would delete it) |
 | `TPK_PUCK=<name>` | the puck to offer as the default when it asks; with no terminal to ask on, the puck it uses |
@@ -1241,9 +1253,9 @@ the gateway through a pipe.
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
 | `/etc/tunnel-puck/dns` | `dns`; the page's button | Puck DNS: `off`, the jumps' devices' DNS goes out as asked; none (or `on`), the puck answers it (a port 53 redirect in each internet jump's rules, `d_<interface>` in `inet tunnel_puck`). `undo` takes it away |
 | `/usr/local/sbin/tunnel-puck-gateway`, `/etc/tunnel-puck/off/<gateway>` | `link`, `exit`; the page's buttons | one gateway's link, or only its clients (its jumps), switched off and kept off through reboots; the service, the hotplug hook, `link`, `exit` and `mode` leave those down. `gateway remove` drops its file, `undo` all of it |
-| uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync` | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
+| uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync`, `init` (with no uplink yet) | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
-| `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` |
+| `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` (a `wifi edit` push deletes them, with those entries) |
 | uci `network.owrt_wan`, `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the box's LAN address, only when asked; `undo` leaves it |

@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if [ "${1:-}" = hooks ]; then
     git config core.hooksPath .githooks
-    echo "pre-commit hook on: each commit runs ./test.sh all first"
+    echo "pre-commit hook on: each commit runs ./test.sh all first (quick, or a whitespace check, when it can)"
     exit 0
 fi
 RUFF=0.17.4     # also in pyproject.toml (CI runs this script, so it uses this pin)

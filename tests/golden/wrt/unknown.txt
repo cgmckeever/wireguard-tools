@@ -4,12 +4,12 @@ $ wrt-ctl r1 bogus
 --- stdout
 wrt-ctl: send an OpenWrt router's LAN through your WireGuard servers.
 
-Run it with no arguments for a menu. Or give the router (leave it out when there's only one)
+Run it with no arguments at a terminal for a menu. Or give the router (leave it out when there's only one)
 and what to do:
 
 Everyday
   wrt-ctl <router> status              the tunnels, the one in use, the kill switch, the uplink
-  wrt-ctl <router> status --watch      the same, redrawn every 5 seconds (Ctrl-C stops)
+  wrt-ctl <router> status --watch [<s>]   the same, redrawn every 5 seconds or <s> (Ctrl-C stops)
   wrt-ctl <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
   wrt-ctl <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
 
@@ -17,7 +17,8 @@ Wi-Fi it joins (fleet/appliances/<router>/wifi.conf)
   wrt-ctl <router> wifi edit           the list: add, enable, disable, delete, then push to the router
   wrt-ctl <router> wifi                its saved networks, and the uplink now
   wrt-ctl <router> wifi sync           push wifi.conf to the router as it is
-  wrt-ctl <router> wifi add <name>     add one (asks for the password; --open: none)
+  wrt-ctl <router> wifi add <name>     put one first in wifi.conf (asks for the password; --open:
+                                    none), then push
   wrt-ctl <router> wifi on|off <name>  enable or disable one (off: kept, never joined), then push
   wrt-ctl <router> wifi remove <name>  off the router and out of wifi.conf (all: the router goes to
                                     ethernet only; wifi.conf keeps the list)
@@ -41,22 +42,26 @@ The router
   wrt-ctl <router> log tail            follow its log live (Ctrl-C stops)
   wrt-ctl <router> settings            apply router.conf's settings (web page, Wi-Fi scanning,
                                     WireGuard watchdog, the log kept on flash)
-  wrt-ctl <router> https on|off        the web page over HTTPS, or plain HTTP (quicker on a small box)
-  wrt-ctl <router> port lan|wan        the ethernet port: the LAN or the uplink (asks first)
+  wrt-ctl <router> https [on|off]      the web page over HTTPS, or plain HTTP (quicker on a small
+                                    box); no word: which it is
+  wrt-ctl <router> port [lan|wan]      the ethernet port: the LAN or the uplink (wan on a one-port
+                                    box asks first); no word: which it is
   wrt-ctl <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
   wrt-ctl <router> ssh [<command>]     a shell on it, or one command
   wrt-ctl <router> reboot              restart it
 
 Set up, take down
-  wrt-ctl new <router> <address> [--wifi]   its settings file (and a Wi-Fi list), to fill in
+  wrt-ctl new <router> [<address>] [--wifi]   its settings file (and a Wi-Fi list), to fill in
   wrt-ctl <router> init                hostname, packages, router.conf's settings
-  wrt-ctl <router> undo                take wrt off it (tunnels, kill switch, web page); settings stay
+  wrt-ctl <router> undo                take wrt off it (tunnels, kill switch, web page; asks first);
+                                    settings stay
 
 Notes
   A full tunnel turns the kill switch on; a split one (only some networks) holds it off.
   sync and remove refuse to leave the router with no tunnels unless you add --allow-empty.
 
-For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what
+For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes (not wifi edit's question);
+WGT_NO_MENU=1 keeps the menu shut; WRT_DRY_RUN=1 shows what
 would run and changes nothing.
 configured routers: r1
 --- stderr

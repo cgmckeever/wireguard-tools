@@ -12,8 +12,9 @@ The reference parts of [README.md](../README.md): read when you need them, not t
 
 All optional. They're saved in `/etc/wireguard/wg-tools.state`, so re-runs and
 `wgt client` commands reuse them. Each can also be set as an environment variable
-(flag > env > saved > default). Only `wgt setup` and `wgt restore` take them
-(and `wgt client` takes `--allowed-ips`); other commands refuse them.
+(flag > env > saved > default), except `--location` and `--server-number`, which are
+flags only. Only `wgt setup` and `wgt restore` take the settings (and `wgt client` takes
+`--allowed-ips`); other commands refuse them.
 
 | Flag | Env | Default | What it sets |
 |------|-----|---------|--------------|
@@ -24,7 +25,7 @@ All optional. They're saved in `/etc/wireguard/wg-tools.state`, so re-runs and
 | `--dns <ip>` | `WG_DNS` | `1.1.1.1` | DNS server given to devices |
 | `--allowed-ips <cidrs>` | `CLIENT_ALLOWED_IPS` | `0.0.0.0/0, ::/0` (all traffic) | which traffic a device sends through the tunnel, for new configs (or per config with `add`/`rotate`). Use your subnets (`"10.4.5.0/24, fd…::/64"`) to send only VPN traffic ([split tunnels](../README.md#split-tunnels)) |
 | `--subnet <cidr>` | `WG_SUBNET` | random `10.<200-255>.<200-255>.0/24` | devices' IPv4 network, /16 to /30 (server is `.1`) |
-| `--server-number <n>` | `SERVER_NUMBER` | asked on a first setup (`254` offered); none unattended | the server's number, 1-254: its device network is `10.9.<n>.0/24`, itself `10.9.<n>.1` ([server numbers](../README.md#server-numbers)). Given once: a first setup, or a server with none; `wgt number <n>` changes it |
+| `--server-number <n>` | | asked on a first setup (`254` offered); none unattended | the server's number, 1-254: its device network is `10.9.<n>.0/24`, itself `10.9.<n>.1` ([server numbers](../README.md#server-numbers)). Given once: a first setup, or a server with none; `wgt number <n>` changes it |
 | `--subnet6 <cidr>` | `WG_SUBNET6` | random `fd…::/64` | devices' IPv6 network; `off` disables IPv6 for devices |
 | `--mtu <bytes>` | `WG_MTU` | `1280` | tunnel MTU for server and devices (1280 minimum, at most `--warp-mtu`) |
 | `--history-months <n>` | `HISTORY_MONTHS` | `12` | how many months of [history](../README.md#history-what-changed-when-and-who-did-it) to keep, 1 to 120 |
@@ -56,13 +57,13 @@ without it leave the server with no number. `wgt-ctl init` always passes one.
 
 Each run lists the settings and where each came from (flag, env, entered,
 saved, default, detected, random), shows what changed since the last setup,
-and asks `Continue? [Y/n]` before changing anything. `--yes` skips the
+and asks `Continue?` (`1) yes`, `2) no`; Enter takes yes) before changing anything. `--yes` skips the
 step-by-step prompts but not this final question in a terminal. With no terminal
 (a script), setup needs `--yes` and doesn't ask; `--dry-run` shows the settings
 without asking, then each change it would make.
 
 If the server name (`--name`) differs from the machine's hostname, setup then
-asks `Update hostname <current> to <name>? [Y/n]`. Yes sets it with
+asks `Update hostname <current> to <name>?` (`1) yes`, `2) no`; Enter takes yes). Yes sets it with
 `hostnamectl` (keeping any domain part), updates `/etc/hosts`, and stops
 cloud-init from restoring the old name at boot; `wgt rollback` puts all three
 back (the name only if nobody renamed the host since). It only asks in a terminal

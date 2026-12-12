@@ -6,18 +6,19 @@ tpk-ctl: run a tunnel-puck from your computer. A puck sits on a friend's network
 WireGuard servers (its gateways) send your devices' traffic out through it, so they appear
 to be there.
 
-Run it with no arguments for a menu. Or give the puck (leave it out when there's only one)
+Run it with no arguments at a terminal for a menu (or tpk-ctl menu). Or give the puck (leave it out when there's only one)
 and what to do. <puck>.<gateway> names one of its gateways; leave the gateway out when it
 serves only one.
 
 Everyday
   tpk-ctl <puck> status                 the puck, and each gateway's link, jumps and clients
-  tpk-ctl <puck> status --watch         the same, redrawn every 5 seconds (--alert: and a bell
-                                        when a client connects)
+  tpk-ctl <puck> status --watch|--alert [<s>]   the same, redrawn every 5 seconds or <s>
+                                        (--alert: with a bell when a client connects)
   tpk-ctl <puck> test                   PASS/FAIL: the puck, then each gateway
   tpk-ctl <puck>.<gateway> client <device>   a config for a device, through the puck to the
                                         internet; --egress --lan: and the friend's LAN; --lan:
-                                        the friend's LAN only; --puck: the puck's own LAN only
+                                        the friend's LAN only; --puck: the puck's own LAN only;
+                                        --allowed-ips <cidrs>: only those through the tunnel
   tpk-ctl <puck> disable [<device>]     turn off the puck's clients (or one device's); links,
                                         keys and configs stay
   tpk-ctl <puck> enable [<device>]      let back in what disable turned off
@@ -26,7 +27,8 @@ Wi-Fi it joins (fleet/appliances/<puck>/wifi.conf)
   tpk-ctl <puck> wifi edit              the list: add, enable, disable, delete, then push to the puck
   tpk-ctl <puck> wifi                   its saved networks, and the uplink now
   tpk-ctl <puck> wifi sync              push wifi.conf to the puck as it is
-  tpk-ctl <puck> wifi add <name>        add one (asks for the password; --open: none)
+  tpk-ctl <puck> wifi add <name>        put one first in wifi.conf (asks for the password;
+                                        --open: none), then push
   tpk-ctl <puck> wifi on|off <name>     enable or disable one (off: kept, never joined), then push
   tpk-ctl <puck> wifi remove <name>     off the puck and out of wifi.conf (all: the puck goes to
                                         ethernet only; wifi.conf keeps the list)
@@ -69,9 +71,9 @@ Notes
   through each gateway's link, then SSH_CLOUDFLARE (for when the links are down).
   Anything that changes a gateway asks first.
 
-For scripts: TPK_PUCK=<puck> and TPK_GATEWAY=<gateway> pick them; TPK_YES=1 answers yes (only
-once the person has agreed to these changes on that gateway); TPK_DRY_RUN=1 shows what would
-run and changes nothing.
+For scripts: TPK_PUCK=<puck> and TPK_GATEWAY=<gateway> pick them; TPK_YES=1 answers every
+question yes except wifi edit's (only once the person has agreed to these changes);
+WGT_NO_MENU=1 keeps the menu shut; TPK_DRY_RUN=1 shows what would run and changes nothing.
 
 configured pucks: home mom 
 --- stderr

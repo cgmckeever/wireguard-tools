@@ -1,8 +1,9 @@
 """wgt-ctl: run your WireGuard servers (the ones listed in ~/wg-tunnels/fleet/servers/) from
 this machine.
 
-Run it with no arguments for a menu. Or give the server (a name, its number in the list, or
-all) and what to do; leave the server out and it asks.
+Run it with no arguments at a terminal for a menu (or wgt-ctl menu; WGT_NO_MENU=1 keeps it
+shut). Or give the server (a name, its number in the list, or all) and what to do; leave
+the server out and it asks.
 
 Everyday
   wgt-ctl SERVER summary                at a glance: the server, its clients and jumps
@@ -29,7 +30,8 @@ The server
   wgt-ctl SERVER branch <b>             switch its checkout to another branch
   wgt-ctl SERVER number [<n>]           its number: its devices' network is 10.9.<n>.0/24 (kept
                                         in ~/wg-tunnels/fleet/server-list.json)
-  wgt-ctl SERVER <any wgt command>      run it there (the commands: README.md, "Server management")
+  wgt-ctl SERVER <wgt command>          run it there, any but gateway (tpk-ctl's); the commands:
+                                        README.md, "Server management"
 
 Every server
   wgt-ctl list                          each server's number and commit (asks each)

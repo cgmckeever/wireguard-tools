@@ -39,6 +39,7 @@ fleet/appliances/glmini1/
   ap.conf              OpenWrt: the Wi-Fi it broadcasts (its access points)
   puck/                it's a puck: puck.conf, gateways/<gateway>.conf (tpk-ctl)
   router/              it's a router: router.conf, backups/ (wrt-ctl)
+  log/                 wrt-ctl log: the box's log as fetched, the newest LOG_KEEP
 ```
 
 - **One name per box:** the folder's name is the puck's name for `tpk-ctl` and the
@@ -54,7 +55,11 @@ fleet/appliances/glmini1/
   - **Only the list is joined:** on OpenWrt, a station the router already has for a
     listed network is used as it is; Travelmate's own entries for anything else are
     switched off while the list is in charge (how each was is noted in
-    `/etc/owrt/`), and `wifi remove all` puts them back.
+    `/etc/owrt/`), and `wifi remove all` puts them back. The first time, while the router
+    has stations of its own, `wifi sync`, `add` and `on`/`off` name them and ask first
+    (`WRT_YES=1`/`TPK_YES=1`: yes). A `wifi edit` push is different: the router's own
+    networks join `wifi.conf` and its own entries go, notes too, so after one there's
+    nothing for `wifi remove all` to put back.
   - **Refused:** a list with no networks (an unedited example would take every network
     off the box: `wifi remove all` is how to mean that), and removing the network
     that's the uplink right now (`all` too: plug in ethernet first). The examples'
@@ -77,8 +82,10 @@ fleet/appliances/glmini1/
     neither changes). Deleting it in `wifi edit`, or the line by hand, and syncing does the
     same. `wifi remove all` is the box only: it goes to ethernet, and `wifi.conf` keeps the
     list (and its passwords) for `wifi sync` to put back.
-  - **`wifi add <name>`** asks for the password (or reads one line of stdin); an open
-    network takes `--open`, so an empty or missing answer is never taken for one.
+  - **`wifi add <name>`** puts it first in `wifi.conf` (a line it had is replaced), then
+    syncs: the box and the list stay the same. It asks for the password (or reads one line
+    of stdin); an open network takes `--open`, so an empty or missing answer is never taken
+    for one.
   - **Passwords** go to the box over ssh's stdin, and into uci through `uci batch`'s
     stdin, never on a command line; a quote in one works.
 - **What it broadcasts (OpenWrt):** `ap.conf`, the same kind of lines (the example is
@@ -97,7 +104,7 @@ fleet/appliances/glmini1/
     its on/off changes, noted in `/etc/owrt/aps-was`; taking its name off the list puts
     it back as it was). One with a name that isn't listed is left alone.
 - **The README:** yours to write in. `tpk-ctl check` and `wrt-ctl check` keep one
-  block at its end, marked by a comment, with what they found: the model, the OS, on
+  marked block (notes you write after it are kept too) with what they found: the model, the OS, on
   OpenWrt the ethernet ports, its roles, and when. The first `check` makes the README
   if there's none. The rest of the file is never touched. Nothing reads the block to
   decide anything: the tools ask the box each time.
@@ -128,4 +135,5 @@ appliances/
 ```
 
 Another router OS would be `routers/<os>/`, beside `openwrt/`. The Python is in
-`wgt/tpk/` and `wgt/wrt/`; the launchers are `bin/tpk-ctl` and `bin/wrt-ctl`.
+`wgt/tpk/` and `wgt/wrt/`, and what both share in `wgt/ctl/` (`applctl.py`, `applwifi.py`,
+`appliance.py`, `home.py`, `menu.py`); the launchers are `bin/tpk-ctl` and `bin/wrt-ctl`.

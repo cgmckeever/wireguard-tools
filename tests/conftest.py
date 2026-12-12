@@ -113,7 +113,7 @@ def make_ctx(tmp_path):
 # The tests that run the OpenWrt, puck and gateway scripts against the fakes (tests/openwrt/):
 # most of the suite's time, each fake call being a new process. Marked "shell": ./test.sh quick
 # leaves them out, and the pre-commit hook runs them only when a commit touches what they test
-# (.githooks/pre-commit, SHELL_PATHS: keep the two in step).
+# (.githooks/pre-commit, shell_touched: keep the two in step).
 SHELL_TESTS = ("test_openwrt_shell.py", "test_wifi_golden.py", "test_router_golden.py", "test_puck_shell.py",
                "test_exit_golden.py", "test_gateway_shell.py")
 

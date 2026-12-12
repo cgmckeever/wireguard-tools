@@ -21,12 +21,14 @@ wgt/                      the package (Python 3.8+, standard library only)
                           terminal (menu.py; wgt-ctl's items: ctlmenu.py, tpk's: tpk/menu.py, wrt's: wrt/menu.py),
                           init (newserver.py), backup, remove and move (rebuild.py), numbers across servers (fleet_cmds.py; fleet.py is its pure part: fleet/device-list.json, servernums.py the servers' own: fleet/server-list.json,
                           no ssh, no files), jump files (jumpfiles.py), ~/wg-tunnels and client config
-                          delivery (tunnels.py; plan() is its pure part)
+                          delivery (tunnels.py; plan() is its pure part), the README-tools.md templates home.py
+                          writes into the store (readmes/)
   tpk/                    tpk-ctl, tunnel-puck from your own machine: its names, the store's paths and ids.sh's numbers (core.py, which
                           re-exports ctl/applctl.py's shared pieces for its modules),
                           the run's state and settings checks (session.py), reaching the puck and gateways (reach.py:
                           a gateway runs its checkout's `wgt gateway <step>` with only the settings on stdin),
-                          the commands (gateway_cmds.py, puck_cmds.py, status.py). Pinned by tests/test_tpk_parity.py.
+                          the commands (gateway_cmds.py, puck_cmds.py, status.py), main and dispatch (__init__.py)
+                          and its help (usage.txt). Pinned by tests/test_tpk_parity.py.
                           What runs on the puck stays shell (appliances/tunnel-puck/scripts/): ids.sh, the one
                           home of a link's names and numbers (tpk-ctl and `wgt gateway` ask it with sh); puck.sh's steps, on
                           puck-lib.sh (shared) and one target per OS, puck-<target>.sh (the functions puck-lib.sh
@@ -72,6 +74,7 @@ wgt/                      the package (Python 3.8+, standard library only)
   logview.py              history --follow (tail -F) and log/history --step (the full-screen walk back)
 bin/wgt, bin/wgt-ctl, bin/tpk-ctl, bin/wrt-ctl      launchers (put the checkout on sys.path and call main)
 templates/                client config and systemd unit templates
+docs/                     reference.md: the reference parts of README.md (settings, prompts, what setup does)
 appliances/               hardware you own and place (fleet/appliances/ in the store), by role:
   tunnel-puck/            the puck role (a Pi or an OpenWrt router): README, examples/, scripts/
   routers/openwrt/        an OpenWrt router: wrt's scripts (router.sh, the wrt helper, luci/), and
@@ -187,12 +190,12 @@ depend on the routing rules and the config list.
 ## Tests
 
 ```bash
-./test.sh                  # all tests (first run sets up .venv with pytest, ruff, mypy); CI runs them on push
+./test.sh                  # all tests (first run sets up .venv with pytest, ruff, mypy); CI runs ./test.sh all on push and pull request
 ./test.sh -k exit          # just the tests matching "exit" (any pytest option works)
 ./test.sh lint             # ruff and mypy (settings in pyproject.toml)
-./test.sh all              # lint, then the tests in parallel (WGT_JOBS=<n> processes, default the CPUs; 1: one)
+./test.sh all              # lint, then the tests in parallel (WGT_JOBS=<n> processes, default the CPUs up to 8; 1: one)
 ./test.sh quick            # the same without the shell tests (marked shell): the hook's run when no box script changed
-./test.sh hooks            # once per clone: each commit runs ./test.sh all first (output only on failure)
+./test.sh hooks            # once per clone: each commit runs ./test.sh all, or quick or a whitespace check when it can (below)
 tools/render-diff.sh       # read-only: what this checkout would render differently on each server
 tools/trial.sh --staging <name> <jump.conf>   # on a staging server: the full cycle, back to clean (a jump in Paris)
 tools/canary-timing.sh --staging <name>       # on a staging server: the watchdogs under real timing
@@ -208,6 +211,10 @@ tools/canary-timing.sh --staging <name>       # on a staging server: the watchdo
   ```bash
   UPDATE_GOLDEN=1 ./test.sh -k golden && git diff tests/golden
   ```
+
+  The tpk-ctl and wrt-ctl scenario goldens (`tests/golden/tpk/`, `wrt/`: each command's
+  output, its ssh calls and the files it wrote) are rewritten with
+  `TPK_RECORD=1 ./test.sh -k scenario`; read the diff the same way.
 
 - **Fixture keys are fake** and look it (`FAKE0001xxx…FAKE=`), so nothing in
   the repo can be mistaken for a real key. New fixtures should do the same.

@@ -44,6 +44,7 @@ WG_WATCHDOG="5"                # minutes between runs of OpenWrt's WireGuard wat
 LOG_KB="128"                   # the log kept on flash across reboots, at most (16-4096 KB; never over a
                                # quarter of the free flash), or off: memory only
 LOG_KEEP="10"                  # wrt-ctl log: how many fetched logs fleet/appliances/<router>/log/ keeps
+                               # (1-100; this computer's, never sent to the box)
 '''
 
 # router.conf's own settings for the box: name -> (default, what it takes, the value sent or "").

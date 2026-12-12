@@ -159,7 +159,8 @@ Then follow steps 2, 4 and 5 above, as `wgt client add phone` and `wgt summary`.
 - Setup is safe to re-run, and files are backed up before they change (not
   `wg-tools.state`). `wgt` commands that change a server take **`--dry-run`**
   (show what would change, change nothing) and **`--yes`** (`-y`, skip the step-by-step prompts).
-  `wgt-ctl`'s own commands, such as `move` and `remove`, have no dry run.
+  `wgt-ctl`'s own `move`, `remove`, `forget` and `jump-add` have no dry run (`number`,
+  `all device rename` and `init -- --dry-run` do).
 - **Scripts and AI agents (no terminal):** nothing waits on a prompt. With no
   terminal, `wgt setup` needs `--yes` and doesn't ask; run it with `--dry-run`
   first to see what it would change. From `wgt-ctl`, always name the server;
@@ -831,12 +832,13 @@ one, so your servers' subnets don't overlap as long as all of them are reachable
 what to do, from numbered lists; picking a config asks that server for its list. Each
 choice shows the command it stands for, so you can type it next time. Piped or in a
 script, `wgt-ctl` with no arguments lists the servers as before (`wgt-ctl list` always does).
+`wgt-ctl menu` opens the menu on purpose; `WGT_NO_MENU=1` keeps it shut.
 
 Most commands have the shape **`wgt-ctl SERVER COMMAND [arguments]`**.
 `SERVER` is a server's name, its number in the list, or `all`.
 A few commands aren't about one server and take no `SERVER` (last group below).
 
-**One server: `wgt-ctl SERVER COMMAND`.** Any `wgt` command runs on that server,
+**One server: `wgt-ctl SERVER COMMAND`.** Any `wgt` command but `gateway` (tpk-ctl's) runs on that server,
 exactly as if you'd typed it there (flags too: `wgt-ctl boba setup --dry-run`):
 
 ```bash
@@ -882,7 +884,7 @@ already another device.
 **No server.** Overviews of every server, and adding a new one:
 
 ```bash
-wgt-ctl [list]                         # the servers: branch@commit (or unreachable), number, jump files in carriers/
+wgt-ctl list                           # the servers: branch@commit (or unreachable), number, jump files in carriers/
 wgt-ctl summary                        # every server at a glance (wgt summary on each, one block each)
 wgt-ctl clients                        # every config on every server: device, exit, static address, last handshake, traffic
 wgt-ctl devices                        # each device's number and servers, with warnings (below)
@@ -898,7 +900,7 @@ list; `wgt-ctl summary` with no server is the overview of all of them.
 `wgt-ctl device ...` and `wgt-ctl client ...` (singular) are the `wgt` commands,
 so they pick a server first. Because
 these words come first, a server can't be named `init`, `clients`, `devices`,
-`summary`, `all`, `help`, `list` or any command's name; a name is up to 32 of `A-Za-z0-9_-`, starting
+`summary`, `all`, `help`, `list`, `menu` or any command's name; a name is up to 32 of `A-Za-z0-9_-`, starting
 with a letter.
 
 ### Static addresses across servers
@@ -976,7 +978,8 @@ jump files are still in it (those stay), and leaves its client configs in
 into `devices/<device>/config/` after any command through it that can change them:
 `client add`, `rotate`, `rename` and `remove`; the `client` list and its action
 menu; `device rename` (on one server or `all`); `jump add` and `jump-add` (a
-jump's label is in its configs); and `setup`, `restore`, `init` and `move`, which
+jump's label is in its configs); `jump routes <code> <cidrs>` (their `# exit:` line);
+`number` (their `# device-network:` line); and `setup`, `restore`, `init` and `move`, which
 rewrite every config. `wgt-ctl <server> sync` (or `all sync`) does it on demand:
 after a copy that failed or was interrupted, or after `wgt setup` run on the server
 itself (sync before the next client change there, since after `--name` a rotated

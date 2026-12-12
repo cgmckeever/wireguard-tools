@@ -27,12 +27,12 @@ from .status import killswitch_words, status_text
 def usage() -> str:
     return f"""{PROG}: send an OpenWrt router's LAN through your WireGuard servers.
 
-Run it with no arguments for a menu. Or give the router (leave it out when there's only one)
+Run it with no arguments at a terminal for a menu. Or give the router (leave it out when there's only one)
 and what to do:
 
 Everyday
   {PROG} <router> status              the tunnels, the one in use, the kill switch, the uplink
-  {PROG} <router> status --watch      the same, redrawn every 5 seconds (Ctrl-C stops)
+  {PROG} <router> status --watch [<s>]   the same, redrawn every 5 seconds or <s> (Ctrl-C stops)
   {PROG} <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
   {PROG} <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
 
@@ -40,7 +40,8 @@ Wi-Fi it joins (fleet/appliances/<router>/wifi.conf)
   {PROG} <router> wifi edit           the list: add, enable, disable, delete, then push to the router
   {PROG} <router> wifi                its saved networks, and the uplink now
   {PROG} <router> wifi sync           push wifi.conf to the router as it is
-  {PROG} <router> wifi add <name>     add one (asks for the password; --open: none)
+  {PROG} <router> wifi add <name>     put one first in wifi.conf (asks for the password; --open:
+                                    none), then push
   {PROG} <router> wifi on|off <name>  enable or disable one (off: kept, never joined), then push
   {PROG} <router> wifi remove <name>  off the router and out of wifi.conf (all: the router goes to
                                     ethernet only; wifi.conf keeps the list)
@@ -64,22 +65,26 @@ The router
   {PROG} <router> log tail            follow its log live (Ctrl-C stops)
   {PROG} <router> settings            apply router.conf's settings (web page, Wi-Fi scanning,
                                     WireGuard watchdog, the log kept on flash)
-  {PROG} <router> https on|off        the web page over HTTPS, or plain HTTP (quicker on a small box)
-  {PROG} <router> port lan|wan        the ethernet port: the LAN or the uplink (asks first)
+  {PROG} <router> https [on|off]      the web page over HTTPS, or plain HTTP (quicker on a small
+                                    box); no word: which it is
+  {PROG} <router> port [lan|wan]      the ethernet port: the LAN or the uplink (wan on a one-port
+                                    box asks first); no word: which it is
   {PROG} <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
   {PROG} <router> ssh [<command>]     a shell on it, or one command
   {PROG} <router> reboot              restart it
 
 Set up, take down
-  {PROG} new <router> <address> [--wifi]   its settings file (and a Wi-Fi list), to fill in
+  {PROG} new <router> [<address>] [--wifi]   its settings file (and a Wi-Fi list), to fill in
   {PROG} <router> init                hostname, packages, router.conf's settings
-  {PROG} <router> undo                take wrt off it (tunnels, kill switch, web page); settings stay
+  {PROG} <router> undo                take wrt off it (tunnels, kill switch, web page; asks first);
+                                    settings stay
 
 Notes
   A full tunnel turns the kill switch on; a split one (only some networks) holds it off.
   sync and remove refuse to leave the router with no tunnels unless you add --allow-empty.
 
-For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what
+For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes (not wifi edit's question);
+WGT_NO_MENU=1 keeps the menu shut; WRT_DRY_RUN=1 shows what
 would run and changes nothing.
 configured routers: {' '.join(routers()) or 'none yet (wrt-ctl new <router>)'}"""
 
