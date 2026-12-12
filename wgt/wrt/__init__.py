@@ -16,6 +16,7 @@ import sys
 from typing import List, Optional
 
 from ..ctl import applwifi, home
+from ..ctl import menu as ctl_menu
 from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, private_dir, set_prog, watch
 from ..errors import WgtError
 from .commands import WrtCmds, cmd_new
@@ -174,7 +175,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         for line in home.migrate_appliances(dry_run()):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)
-        return dispatch(sys.argv[1:] if argv is None else argv, repo)
+        args = sys.argv[1:] if argv is None else argv
+        if (not args or args == ["menu"]) and (args or ctl_menu.at_terminal()):
+            from . import menu as wrt_menu
+            return wrt_menu.run(main)                     # a person at a terminal: the menu
+        return dispatch(args, repo)
     except Stop as e:
         sys.stdout.flush()
         if e.text:

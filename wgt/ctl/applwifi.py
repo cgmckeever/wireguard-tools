@@ -39,6 +39,7 @@ from .applctl import (
     wifi_password,
     write_private,
 )
+from .menu import choose
 
 
 class Box(Protocol):
@@ -149,19 +150,6 @@ def box_networks(said: str) -> Tuple[Dict[str, Net], List[str]]:
                 n.off, n.box = False, "enabled"
             n.connected = n.connected or f[2] == "1"
     return have, notes
-
-
-def choose(ask: Callable[[str], str], title: str, options: List[Tuple[str, str]]) -> str:
-    """<title>, then each option as "  <key>) <text>"; asked until the answer is one of the keys."""
-    keys = [k for k, _ in options]
-    while True:
-        out(title)
-        for k, text in options:
-            out(f"  {k}) {text}")
-        a = ask("choose: ").strip().lower()
-        if a in keys:
-            return a
-        out(f"  {a!r} isn't one of: {', '.join(keys)}")
 
 
 def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret: Callable[[str], str],

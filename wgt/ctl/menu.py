@@ -1,0 +1,132 @@
+"""Numbered menus for people, one implementation for wgt-ctl, tpk-ctl and wrt-ctl: run with no
+arguments at a terminal, a tool opens its menu (each tool says what's in it: its sections of
+actions, built from what the store already knows). Every choice is on screen: a number for
+each item, a letter for the rest (b back, q quit). An action asks for what it needs, from a
+numbered list wherever the choices are known, shows the command it stands for (so the
+command line can be learned from it), runs it through the tool's own main, and comes back
+to the menu. The command line is unchanged: scripts and agents keep using it."""
+
+from __future__ import annotations
+
+import os
+import sys
+from dataclasses import dataclass, field
+from typing import Callable, List, Optional, Sequence, Tuple
+
+Ask = Callable[[str], str]
+Choices = Callable[[], List[Tuple[str, str]]]      # (value, what it's shown as)
+
+
+def out(text: str = "") -> None:
+    print(text, flush=True)
+
+
+def choose(ask: Ask, title: str, options: Sequence[Tuple[str, str]], heads: Optional[dict] = None) -> str:
+    """<title>, then each option as "  <key>) <text>" (heads: a heading printed before the
+    option with that key); asked until the answer is one of the keys, which it returns."""
+    keys = [k for k, _ in options]
+    while True:
+        out(title)
+        for k, text in options:
+            if heads and k in heads:
+                out(f" {heads[k]}")
+            out(f"  {k}) {text}")
+        a = ask("choose: ").strip().lower()
+        if a in keys:
+            return a
+        out(f"  '{a}' isn't one of the choices ({', '.join(keys)})")
+
+
+@dataclass
+class Pick:
+    """One value an action needs: picked from <choices> when given (none: there's nothing to
+    pick, said, and the action isn't run), else typed (blank: back)."""
+    title: str
+    choices: Optional[Choices] = None
+
+
+@dataclass
+class Action:
+    label: str
+    argv: Callable[..., List[str]]          # the picked values -> the command's words
+    picks: Sequence[Pick] = field(default_factory=tuple)
+    confirm: str = ""                       # asked first (1) yes 2) no), for one that's hard to take back
+
+
+Section = Tuple[str, List[Action]]
+
+
+def gather(ask: Ask, picks: Sequence[Pick]) -> Optional[List[str]]:
+    """The values for <picks>, asked in turn; None when the person goes back (or there's
+    nothing to pick)."""
+    values: List[str] = []
+    for p in picks:
+        if p.choices is None:
+            v = ask(f"{p.title} (blank: back): ").strip()
+            if not v:
+                return None
+            values.append(v)
+            continue
+        found = p.choices()
+        if not found:
+            out(f"{p.title}: there's nothing to choose from")
+            return None
+        options = [(str(i), label) for i, (_, label) in enumerate(found, 1)] + [("b", "back")]
+        k = choose(ask, p.title, options)
+        if k == "b":
+            return None
+        values.append(found[int(k) - 1][0])
+    return values
+
+
+def run(title: Callable[[], str], sections: Callable[[], List[Section]], main: Callable[[List[str]], int],
+        prog: str, ask: Ask, letters: Sequence[Tuple[str, str, Callable[[], None]]] = ()) -> int:
+    """The menu loop: <title> and <sections> (asked for afresh each time round, so a change
+    shows), then <letters> (extra lettered choices: key, text, what it does), q quit. An action
+    runs through <main> (the tool's own, with its words), then waits for Enter."""
+    while True:
+        out()
+        items: List[Action] = []
+        options: List[Tuple[str, str]] = []
+        heads = {}
+        for head, actions in sections():
+            for a in actions:
+                items.append(a)
+                key = str(len(items))
+                if a is actions[0]:
+                    heads[key] = head
+                options.append((key, a.label))
+        options += [(k, text) for k, text, _ in letters] + [("q", "quit")]
+        k = choose(ask, title(), options, heads)
+        if k == "q":
+            return 0
+        extra = [fn for key, _, fn in letters if key == k]
+        if extra:
+            extra[0]()
+            continue
+        action = items[int(k) - 1]
+        values = gather(ask, action.picks)
+        if values is None:
+            continue
+        words = action.argv(*values)
+        if action.confirm and choose(ask, action.confirm, [("1", "yes"), ("2", "no, back to the menu")]) != "1":
+            continue
+        out(f"\n$ {prog} {' '.join(quote(w) for w in words)}")
+        try:
+            rc = main(words)
+        except KeyboardInterrupt:
+            rc = 130
+        sys.stdout.flush()
+        sys.stderr.flush()
+        out("" if rc == 0 else f"(it ended with exit code {rc})")
+        ask("Enter: back to the menu ")
+
+
+def quote(word: str) -> str:
+    import shlex
+    return shlex.quote(word)
+
+
+def at_terminal() -> bool:
+    """A person to ask: stdin and stdout are a terminal (a script's run is never a menu)."""
+    return sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("WGT_NO_MENU")
