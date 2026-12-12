@@ -48,7 +48,9 @@ def usage() -> str:
                                           the uplink, the web page's HTTPS; --watch: redrawn every 5s (or s)
 {PROG} [<router>] wifi [list] | add <name> [--open] | remove <name>|all | on|off <name> | edit | sync
                                           its Wi-Fi, through Travelmate (off: saved, never joined;
-                                          edit: asks for a network to add, then each one on or off)
+                                          edit: asks for a network to add, then each one on, off or
+                                          delete; remove <name>: off the router and out of wifi.conf,
+                                          all: the router only)
 {PROG} [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
 {PROG} [<router>] https [on|off]           the web page over HTTPS (on: HTTP sent there) or plain HTTP only
                                           (off, much quicker on a small router); none: which it is

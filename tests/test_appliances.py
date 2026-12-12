@@ -289,6 +289,81 @@ def test_wifi_edit_adds_a_network_then_walks_each_on_or_off():
     assert said == ["'hotel': new password, on", "'home': off"]
 
 
+def test_wifi_edit_deletes_and_asks_before_writing_and_before_syncing(store, monkeypatch):
+    """delete takes a network's line out; then write? and sync now? are two questions: no to
+    the sync leaves the file written and the box as it was; a list left empty isn't synced."""
+    import getpass
+
+    from wgt.ctl import applwifi
+    from wgt.ctl.applwifi import edit_list
+
+    def answers(*said):
+        it = iter(said)
+        return lambda *a: next(it)
+
+    text = "# mine\nhome::12345678\n!hotel::\n"
+    new, said = edit_list(text, answers("", "", "delete"), answers())
+    assert new == "# mine\nhome::12345678\n" and said == ["'hotel': deleted (from the list and, at the sync, the box)"]
+
+    class FakeBox:
+        extra, dry, sent = {}, False, []
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False):
+            self.sent.append((step, self.extra.get("WIFI_LIST")))
+            return 0, ""
+        def box_takes_over(self): return False
+        def must(self, rc): assert rc == 0
+        def example(self, name): return name
+
+    f = store / "fleet" / "appliances" / "b1" / "wifi.conf"
+    put(f, text)
+    monkeypatch.setattr(applwifi, "have_tty", lambda: True)
+    monkeypatch.setattr(getpass, "getpass", answers())
+    box = FakeBox()
+    monkeypatch.setattr(applwifi, "tty_line", answers("", "", "delete"))
+    monkeypatch.setattr(applwifi, "ask_yes", answers(True, False))
+    applwifi.cmd_wifi(box, ["edit"])
+    assert f.read_text() == "# mine\nhome::12345678\n" and box.sent == []          # written, not synced
+    monkeypatch.setattr(applwifi, "tty_line", answers("", "off"))
+    monkeypatch.setattr(applwifi, "ask_yes", answers(True, True))
+    applwifi.cmd_wifi(box, ["edit"])
+    assert box.sent == [("wifi-sync", "!home::12345678")]
+    monkeypatch.setattr(applwifi, "tty_line", answers("", "delete"))
+    monkeypatch.setattr(applwifi, "ask_yes", answers(True))                  # no sync question: none left
+    applwifi.cmd_wifi(box, ["edit"])
+    assert f.read_text() == "# mine\n" and len(box.sent) == 1
+
+
+def test_wifi_remove_takes_one_out_of_the_list_too_but_all_only_off_the_box(store):
+    """wifi remove <name>: off the box, then its line out of wifi.conf (a later sync can't bring
+    it back); the box refusing leaves the file. all: the box only, the list kept."""
+    from wgt.ctl import applwifi
+    from wgt.tpk.core import Stop
+
+    class FakeBox:
+        extra, dry, rc = {}, False, 0
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False): return self.rc, ""
+        def must(self, rc):
+            if rc:
+                raise Stop(rc, "refused")
+
+    f = store / "fleet" / "appliances" / "b1" / "wifi.conf"
+    put(f, "home::12345678\n!hotel::\ncafe::\n")
+    box = FakeBox()
+    applwifi.cmd_wifi(box, ["remove", "hotel"])
+    assert f.read_text() == "home::12345678\ncafe::\n"
+    box.rc = 1
+    with pytest.raises(Stop):
+        applwifi.cmd_wifi(box, ["remove", "cafe"])
+    assert f.read_text() == "home::12345678\ncafe::\n"
+    box.rc = 0
+    applwifi.cmd_wifi(box, ["remove", "all"])
+    assert f.read_text() == "home::12345678\ncafe::\n"
+
+
 def test_wifi_edit_needs_a_terminal(store, monkeypatch):
     from wgt.ctl import applwifi
     from wgt.tpk.core import Stop

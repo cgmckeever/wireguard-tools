@@ -37,9 +37,9 @@ just that one.
   tpk-ctl [<puck>] lan [<address>/<bits>]    OpenWrt: the box's own LAN address (192.168.100.1/24: asks first; puck.conf's SSH_LAN follows); none: what it is
   tpk-ctl [<puck>] wifi [list]               the puck's saved Wi-Fi networks, and its uplink now
   tpk-ctl [<puck>] wifi add <name> [--open]  save a Wi-Fi network on the puck (asks for the password; --open: none)
-  tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi (all: ethernet only)
+  tpk-ctl [<puck>] wifi remove <name>|all    remove saved Wi-Fi, and its wifi.conf line (all: ethernet only, wifi.conf kept)
   tpk-ctl [<puck>] wifi on|off <name>       mark it on or off in wifi.conf (off: saved, never joined), then sync
-  tpk-ctl [<puck>] wifi edit                 asks: a network to add, then each one on or off; writes wifi.conf and syncs
+  tpk-ctl [<puck>] wifi edit                 asks: a network to add, then each one on, off or delete; write? sync now?
   tpk-ctl [<puck>] wifi sync                 the puck's Wi-Fi becomes fleet/appliances/<puck>/wifi.conf, in its order
   tpk-ctl [<puck>] ap [list] | sync | use <name>   OpenWrt: the Wi-Fi it broadcasts, from fleet/appliances/<puck>/ap.conf
   tpk-ctl [<puck>] dns [on|off]              OpenWrt: Puck DNS, the jumps' devices' DNS answered by the puck (on, default) or their own
