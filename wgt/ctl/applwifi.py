@@ -173,9 +173,9 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
 
     def state(n: Net) -> str:
         want = "disabled" if n.off else "enabled"
-        where = ("not on the router yet" if not n.box else
-                 "router only: joins wifi.conf" if not n.listed else
-                 f"router: {n.box}" if n.box != want else "")
+        where = (f"not on {box} yet" if not n.box else
+                 f"only on {box}, not in wifi.conf (saving adds it)" if not n.listed else
+                 f"{box} has it {n.box} until a push" if n.box != want else "")
         return "  ".join(x for x in (f"{want:<9}", "connected" if n.connected else "", where) if x)
 
     while True:
