@@ -77,6 +77,10 @@ def sections(puck: str) -> List[menu.Section]:
               [P("The ethernet port:", _of("", "show what it is", "lan", "the LAN",
                                            "wan", "the uplink (a session over that cable ends)"))]),
             A("Show its LAN address (OpenWrt)", lambda: p + ["lan"]),
+            A("Change its LAN address (OpenWrt; asks first)", lambda a: p + ["lan", a],
+              [P("The new address and size, like 192.168.8.1/24")]),
+            A("Show the Wi-Fi it broadcasts (OpenWrt)", lambda: p + ["ap"]),
+            A("Push ap.conf to it (OpenWrt)", lambda: p + ["ap", "sync"]),
             A("A shell on it (exit to come back)", lambda: p + ["ssh"]),
             A("Reboot it, and wait until it answers", lambda: p + ["reboot"],
               confirm=f"Reboot {puck}? Everything through it drops for a minute or two."),
@@ -85,6 +89,12 @@ def sections(puck: str) -> List[menu.Section]:
         ("Set up, take down", [
             A("Set it up: packages, updates, watchdog", lambda: p + ["init"]),
             A("Take it off every gateway and the puck (the settings stay)", lambda: p + ["undo"]),
+            A("... and cloudflared too", lambda: p + ["undo", "all"]),
+            A("Show its ~/.ssh/config entry (for SSH_CLOUDFLARE)", lambda: p + ["ssh-config"]),
+            A("Add every puck's entry to your ssh config", lambda: ["ssh-config", "install"]),
+            A("Add another puck: a settings file to fill in", lambda n, w: ["new", n] + w.split(),
+              [P("The new puck's name (up to 10 of a-z, 0-9, -)"),
+               P("A Wi-Fi list for it too?", _of("--wifi", "yes: a wifi.conf to fill in", "", "no"))]),
         ]),
     ]
 
@@ -96,12 +106,15 @@ def run(main: Callable[[List[str]], int]) -> int:
         return 0
     chosen = [names[0]]
 
-    def pick_puck() -> None:
-        k = menu.choose(tty_line, "Which puck?", [(str(i), n) for i, n in enumerate(names, 1)])
+    def pick_puck(leave: Tuple[str, str] = ("b", "back")) -> bool:
+        k = menu.choose(tty_line, "Which puck?", [(str(i), n) for i, n in enumerate(names, 1)] + [leave])
+        if k == leave[0]:
+            return False
         chosen[0] = names[int(k) - 1]
+        return True
 
-    if len(names) > 1:
-        pick_puck()
+    if len(names) > 1 and not pick_puck(("q", "quit")):
+        return 0
 
     def title() -> str:
         conf = os.path.join(home.puck_dir(chosen[0]), "puck.conf")

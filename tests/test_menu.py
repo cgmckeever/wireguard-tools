@@ -78,8 +78,8 @@ def test_wrt_menu_offers_the_routers_tunnels_and_configs_from_the_store(store, m
         "3", "1", "",                   # use a tunnel: the first
         "3", "3", "",                   # use: none (after the two tunnels)
         "4", "1", "",                   # kill switch on
-        "12", "1", "",                  # remove a tunnel: its first config
-        "11", "1", "",                  # add a tunnel on dengar
+        "13", "1", "",                  # remove a tunnel: its first config
+        "12", "1", "",                  # add a tunnel on dengar
         "q"))
     rc = wrt_menu.run(lambda w: ran.append(w) or 0)
     assert rc == 0
@@ -196,3 +196,19 @@ def test_pick_one_numbers_the_boxes_and_stops_a_script_with_the_hint(monkeypatch
     monkeypatch.setattr(applctl, "have_tty", lambda: False)
     with pytest.raises(BaseException, match="which router"):
         applctl.pick_one("router", ["a", "b"], "", "which router?")
+
+
+def test_the_first_question_can_quit_and_switching_box_can_go_back(tmp_path, monkeypatch):
+    s = tmp_path / "wg-tunnels"
+    monkeypatch.setenv("WG_CONFIG_HOME", str(s))
+    for name in ("p1", "p2"):
+        d = s / "fleet" / "appliances" / name / "puck"
+        (d / "gateways").mkdir(parents=True)
+        (d / "puck.conf").write_text("")
+    from wgt.tpk import menu as tpk_menu
+    ran = []
+    monkeypatch.setattr(tpk_menu, "tty_line", answers("q"))
+    assert tpk_menu.run(lambda w: ran.append(w) or 0) == 0 and ran == []
+    monkeypatch.setattr(tpk_menu, "tty_line", answers("2", "p", "b", "1", "", "q"))   # p2; switch, back; status
+    assert tpk_menu.run(lambda w: ran.append(w) or 0) == 0
+    assert ran == [["p2", "status"]]

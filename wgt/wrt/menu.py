@@ -60,9 +60,11 @@ def sections(name: str) -> List[menu.Section]:
         ("Wi-Fi it broadcasts", [
             A("Show its access points", lambda: r + ["ap", "list"]),
             A("Push ap.conf to the router", lambda: r + ["ap", "sync"]),
+            A("Switch to another of its access points", lambda n: r + ["ap", "use", n],
+              [P("The access point's name (as ap.conf has it)")]),
         ]),
         ("Tunnels", [
-            A("Show the settings and the tunnels its configs make", lambda: r + ["config"]),
+            A("Show its tunnels: which of the device's configs makes each", lambda: r + ["config"]),
             A("Add a tunnel: a new config for it on a server", lambda s: r + ["add", s],
               [P("On which server?", _servers)]),
             A("Remove a tunnel: its config on the server", lambda c: r + ["remove"] + c.split(" ", 1),
@@ -81,12 +83,18 @@ def sections(name: str) -> List[menu.Section]:
               [P("The ethernet port:", _of("", "show what it is", "lan", "the LAN",
                                            "wan", "the uplink (a session over that cable ends)"))]),
             A("Show its LAN address", lambda: r + ["lan"]),
+            A("Change its LAN address (asks first)", lambda a: r + ["lan", a],
+              [P("The new address and size, like 192.168.8.1/24")]),
             A("A shell on it (exit to come back)", lambda: r + ["ssh"]),
             A("Reboot it", lambda: r + ["reboot"], confirm=f"Reboot {name}? Its LAN drops for a minute or two."),
         ]),
         ("Set up, take down", [
             A("Set it up: hostname, packages, router.conf's settings", lambda: r + ["init"]),
             A("Take wrt off it (tunnels, kill switch, page; the settings stay)", lambda: r + ["undo"]),
+            A("Add another router: a settings file to fill in", lambda n, a, w: ["new", n, a] + w.split(),
+              [P("The new router's name (its device name, like travel-1)"),
+               P("Its LAN address, like 192.168.8.1"),
+               P("A Wi-Fi list for it too?", _of("--wifi", "yes: a wifi.conf to fill in", "", "no"))]),
         ]),
     ]
 
@@ -98,12 +106,15 @@ def run(main: Callable[[List[str]], int]) -> int:
         return 0
     chosen = [names[0]]
 
-    def pick_router() -> None:
-        k = menu.choose(tty_line, "Which router?", [(str(i), n) for i, n in enumerate(names, 1)])
+    def pick_router(leave: Tuple[str, str] = ("b", "back")) -> bool:
+        k = menu.choose(tty_line, "Which router?", [(str(i), n) for i, n in enumerate(names, 1)] + [leave])
+        if k == leave[0]:
+            return False
         chosen[0] = names[int(k) - 1]
+        return True
 
-    if len(names) > 1:
-        pick_router()
+    if len(names) > 1 and not pick_router(("q", "quit")):
+        return 0
 
     def title() -> str:
         conf = os.path.join(store(home.router_dir, chosen[0]), "router.conf")

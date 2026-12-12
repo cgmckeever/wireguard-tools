@@ -42,7 +42,7 @@ def sections(server: str) -> List[menu.Section]:
         A("Add a device: its configs (one per way out)", lambda d, w: s + ["client", "add", d] + w.split(),
           [P("The device's name (like iphone)"),
            P("Ways out:", _of("", "every way out this server has (each its own config)",
-                              "--exit host", "this server only"))]),
+                              "--exit host", "this server only (with and without WARP)"))]),
         A("Show a config as a QR code (to scan into the WireGuard app)",
           lambda c: s + ["client", "show", c, "--qr"], [cfg]),
         A("Turn a config off (it stays, it can't connect)", lambda c: s + ["client", "disable", c], [cfg]),
@@ -74,11 +74,28 @@ def sections(server: str) -> List[menu.Section]:
             A("Follow its log (Ctrl-C stops)", lambda: s + ["log"]),
             A("A shell on it (exit to come back)", lambda: s + ["ssh"]),
         ] if one else [])),
+        ("Rarely needed", [
+            A("Show its number (its devices' network is 10.9.<number>.0/24)", lambda: s + ["number"]),
+            A("Switch its checkout to another branch", lambda b: s + ["branch", b],
+              [P("The branch (like main)")]),
+        ] + ([
+            A("Rebuild it in place from its own backup (asks you to type its name)", lambda: s + ["move"]),
+            A("Move it to a new machine, from its backup (asks you to type its name)",
+              lambda a: s + ["move", "--to", a], [P("The new machine's address")]),
+            A("Forget it: off the server list, the server untouched (asks first)", lambda: s + ["forget"]),
+            A("Remove wireguard-tools from it, then forget it (asks you to type its name)",
+              lambda: s + ["remove"]),
+        ] if one else [])),
         ("Every server", [
             A("List the servers: each one's commit and number (asks each)", lambda: ["list"]),
             A("Every server at a glance", lambda: ["summary"]),
             A("Every client on every server", lambda: ["clients"]),
             A("Each device's static address, and what doesn't line up", lambda: ["devices"]),
+            A("Give each device a static number (asks each server)", lambda: ["devices", "sync"]),
+            A("Rename a device on every server", lambda d, n: ["all", "device", "rename", d, n],
+              [P("The device's name now"), P("Its new name")]),
+            A("Set up a new server, or adopt one already running these tools (asks for its address)",
+              lambda: ["init"]),
         ]),
     ]
 
@@ -91,13 +108,17 @@ def run(main: Callable[[List[str]], int]) -> int:
     names = [x.name for x in ss]
     chosen = [names[0]]
 
-    def pick_server() -> None:
+    def pick_server(leave: Tuple[str, str] = ("b", "back")) -> bool:
         options = [(str(i), f"{x.name}  ({x.target})") for i, x in enumerate(ss, 1)]
-        options.append(("a", "all: every server, in turn"))
+        options += [("a", "all: every server, in turn"), leave]
         k = menu.choose(tty_line, "Which server?", options)
+        if k == leave[0]:
+            return False
         chosen[0] = "all" if k == "a" else names[int(k) - 1]
+        return True
 
-    pick_server()
+    if not pick_server(("q", "quit")):
+        return 0
 
     def title() -> str:
         return f"{PROG}: " + ("every server, in turn" if chosen[0] == "all" else chosen[0])

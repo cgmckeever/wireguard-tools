@@ -84,7 +84,7 @@ def gather(ask: Ask, picks: Sequence[Pick]) -> Optional[List[str]]:
 
 
 def run(title: Callable[[], str], sections: Callable[[], List[Section]], main: Callable[[List[str]], int],
-        prog: str, ask: Ask, letters: Sequence[Tuple[str, str, Callable[[], None]]] = ()) -> int:
+        prog: str, ask: Ask, letters: Sequence[Tuple[str, str, Callable[[], object]]] = ()) -> int:
     """The menu loop: <title> and <sections> (asked for afresh each time round, so a change
     shows), then <letters> (extra lettered choices: key, text, what it does), q quit. An action
     runs through <main> (the tool's own, with its words), then waits for Enter."""
