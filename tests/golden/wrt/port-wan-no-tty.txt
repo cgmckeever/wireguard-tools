@@ -8,5 +8,5 @@ The ethernet port becomes r1's uplink: what's plugged into it stops being on its
 wrt-ctl: stopped; the port is as it was
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh port  [DEVICE='r1']
+  on root@r1.lan: router.sh port  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

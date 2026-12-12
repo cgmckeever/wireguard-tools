@@ -28,7 +28,11 @@ def usage() -> str:
 {PROG} [<router>] config                  the settings, and the tunnels the device's configs make
 {PROG} [<router>] check                   on the router, reads only: what's there, and what would clash
 {PROG} [<router>] init                    the hostname (its folder's name); the packages (WireGuard, Travelmate
-                                          with a wifi.conf, LuCI's pages)
+                                          with a wifi.conf, LuCI's pages); the box's own settings (below)
+{PROG} [<router>] settings                the box's own settings from router.conf, only: HTTPS, TRAVELMATE_PROACTIVE,
+                                          WG_WATCHDOG (cron's watchdog, minutes), LOG_KB (the log kept on flash)
+{PROG} [<router>] log [fetch|tail]        fetch: the box's log into fleet/appliances/<router>/log/ (the newest
+                                          LOG_KEEP kept); tail: follow it live
 {PROG} [<router>] sync [{EMPTY_FLAG}]     the device's configs become its tunnels (wr_*); the wrt helper, services, page
                                           ({EMPTY_FLAG}: none left is meant: every tunnel goes, kill switch held off)
 {PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
@@ -95,6 +99,12 @@ def dispatch(args: List[str], repo: str) -> int:
         if w.extra["WANT_WIFI"]:          # with no uplink yet, init joins its first network by itself
             w.extra["WIFI_LIST"] = applwifi.wifi_list(w)
         w.must(w.run("init")[0])
+    elif cmd == "settings":
+        if rest:
+            die(f"{PROG} {w.name} settings (they're router.conf's: HTTPS, TRAVELMATE_PROACTIVE, WG_WATCHDOG, LOG_KB)")
+        w.must(w.run("settings")[0])
+    elif cmd == "log":
+        w.cmd_log(rest)
     elif cmd == "sync":
         if [a for a in rest if a != EMPTY_FLAG]:
             die(f"{PROG} {w.name} sync [{EMPTY_FLAG}]")

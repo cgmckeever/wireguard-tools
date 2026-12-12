@@ -29,6 +29,7 @@ from .core import (
     PORT_HELPER,
     PROG,
     SENT,
+    box_settings,
     device_configs,
     helper_text,
     routers,
@@ -58,10 +59,14 @@ class Wrt:
         log(f"router: {name} ({shown(self.conf)})")
         os.chmod(os.path.dirname(self.conf), 0o700)
         os.chmod(self.conf, 0o600)
-        self.ssh = read_settings(self.conf).get("SSH", "")
+        found = read_settings(self.conf)
+        self.ssh = found.get("SSH", "")
         if not self.ssh or "<" in self.ssh:
             die(f"SSH in {shown(self.conf)} is empty or still the example")
         self.extra["DEVICE"] = name
+        self.box = box_settings(found, shown(self.conf))
+        self.extra.update(BOX_HTTPS=self.box["HTTPS"], BOX_PROACTIVE=self.box["TRAVELMATE_PROACTIVE"],
+                          BOX_WG_WATCHDOG=self.box["WG_WATCHDOG"], BOX_LOG_KB=self.box["LOG_KB"])
         self.extra["WANT_WIFI"] = "1" if os.path.exists(self.wifi_file()) else ""
 
     def wifi_file(self) -> str:

@@ -6,7 +6,7 @@ $ WRT_YES=1 wrt-ctl r1 wifi add Cafe --open
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WIFI_SSID='Cafe' WIFI_CAPTIVE='1']
+  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WIFI_SSID='Cafe' WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh wifi-add  [DEVICE='r1' WIFI_SSID='Cafe' WIFI_CAPTIVE='1']
+  on root@r1.lan: router.sh wifi-add  [DEVICE='r1' WIFI_SSID='Cafe' WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

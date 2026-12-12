@@ -6,5 +6,5 @@ $ WRT_YES=1 wrt-ctl r1 undo
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh undo  [DEVICE='r1']
+  on root@r1.lan: router.sh undo  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

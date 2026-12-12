@@ -7,7 +7,7 @@ $ wrt-ctl r1 sync
 ==> no configs in <T>/store/devices/r1/config yet: installing WireGuard Routing without tunnels (wrt-ctl r1 add <server> makes one)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh names  [DEVICE='r1']
+  on root@r1.lan: router.sh names  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/wrt.new && chmod 755 /usr/local/sbin/wrt.new && mv -f /usr/local/sbin/wrt.new /usr/local/sbin/wrt'
 ssh root@r1.lan ()
@@ -21,5 +21,5 @@ ssh root@r1.lan ()
 ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c '[ -d /www/luci-static ] || exit 0; rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload'
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh sync  [DEVICE='r1' UCI_BATCH='set firewall.wr_block_up=rule TUNNEL_BATCH='set firewall.wr_devnet_ssh=rule]
+  on root@r1.lan: router.sh sync  [DEVICE='r1' UCI_BATCH='set firewall.wr_block_up=rule TUNNEL_BATCH='set firewall.wr_devnet_ssh=rule BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

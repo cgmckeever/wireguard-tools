@@ -7,5 +7,5 @@ r1: two ports: the wan port (eth1) is the uplink, the other the LAN
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh port  [DEVICE='r1']
+  on root@r1.lan: router.sh port  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

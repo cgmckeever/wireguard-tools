@@ -8,7 +8,7 @@ CLASH x
 ==> fix each CLASH above first
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh check  [DEVICE='r1']
+  on root@r1.lan: router.sh check  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 ssh root@r1.lan ()
   on root@r1.lan: date +%s
 ssh root@r1.lan ()

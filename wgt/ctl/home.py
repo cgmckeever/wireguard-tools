@@ -110,6 +110,11 @@ def appliance_ap(name: str) -> str:
     return os.path.join(appliance_dir(name), "ap.conf")
 
 
+def appliance_log(name: str) -> str:
+    """The box's logs as fetched (wrt-ctl log): <name>.<YYYYmmdd-HHMMSS>.log, the newest few."""
+    return os.path.join(appliance_dir(name), "log")
+
+
 def puck_dir(name: str) -> str:
     """tpk-ctl's settings when the box is a tunnel-puck: puck.conf, gateways/."""
     return os.path.join(appliance_dir(name), "puck")
@@ -334,6 +339,7 @@ _OLD_READMES = {
         "2279cd1e23fa29a5776e2dd73cb1caefbc93d3e6240313eff55763031c69a52d",
         "f91a25d8b9d70ad1ab7d0739068e14c846d7c5bb9cfa5b3fa3fded35b6c2969c",
         "fd157e8ae6049a5369889c64f9515e523ea591370640e3417eabbaa73af528ab",
+        "d81db032e35d8081aeabc147bb6ad9f226028720b5ba908258abd01a0e1a75f2",
     },
 }
 

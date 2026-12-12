@@ -6,5 +6,5 @@ $ wrt-ctl r1 ap use home-ap
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh ap-use  [DEVICE='r1' AP_SSID='home-ap']
+  on root@r1.lan: router.sh ap-use  [DEVICE='r1' AP_SSID='home-ap' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

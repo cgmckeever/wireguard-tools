@@ -6,7 +6,7 @@ $ wrt-ctl r1 sync
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh names  [DEVICE='r1']
+  on root@r1.lan: router.sh names  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/wrt.new && chmod 755 /usr/local/sbin/wrt.new && mv -f /usr/local/sbin/wrt.new /usr/local/sbin/wrt'
 ssh root@r1.lan ()

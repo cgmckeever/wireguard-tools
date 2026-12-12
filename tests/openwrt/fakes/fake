@@ -9,6 +9,8 @@ box's state under $OWRT_ROOT/state/:
   up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
   l3/<if>          ubus's l3_device for network <if> (lan: br-lan)
   rules            ip rule's added rules, one a line (ip rule add/del/show [pref N])
+  df-free          df -k's free KB on the flash (600 when absent)
+  logread          logread's output (the in-memory log)
 wg genkey prints a new key, and wg pubkey its public key ("pub-" and a digest of it), so
 a key and its pair can be told apart and matched; nft -f -'s stdin is kept in
 $OWRT_ROOT/nft.in; sysctl reads and keeps state/sysctl/<key>. jsonfilter reads -i's file (else stdin) for each -e '@.a.b'. Anything else succeeds and prints nothing."""
@@ -60,6 +62,13 @@ def main(me, args):
             a = read("addr", words[3]).strip()
             if a:
                 print(f"2: {words[3]}    inet {a} brd + scope global {words[3]}")
+        return 0
+    if me == "df":
+        print("Filesystem           1K-blocks      Used Available Use% Mounted on")
+        print(f"/dev/mtdblock4            1792      1160 {read('df-free').strip() or '600':>9}  65% /overlay")
+        return 0
+    if me == "logread":
+        sys.stdout.write(read("logread"))
         return 0
     if me == "iwinfo":
         sys.stdout.write(read("iwinfo"))

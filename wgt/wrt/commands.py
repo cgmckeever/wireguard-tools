@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
+import time
 from typing import List
 
 from ..ctl import home
@@ -83,6 +86,42 @@ class WrtCmds(Wrt):
         self.extra["TUNNEL_BATCH"] = rules.tunnel_batch(sent, self.scripts)
         self.must(self.run("sync")[0])
         self.extra["TUNNELS"] = self.extra["UCI_BATCH"] = self.extra["TUNNEL_BATCH"] = ""
+
+    def cmd_log(self, args: List[str]) -> None:
+        """log [fetch]: the box's log (the one kept on flash, else memory's) into
+        fleet/appliances/<router>/log/<router>.<stamp>.log, the newest LOG_KEEP kept.
+        log tail: follow it live (logread -f), until Ctrl-C."""
+        sub = args[0] if args else "fetch"
+        if sub == "tail" and len(args) == 1:
+            if self.dry:
+                log(f"[dry-run] ssh {self.ssh} logread -l 30 -f")
+                return
+            sys.stdout.flush()
+            flags = ["-t"] if sys.stdin.isatty() else []
+            rc = subprocess.run(self.ssh_argv(*flags) + ["logread -l 30 -f"]).returncode
+            if rc not in (0, 130):           # 130: Ctrl-C, how it ends
+                self.must(rc)
+            return
+        if sub != "fetch" or len(args) > 1:
+            die(f"{PROG} {self.name} log [fetch|tail]")
+        if self.dry:
+            log(f"[dry-run] on {self.ssh}: router.sh log-show, into {shown(home.appliance_log(self.name))}/")
+            return
+        rc, text = self.run("log-show", capture=True)
+        self.must(rc)
+        d = store(home.appliance_log, self.name)
+        try:
+            home.make_dir(d)
+        except WgtError as e:
+            raise Stop(1, f"{PROG}: {e}") from None
+        f = os.path.join(d, f"{self.name}.{time.strftime('%Y%m%d-%H%M%S')}.log")
+        write_private(f, text)
+        lines = text.count("\n")
+        log(f"{lines} lines from {self.name} in {shown(f)}")
+        mine = sorted(n for n in os.listdir(d) if n.startswith(f"{self.name}.") and n.endswith(".log"))
+        for old in mine[:-int(self.box["LOG_KEEP"])]:
+            os.remove(os.path.join(d, old))
+            log(f"removed {old} (LOG_KEEP={self.box['LOG_KEEP']})")
 
     def cmd_add(self, args: List[str]) -> None:
         """A config for the router on a wgt server, through wgt-ctl (which delivers it to the

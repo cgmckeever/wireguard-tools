@@ -20,8 +20,8 @@ from ..ctl.applctl import (
 from ..errors import WgtError
 
 PROG = "wrt-ctl"
-COMMANDS = ["new", "config", "check", "init", "sync", "add", "remove", "use", "killswitch", "status", "wifi", "ap",
-            "port", "lan", "https", "ssh", "reboot", "undo"]
+COMMANDS = ["new", "config", "check", "init", "settings", "log", "sync", "add", "remove", "use", "killswitch", "status",
+            "wifi", "ap", "port", "lan", "https", "ssh", "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 HELPER = "/usr/local/sbin/wrt"
 PORT_HELPER = "/usr/local/sbin/owrt-port"      # the box's (scripts/owrt-port), tpk-ctl places the same
@@ -31,12 +31,44 @@ LUCI_FILES = (
     ("luci/acl.json", "/usr/share/rpcd/acl.d/luci-app-wrt.json", "644"),
 )
 SENT = ["DEVICE", "WANT_WIFI", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST", "WIFI_CAPTIVE", "AP_LIST", "AP_SSID",
-        "TUNNELS", "UCI_BATCH", "TUNNEL_BATCH"]
+        "TUNNELS", "UCI_BATCH", "TUNNEL_BATCH", "BOX_HTTPS", "BOX_PROACTIVE", "BOX_WG_WATCHDOG", "BOX_LOG_KB"]
 TEMPLATE = '''# wrt-ctl settings for one OpenWrt router: an OpenWrt router as a WireGuard client router.
 # The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
 # that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
 SSH="root@{address}"           # how ssh reaches it: root, with your key
+
+# The box's own settings, set at init and by wrt-ctl settings (left out: these defaults):
+HTTPS="off"                    # the web page over HTTPS (on) or plain HTTP only (off: quicker on a small box)
+TRAVELMATE_PROACTIVE="off"     # on: Travelmate keeps looking for a better network while connected
+WG_WATCHDOG="5"                # minutes between runs of OpenWrt's WireGuard watchdog (1-60), or off
+LOG_KB="128"                   # the log kept on flash across reboots, at most (16-4096 KB; never over a
+                               # quarter of the free flash), or off: memory only
+LOG_KEEP="10"                  # wrt-ctl log: how many fetched logs fleet/appliances/<router>/log/ keeps
 '''
+
+# router.conf's own settings for the box: name -> (default, what it takes, the value sent or "").
+BOX_DEFAULTS = {"HTTPS": "off", "TRAVELMATE_PROACTIVE": "off", "WG_WATCHDOG": "5", "LOG_KB": "128", "LOG_KEEP": "10"}
+
+
+def box_settings(found: Dict[str, str], where: str) -> Dict[str, str]:
+    """router.conf's settings for the box (BOX_DEFAULTS for any left out), checked; <where>
+    names the file in a message."""
+    got = {k: found.get(k, d).strip() for k, d in BOX_DEFAULTS.items()}
+
+    def number(k: str, lo: int, hi: int, off: bool) -> None:
+        v = got[k]
+        if (off and v == "off") or (v.isdigit() and lo <= int(v) <= hi):
+            got[k] = v if v == "off" else str(int(v))
+            return
+        die(f"{where}: {k} wants {lo}-{hi}{' or off' if off else ''} (got: {v})")
+
+    for k in ("HTTPS", "TRAVELMATE_PROACTIVE"):
+        if got[k] not in ("on", "off"):
+            die(f"{where}: {k} wants on or off (got: {got[k]})")
+    number("WG_WATCHDOG", 1, 60, True)
+    number("LOG_KB", 16, 4096, True)
+    number("LOG_KEEP", 1, 100, False)
+    return got
 
 
 

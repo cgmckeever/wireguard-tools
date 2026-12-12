@@ -1,0 +1,9 @@
+# log-bad
+$ wrt-ctl r1 log show
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: wrt-ctl r1 log [fetch|tail]
+--- calls
+--- files

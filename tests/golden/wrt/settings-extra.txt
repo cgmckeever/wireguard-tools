@@ -1,0 +1,9 @@
+# settings-extra
+$ wrt-ctl r1 settings now
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: wrt-ctl r1 settings (they're router.conf's: HTTPS, TRAVELMATE_PROACTIVE, WG_WATCHDOG, LOG_KB)
+--- calls
+--- files

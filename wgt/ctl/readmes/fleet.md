@@ -15,9 +15,11 @@ up to date: change it through them rather than by hand.
   - `ap.conf` (OpenWrt): the Wi-Fi it broadcasts, the same kind of lines; the first is on.
   - `puck/`: it's a tunnel-puck (`tpk-ctl`): `puck.conf`, and `gateways/<gateway>.conf`
     for each server whose clients can exit through it.
+  - `log/`: its log as fetched (`wrt-ctl <name> log`), the newest few.
   - `router/`: it routes its LAN through WireGuard (`wrt-ctl`): `router.conf` (how to
-    reach it), and `backups/` for copies of its settings (they hold private keys). Its
-    tunnels are that device's configs in `../devices/<name>/config/`.
+    reach it, and the box's own settings), and `backups/` for copies of its settings
+    (they hold private keys). Its tunnels are that device's configs in
+    `../devices/<name>/config/`.
 - `device-list.json`: each device's static number, the same on every server.
 - `server-list.json`: each server's number (its device network, `10.9.<number>.0/24`), never given twice.
 

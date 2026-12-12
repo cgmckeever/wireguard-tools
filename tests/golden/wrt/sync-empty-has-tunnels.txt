@@ -7,5 +7,5 @@ $ WRT_YES=1 wrt-ctl r1 sync
 wrt-ctl: <T>/store/devices/r1/config has no configs, but r1 has tunnels (wg_dengar_wpchi): a sync would take them all off, and with none its kill switch is held off (the LAN goes straight out the uplink). Nothing was changed; if that's what you want: wrt-ctl r1 sync --allow-empty
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh names  [DEVICE='r1']
+  on root@r1.lan: router.sh names  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files

@@ -345,9 +345,10 @@ wifi_base() {
     [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # the box's own, not needed now
 }
 
-# wifi_entry <n> <ssid> <password or empty>: on each client radio, the router's station for
+# wifi_entry <n> <ssid> <password or empty> [off]: on each client radio, the router's station for
 # it (as it is) or the box's ${W}_sta_<n>_<radio>, and the uplink entry ${W}_up_<n>_<radio>,
-# both of the box's made afresh (nothing of what that number held before stays).
+# both of the box's made afresh (nothing of what that number held before stays). off: the
+# entry is switched off (the router's own entry stays off, as wifi_base left it).
 wifi_entry() {
     case "$2" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
@@ -962,6 +963,135 @@ owrt_https_off() {
     uci set uhttpd.main.redirect_https=0
     https_restart
     log "HTTPS off: $(https_url http) (a browser that remembers https:// gets no answer there: type http://)"
+}
+
+# --- the box's own settings: init and settings set them (owrt_settings) ---
+#
+# What a small box runs besides the tunnels, as the tool's settings file says (wrt-ctl:
+# router.conf), each sent only when set (BOX_*; empty: left as it is):
+#   BOX_HTTPS        on|off: the web page (owrt_https_on/off; only when it differs)
+#   BOX_PROACTIVE    on|off: Travelmate's proactive scanning (on: it keeps looking for a
+#                    better network while connected, restarting the radio to look)
+#   BOX_WG_WATCHDOG  <minutes>|off: how often cron runs OpenWrt's wireguard_watchdog
+#                    (re-resolves idle peers' endpoints); the one cron line for it
+#   BOX_LOG_KB       <KB>|off: the log kept on flash across reboots (OWRT_LOG), at most
+#                    that much (logd's file, then its older half in .old), and never more
+#                    than a quarter of the flash that's free; off: memory only again
+OWRT_LOG=/etc/owrt/log/messages
+WG_WATCHDOG=/usr/bin/wireguard_watchdog
+
+owrt_settings() {
+    settings_https
+    settings_proactive
+    settings_watchdog
+    settings_log
+}
+
+settings_https() {
+    [ -n "${BOX_HTTPS:-}" ] || return 0
+    if ! uci -q get uhttpd.main >/dev/null; then log "https: no web server here (LuCI isn't installed)"; return 0; fi
+    if [ "$(owrt_https_state)" = "$BOX_HTTPS" ]; then log "https: $BOX_HTTPS"; return 0; fi
+    "owrt_https_$BOX_HTTPS"
+}
+
+settings_proactive() {
+    [ -n "${BOX_PROACTIVE:-}" ] || return 0
+    uci -q get travelmate.global >/dev/null || return 0
+    want=0; [ "$BOX_PROACTIVE" = off ] || want=1
+    if [ "$(uci -q get travelmate.global.trm_proactive || true)" = "$want" ]; then
+        log "Travelmate's proactive scanning: $BOX_PROACTIVE"; return 0
+    fi
+    uci set "travelmate.global.trm_proactive=$want"
+    uci commit travelmate
+    if /etc/init.d/travelmate enabled; then
+        ( sleep 1; /etc/init.d/travelmate restart ) </dev/null >/dev/null 2>&1 &
+    fi
+    if [ "$want" = 0 ]; then log "Travelmate's proactive scanning off: it stays on the network it has until that drops"
+    else log "Travelmate's proactive scanning on: it keeps looking for a better listed network while connected"; fi
+}
+
+settings_watchdog() {
+    [ -n "${BOX_WG_WATCHDOG:-}" ] || return 0
+    tab=/etc/crontabs/root
+    case "$BOX_WG_WATCHDOG" in
+        off) line="" ;;
+        1) line="* * * * * $WG_WATCHDOG" ;;
+        60) line="0 * * * * $WG_WATCHDOG" ;;
+        *) line="*/$BOX_WG_WATCHDOG * * * * $WG_WATCHDOG" ;;
+    esac
+    if [ -n "$line" ] && [ ! -x "$WG_WATCHDOG" ]; then
+        log "WireGuard watchdog: $WG_WATCHDOG isn't here (wireguard-tools brings it): no cron line"; line=""
+    fi
+    # Its lines are any naming it (one written by hand, with its path or without).
+    now=$(grep -F wireguard_watchdog "$tab" 2>/dev/null || true)
+    if [ "$now" = "$line" ]; then
+        log "WireGuard watchdog: ${line:+every $BOX_WG_WATCHDOG min}${line:-off}"; return 0
+    fi
+    mkdir -p "${tab%/*}"
+    { grep -vF wireguard_watchdog "$tab" 2>/dev/null || true; [ -z "$line" ] || printf '%s\n' "$line"; } > "$tab.new"
+    mv -f "$tab.new" "$tab"
+    [ -z "$line" ] || /etc/init.d/cron enable
+    /etc/init.d/cron restart >/dev/null 2>&1 || true
+    if [ -n "$line" ]; then log "WireGuard watchdog: every $BOX_WG_WATCHDOG min (cron)"
+    else log "WireGuard watchdog: off (its cron line is gone)"; fi
+}
+
+# log_kb <file>...: their size together, in KB (rounded up; 0 for none).
+log_kb() { for f in "$@"; do [ -f "$f" ] && wc -c < "$f"; done | awk '{n += $1} END {print int((n + 1023) / 1024)}'; }
+
+settings_log() {
+    [ -n "${BOX_LOG_KB:-}" ] || return 0
+    s='system.@system[0]'
+    file=$(uci -q get "$s.log_file" || true)
+    if [ "$BOX_LOG_KB" = off ]; then
+        [ "$file" = "$OWRT_LOG" ] || { log "log: in memory only"; return 0; }
+        buf=$(uci -q get "$s.log_buffer_size" || echo 64)
+        uci -q delete "$s.log_file" || true
+        uci set "$s.log_size=$buf"
+        uci -q delete "$s.log_buffer_size" || true
+        uci -q delete "$s.cronloglevel" || true
+        uci commit system
+        /etc/init.d/log restart >/dev/null 2>&1 || true
+        /etc/init.d/cron restart >/dev/null 2>&1 || true
+        rm -f "$OWRT_LOG" "$OWRT_LOG.old"
+        log "log: in memory only again (the kept one on flash is deleted)"
+        return 0
+    fi
+    if [ -n "$file" ] && [ "$file" != "$OWRT_LOG" ]; then
+        log "log: the router keeps its own log file ($file): left as it is"; return 0
+    fi
+    # The cap: a quarter of the flash that's free, counting what the kept log has now.
+    free=$(df -k /overlay 2>/dev/null | awk 'NR == 2 {print $4}')
+    [ -n "$free" ] || free=$(df -k / | awk 'NR == 2 {print $4}')
+    cap=$(( (free + $(log_kb "$OWRT_LOG" "$OWRT_LOG.old")) / 4 ))
+    kb=$BOX_LOG_KB
+    if [ "$kb" -gt "$cap" ]; then
+        kb=$cap; log "log: $BOX_LOG_KB KB asked for, $kb kept: a quarter of the free flash (${free} KB)"
+    fi
+    half=$((kb / 2))
+    if [ "$half" -lt 8 ]; then
+        log "WARN log: too little free flash (${free} KB) to keep one: it stays as it was ($( [ "$file" = "$OWRT_LOG" ] && echo "on flash, $(uci -q get "$s.log_size") KB a half" || echo "memory only"))"
+        return 0
+    fi
+    if [ "$file" = "$OWRT_LOG" ] && [ "$(uci -q get "$s.log_size")" = "$half" ] \
+            && [ "$(uci -q get "$s.cronloglevel" || true)" = 9 ]; then
+        log "log: kept on flash ($OWRT_LOG, $kb KB at most)"; return 0
+    fi
+    # The memory buffer stays its size (log_size was both until log_buffer_size says it).
+    buf=$(uci -q get "$s.log_buffer_size" || true)
+    [ -n "$buf" ] || [ "$file" = "$OWRT_LOG" ] || buf=$(uci -q get "$s.log_size" || true)
+    [ -n "$buf" ] || buf=64
+    mkdir -p "${OWRT_LOG%/*}"
+    # logd starts over when it restarts: what it has now goes first in the file it then writes.
+    [ -s "$OWRT_LOG" ] || logread > "$OWRT_LOG" 2>/dev/null || true
+    uci set "$s.log_file=$OWRT_LOG"
+    uci set "$s.log_size=$half"
+    uci set "$s.log_buffer_size=$buf"
+    uci set "$s.cronloglevel=9"          # not cron's line for every job it starts (one a minute)
+    uci commit system
+    /etc/init.d/log restart >/dev/null 2>&1 || true
+    /etc/init.d/cron restart >/dev/null 2>&1 || true
+    log "log: kept on flash in $OWRT_LOG, $kb KB at most ($half KB, then that half moves to .old); cron's per-job lines left out"
 }
 
 # --- the box's LAN address (network lan) ---

@@ -1,0 +1,9 @@
+# settings-bad-log
+$ wrt-ctl r1 settings
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: <T>/store/fleet/appliances/r1/router/router.conf: LOG_KB wants 16-4096 or off (got: 8)
+--- calls
+--- files

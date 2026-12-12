@@ -13,3 +13,11 @@ store/fleet/appliances/r2/router/router.conf:
 # The folder's name is the router's device name in ~/wg-tunnels/devices/: its tunnels are
 # that device's configs (wgt-ctl <server> client add <device> makes them; wrt-ctl add too).
 SSH="root@10.0.0.1"           # how ssh reaches it: root, with your key
+
+# The box's own settings, set at init and by wrt-ctl settings (left out: these defaults):
+HTTPS="off"                    # the web page over HTTPS (on) or plain HTTP only (off: quicker on a small box)
+TRAVELMATE_PROACTIVE="off"     # on: Travelmate keeps looking for a better network while connected
+WG_WATCHDOG="5"                # minutes between runs of OpenWrt's WireGuard watchdog (1-60), or off
+LOG_KB="128"                   # the log kept on flash across reboots, at most (16-4096 KB; never over a
+                               # quarter of the free flash), or off: memory only
+LOG_KEEP="10"                  # wrt-ctl log: how many fetched logs fleet/appliances/<router>/log/ keeps

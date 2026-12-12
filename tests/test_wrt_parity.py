@@ -45,6 +45,13 @@ def _ssh_at(addr):
     return setup
 
 
+def _router_conf(extra):
+    def setup(b):
+        f = b.store / "fleet" / "appliances" / "r1" / "router" / "router.conf"
+        f.write_text(f.read_text() + extra)
+    return setup
+
+
 def _both(*fns):
     def setup(b):
         for f in fns:
@@ -154,6 +161,14 @@ SCENARIOS = {
     "lan-no-tty": (["r1", "lan", "192.168.100.1/24"], {}, "", None),
     "lan-bad": (["r1", "lan", "192.168.100.1"], {}, "", None),
     "lan-tools-range": (["r1", "lan", "10.101.3.1/24"], YES, "", None),
+    # The box's own settings (router.conf; defaults when left out), sent with every step, set by settings and init.
+    "settings": (["r1", "settings"], {}, "", None),
+    "settings-set": (["r1", "settings"], {}, "", _router_conf('HTTPS="on"\nWG_WATCHDOG="off"\nLOG_KB="off"\n')),
+    "settings-bad": (["r1", "settings"], {}, "", _router_conf('WG_WATCHDOG="90"\n')),
+    "settings-bad-log": (["r1", "settings"], {}, "", _router_conf('LOG_KB="8"\n')),
+    "settings-extra": (["r1", "settings", "now"], {}, "", None),
+    "log": (["r1", "log"], {}, "", _reply("script", "router.sh log-show", "Dec 12 05:08 boot\nDec 12 05:16 up\n")),
+    "log-bad": (["r1", "log", "show"], {}, "", None),
     "undo-no-tty": (["r1", "undo"], {}, "", None),
     "undo": (["r1", "undo"], YES, "", None),
     "unknown": (["r1", "bogus"], {}, "", None),

@@ -6,8 +6,11 @@
 # Steps (each is safe to run again):
 #   check                 what's on the router, and anything that would clash (reads only)
 #   init                  the packages (WireGuard; Travelmate with WANT_WIFI=1; LuCI's pages
-#                         when LuCI is there), then the network restarts once for WireGuard.
-#                         With no uplink yet, first WIFI_LIST's first network, by itself
+#                         when LuCI is there), the box's own settings (BOX_*), then the network
+#                         restarts once for WireGuard. With no uplink yet, first WIFI_LIST's
+#                         first network that's on, by itself
+#   settings              the box's own settings only (BOX_*: openwrt-lib.sh's owrt_settings)
+#   log-show              the log: the one kept on flash (its older half first), else memory's
 #   sync                  TUNNELS (the device's configs) become the router's wg_* tunnels, in
 #                         zone wr_tun; ones no longer there go; the router's own DNS through
 #                         the tunnel in use; the services and hook
@@ -16,7 +19,8 @@
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
 #   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
-#   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked)
+#   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked,
+#                         or as router.conf's HTTPS says at init and settings)
 #   port [wan|lan]        the box's ethernet port: which it is (PORT=, WANPORT=), or move it (owrt-port)
 #   box-lan [<address/bits>]   the box's LAN address: LAN=, or set it (LAN=, WAS=; openwrt-lib.sh's owrt_lan)
 #   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
@@ -28,7 +32,9 @@
 # (openwrt-lib.sh): its Wi-Fi and its port (owrt_*, owrt-port). Everything else is read, never
 # written: the kill switch is wrt's own rules, put ahead of the router's. The exceptions
 # are asked for by name: https on|off sets the router's web server (uhttpd.main), and lan
-# <address/bits> its LAN's address (network.lan).
+# <address/bits> its LAN's address (network.lan); and the box's own settings that router.conf
+# names (owrt_settings: the web page, Travelmate's scanning, the WireGuard watchdog's cron
+# line, the log kept on flash), at init and settings.
 
 log() { printf '==> %s\n' "$*" >&2; }
 die() { printf 'router.sh: %s\n' "$*" >&2; exit 1; }
@@ -129,6 +135,7 @@ do_init() {
         pkg_add luci-proto-wireguard
         [ "${WANT_WIFI:-}" != 1 ] || pkg_add luci-app-travelmate
     fi
+    owrt_settings
     [ "${WANT_WIFI:-}" != 1 ] || log "next: wrt-ctl wifi sync (Travelmate takes the Wi-Fi list over)"
     if ! has_proto wireguard; then
         ( sleep 1; /etc/init.d/network restart; sleep 3; wifi up ) </dev/null >/dev/null 2>&1 &
@@ -410,12 +417,14 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${AP_LIST:=}" "${AP_SSID:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
-    : "${UCI_BATCH:=}" "${TUNNEL_BATCH:=}"
+    : "${UCI_BATCH:=}" "${TUNNEL_BATCH:=}" "${BOX_HTTPS:=}" "${BOX_PROACTIVE:=}" "${BOX_WG_WATCHDOG:=}" "${BOX_LOG_KB:=}"
     FW_CHANGED=0
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in
         check) do_check ;;
         init) do_init ;;
+        settings) owrt_settings ;;
+        log-show) if [ -f "$OWRT_LOG" ]; then cat "$OWRT_LOG.old" "$OWRT_LOG" 2>/dev/null || true; else logread; fi ;;
         sync) do_sync ;;
         # "<tunnel> <key fingerprint> <description>": the fingerprint is the first 16 hex of
         # the private key's SHA-256 (never the key), how wrt-ctl knows a config it has

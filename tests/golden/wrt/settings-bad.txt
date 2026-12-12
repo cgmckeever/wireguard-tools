@@ -1,0 +1,9 @@
+# settings-bad
+$ wrt-ctl r1 settings
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: <T>/store/fleet/appliances/r1/router/router.conf: WG_WATCHDOG wants 1-60 or off (got: 90)
+--- calls
+--- files

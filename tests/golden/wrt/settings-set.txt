@@ -1,0 +1,10 @@
+# settings-set
+$ wrt-ctl r1 settings
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh settings  [DEVICE='r1' BOX_HTTPS='on' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='off' BOX_LOG_KB='off']
+--- files

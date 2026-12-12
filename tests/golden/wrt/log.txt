@@ -1,0 +1,14 @@
+# log
+$ wrt-ctl r1 log
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+==> 2 lines from r1 in <T>/store/fleet/appliances/r1/log/r1.<STAMP>.log
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh log-show  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+--- files
+store/fleet/appliances/r1/log/r1.<STAMP>.log:
+Dec 12 05:08 boot
+Dec 12 05:16 up

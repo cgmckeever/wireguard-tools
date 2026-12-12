@@ -276,6 +276,24 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
   first: `sysupgrade -b` on the router makes an archive of every setting; keep it
   in `fleet/appliances/<router>/router/backups/` (it holds private keys).
 
+## The Box's Own Settings
+
+A small router (fruitsalad-tm: 64 MB, one slow core, 1.8 MB of flash) carries the
+tunnels, Travelmate and LuCI, with little to spare. `router.conf` says how the rest of it
+runs; `init` and `settings` set it, each only where it differs, and a setting left out
+takes the default:
+
+| Setting | Default | What it is |
+|---|---|---|
+| `HTTPS` | `off` | the web page over HTTPS (`on`: plain HTTP is sent there) or plain HTTP only, as `https` sets it (TLS in software is slow) |
+| `TRAVELMATE_PROACTIVE` | `off` | `on`: Travelmate keeps looking for a better listed network while connected, restarting the radio to look (the box's own access points with it); `off`: it stays on the one it has until that drops |
+| `WG_WATCHDOG` | `5` | minutes between runs of OpenWrt's `wireguard_watchdog` (it re-resolves idle peers' endpoints), 1-60, or `off`: the one cron line for it (a hand-made one is replaced). Every minute, with no uplink, its lookups outlast the minute and pile up |
+| `LOG_KB` | `128` | the log kept on flash across reboots (`/etc/owrt/log/messages`, logd's file: up to half of it, then that half moves to `.old`), 16-4096 KB, never more than a quarter of the flash that's free (counted at each `settings`; too little for 16 KB and it's left as it was); cron's line for each job it starts is left out. `off`: memory only again, the file deleted. A log file the router already keeps is left alone |
+| `LOG_KEEP` | `10` | how many fetched logs `log` keeps in `fleet/appliances/<router>/log/` |
+
+Without a kept log, a reboot loses why it happened: the log is in memory. With one, it's
+the first thing to fetch after a box restarts by itself (`wrt-ctl <router> log`).
+
 ## Commands
 
 | Command | Does |
@@ -283,7 +301,9 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |
 | `config` | the settings, and the tunnels the device's configs make |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
-| `init` | the box's hostname (LuCI's header and tab) set to its folder's name, as stored (`fleet/appliances/<name>`), each time; the packages; restarts the network once if netifd hasn't WireGuard yet |
+| `settings` | the box's own settings from `router.conf` ([The Box's Own Settings](#the-boxs-own-settings)), only those; `init` sets them too |
+| `log [fetch\|tail]` | `fetch` (the default): the box's log (the one kept on flash, its older half first; else the one in memory) into `fleet/appliances/<router>/log/<router>.<YYYYmmdd-HHMMSS>.log`, mode 600, the newest `LOG_KEEP` kept; `tail`: follow it live (`logread -f`) until Ctrl-C |
+| `init` | the box's hostname (LuCI's header and tab) set to its folder's name, as stored (`fleet/appliances/<name>`), each time; the packages; the box's own settings; restarts the network once if netifd hasn't WireGuard yet |
 | `sync [--allow-empty]` | the device's configs become its tunnels (a config gone: its tunnel goes; a tunnel keeps its name); the helper, services, hook and page. A new router with no configs yet gets all of it but the tunnels. A folder that can't be read, or is missing while the router has tunnels, stops; an empty one with tunnels needs `--allow-empty` (every tunnel goes and the kill switch is held off) |
 | `add <server> [<wgt client add options>]` | a config for the router on that server, through wgt-ctl, then `sync` |
 | `remove <server> <config> [--allow-empty]` | that config off the server, through wgt-ctl, then `sync`; the router's last config needs `--allow-empty`, checked before the server changes |
@@ -309,7 +329,8 @@ wrt has no address ranges of its own: its tunnels use their servers' client addr
 Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
 sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared
-with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone; and the box's hostname, at `init`. Starting a tunnel (the
+with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone; and the box's hostname, at `init`,
+and its own settings that `router.conf` names, at `init` and `settings`. Starting a tunnel (the
 page's Start, or `use`) also takes down,
 for now, another WireGuard interface that takes the default route
 ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)).
@@ -331,6 +352,8 @@ for now, another WireGuard interface that takes the default route
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the router's LAN address, only when asked; `undo` leaves it |
 | uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<name>`), each time; `undo` leaves it |
+| uci `uhttpd.main` (HTTPS), `travelmate.global.trm_proactive`; the `wireguard_watchdog` line of `/etc/crontabs/root` | `init`, `settings` | as `router.conf` says ([The Box's Own Settings](#the-boxs-own-settings)); `undo` leaves them |
+| uci `system.@system[0].log_file`, `log_size`, `log_buffer_size`, `cronloglevel`; `/etc/owrt/log/messages`, `.old` | `init`, `settings` (`LOG_KB`) | the log kept on flash; `LOG_KB="off"` takes it all back (the memory buffer its size); `undo` leaves it |
 | `/lib/upgrade/keep.d/wrt`, `/lib/upgrade/keep.d/owrt` (the port helper's) | `sync` | its files, listed so the router's backups (`sysupgrade -b`, LuCI's Backup) and a reflash that keeps settings carry them (`/etc/config` is kept anyway); `undo` takes them away |
 
 ## The Shared Code

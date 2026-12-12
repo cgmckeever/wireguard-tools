@@ -834,3 +834,97 @@ def test_init_names_the_box_as_the_tools_store_it(tmp_path):
 def test_a_puck_names_itself_at_init_from_its_folder_not_puck_name():
     assert 'owrt_hostname "$1"' in (TPK / "puck-openwrt.sh").read_text()
     assert 'init) target_init "${1:-}"' in (TPK / "puck.sh").read_text()
+
+
+# --- the box's own settings (owrt_settings: init and settings, from router.conf) ---
+
+def test_settings_set_the_web_page_and_travelmates_scanning_once(tmp_path):
+    """HTTPS and TRAVELMATE_PROACTIVE as router.conf says, changed only when they differ."""
+    b = web_router(tmp_path)
+    b.uci("set travelmate.global=travelmate", "set travelmate.global.trm_proactive=1")
+    rc, _, err = b.router("settings", BOX_HTTPS="off", BOX_PROACTIVE="off")
+    assert rc == 0, err
+    assert b.get("uhttpd.main.listen_https") is None and b.get("uhttpd.main.redirect_https") == "0"
+    assert b.get("travelmate.global.trm_proactive") == "0" and "proactive scanning off" in err
+    (b.root / "calls.log").write_text("")
+    rc, _, err = b.router("settings", BOX_HTTPS="off", BOX_PROACTIVE="off")
+    assert rc == 0 and "https: off" in err and "proactive scanning: off" in err, err
+    assert "init.d/uhttpd" not in " ".join(b.calls())
+    rc, _, err = b.router("settings")                   # none sent: each left as it is
+    assert rc == 0 and err == "", err
+
+
+def test_settings_keep_one_cron_line_for_the_wireguard_watchdog(tmp_path):
+    """WG_WATCHDOG: the one cron line for OpenWrt's wireguard_watchdog, every N minutes (a
+    hand-made every-minute one replaced), or none (off); the crontab's other lines stay."""
+    b = fresh_router(tmp_path)
+    b.write("etc/init.d/cron", INIT_STUB, 0o755)
+    b.write("usr/bin/wireguard_watchdog", "#!/bin/sh\n", 0o755)
+    b.write("etc/crontabs/root", "* * * * * wireguard_watchdog\n0 3 * * * /root/other\n")
+
+    def tab():
+        return b.file("etc/crontabs/root").replace(str(b.root), "")
+    rc, _, err = b.router("settings", BOX_WG_WATCHDOG="5")
+    assert rc == 0 and "every 5 min (cron)" in err, err
+    assert tab() == "0 3 * * * /root/other\n*/5 * * * * /usr/bin/wireguard_watchdog\n"
+    assert "init.d/cron restart" in b.calls()
+    (b.root / "calls.log").write_text("")
+    rc, _, err = b.router("settings", BOX_WG_WATCHDOG="5")
+    assert rc == 0 and "init.d/cron restart" not in b.calls(), err
+    b.router("settings", BOX_WG_WATCHDOG="60")
+    assert tab() == "0 3 * * * /root/other\n0 * * * * /usr/bin/wireguard_watchdog\n"
+    rc, _, err = b.router("settings", BOX_WG_WATCHDOG="off")
+    assert rc == 0 and tab() == "0 3 * * * /root/other\n" and "off" in err
+    (b.root / "usr/bin/wireguard_watchdog").unlink()
+    rc, _, err = b.router("settings", BOX_WG_WATCHDOG="5")
+    assert rc == 0 and "isn't here" in err and tab() == "0 3 * * * /root/other\n"
+
+
+def log_router(tmp_path: Path, free: str = "632") -> Box:
+    b = fresh_router(tmp_path)
+    for name in ("log", "cron"):
+        b.write(f"etc/init.d/{name}", INIT_STUB, 0o755)
+    b.uci("add system system", "set system.@system[0].log_size=64")
+    b.state(**{"df-free": free, "logread": "Dec 12 05:08 before\n"})
+    return b
+
+
+def test_the_log_kept_on_flash_is_capped_and_comes_back_off(tmp_path):
+    """LOG_KB: logd's file on flash (the memory buffer stays its size), at most that much in
+    its two halves, never over a quarter of the free flash; cron's per-job lines left out.
+    off: memory only again, the file deleted. A router's own log file is left alone."""
+    b = log_router(tmp_path)
+    s = "system.@system[0]"
+    rc, _, err = b.router("settings", BOX_LOG_KB="128")
+    assert rc == 0, err
+    assert b.get(f"{s}.log_file").endswith("/etc/owrt/log/messages")
+    assert (b.get(f"{s}.log_size"), b.get(f"{s}.log_buffer_size"), b.get(f"{s}.cronloglevel")) == ("64", "64", "9")
+    assert b.file("etc/owrt/log/messages") == "Dec 12 05:08 before\n"       # what memory had, first
+    assert "init.d/log restart" in b.calls() and "128 KB at most" in err
+    (b.root / "calls.log").write_text("")
+    rc, _, err = b.router("settings", BOX_LOG_KB="128")
+    assert rc == 0 and "kept on flash" in err and "init.d/log restart" not in b.calls(), err
+    rc, _, err = b.router("settings", BOX_LOG_KB="4096")               # (632 free + 1) / 4
+    assert rc == 0 and "158 kept: a quarter of the free flash" in err, err
+    assert b.get(f"{s}.log_size") == "79" and b.get(f"{s}.log_buffer_size") == "64"
+    b.state(**{"df-free": "20"})
+    rc, _, err = b.router("settings", BOX_LOG_KB="128")
+    assert rc == 0 and "too little free flash" in err and b.get(f"{s}.log_size") == "79", err
+    rc, out, err = b.router("log-show")
+    assert rc == 0 and out == "Dec 12 05:08 before\n"
+    b.write("etc/owrt/log/messages.old", "older\n")
+    assert b.router("log-show")[1] == "older\nDec 12 05:08 before\n"
+    rc, _, err = b.router("settings", BOX_LOG_KB="off")
+    assert rc == 0 and "memory only again" in err, err
+    assert b.get(f"{s}.log_file") is None and b.get(f"{s}.log_buffer_size") is None
+    assert b.get(f"{s}.log_size") == "64" and b.get(f"{s}.cronloglevel") is None
+    assert b.file("etc/owrt/log/messages") is None and b.file("etc/owrt/log/messages.old") is None
+    b.state(logread="from memory\n")
+    assert b.router("log-show")[1] == "from memory\n"
+    b.uci(f"set {s}.log_file=/root/mine")
+    rc, _, err = b.router("settings", BOX_LOG_KB="128")
+    assert rc == 0 and "its own log file (/root/mine)" in err and b.get(f"{s}.log_size") == "64"
+
+
+def test_init_sets_the_box_settings_too():
+    assert "    owrt_settings\n" in (OPENWRT / "router.sh").read_text().split("do_init() {", 1)[1].split("\n}\n", 1)[0]

@@ -8,7 +8,7 @@ $ WRT_YES=1 wrt-ctl r1 lan 192.168.100.1/24
 ==> r1's LAN is 192.168.100.1/24 in a moment; on its LAN, unplug and replug (or renew the lease) to get an address there
 --- calls
 ssh root@10.10.10.10 ()
-  on root@10.10.10.10: router.sh box-lan 192.168.100.1/24  [DEVICE='r1']
+  on root@10.10.10.10: router.sh box-lan 192.168.100.1/24  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files
 store/fleet/appliances/r1/router/router.conf:
 SSH="root@192.168.100.1"           # how ssh reaches it
