@@ -793,3 +793,21 @@ def test_a_move_with_no_linked_puck_says_nothing_about_pucks(mover, monkeypatch)
     buf = _said(monkeypatch)
     assert rebuild.do_move(remote.find("dengar"), ["--to", "9.9.9.9", "--yes"]) == 0
     assert "puck" not in buf.getvalue().lower()
+
+
+def test_server_number_is_never_passed_through(local, monkeypatch):
+    """`wgt-ctl all setup --server-number 5` would number every unnumbered server 5 at once,
+    with nothing in the fleet file: refused before any server is reached, in every form."""
+    reached = []
+    monkeypatch.setattr(remote, "ssh", lambda *a, **kw: reached.append(a) or (0, ""))
+    monkeypatch.setattr(remote, "do_wgt", lambda *a, **kw: reached.append(a) or 0)
+    monkeypatch.setattr(remote, "pick", lambda: reached.append("pick"))
+    for sel, cmd, args in (("all", "setup", ["--server-number", "5"]),
+                           ("boba", "setup", ["--server-number", "5"]),
+                           ("boba", "setup", ["--yes", "--server-number=5"]),
+                           ("", "setup", ["--server-number", "5"]),
+                           ("dengar", "move", ["--yes", "--", "--server-number", "5"])):
+        with pytest.raises(WgtError, match="number"):
+            ctl.on(sel, cmd, args)
+    assert ctl.main(["all", "setup", "--server-number", "5"]) == 1
+    assert reached == []

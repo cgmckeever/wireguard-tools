@@ -127,7 +127,20 @@ def on(sel: str, cmd: str, args: List[str]) -> int:
     """Run a command on the server <sel> ("": pick one), or on each for "all"."""
     if cmd not in CTL and cmd not in remote.WGT_COMMANDS:
         raise WgtError(f"unknown command: {cmd} (see: wgt-ctl help)")
+    if cmd != "ssh":   # a shell on one server, run as typed: not passed through
+        refuse_server_number(sel, args)
     return _on_all(cmd, args) if sel == "all" else _on_one(remote.find(sel) if sel else remote.pick(), cmd, args)
+
+
+def refuse_server_number(sel: str, args: List[str]) -> None:
+    """No --server-number through wgt-ctl, anywhere in a command's words (after `--`
+    too, as move passes those to setup): passed to all, it would give every unnumbered
+    server the same number, and the fleet file would record none of it. wgt-ctl numbers
+    one server at a time, recorded (number, or init); wgt alone on a server still takes it."""
+    if any(a == "--server-number" or a.startswith("--server-number=") for a in args):
+        server = sel if sel and sel != "all" else "<server>"
+        raise WgtError(f"wgt-ctl doesn't pass --server-number on (the fleet file wouldn't record it): "
+                       f"wgt-ctl {server} number [N]")
 
 
 def _run(s: Server, cmd: str, args: List[str]) -> int:

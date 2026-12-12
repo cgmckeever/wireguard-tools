@@ -927,7 +927,12 @@ one, counting up from 1 (one above any ever given), and `wgt-ctl SERVER number`
 gives one to a server that has none (or `wgt-ctl SERVER number N`, any not taken).
 A number is never given twice: a removed server's and a server's earlier ones stay
 taken. `wgt-ctl` refuses a 255th. It numbers one server at a time: `wgt-ctl all
-number` is refused, as a switch means re-sending that server's configs.
+number` is refused, as a switch means re-sending that server's configs. So is
+`--server-number` in any command it passes on (`wgt-ctl all setup --server-number 5`
+would number every unnumbered server 5, and the fleet file wouldn't know):
+`wgt-ctl SERVER number N` does it, recorded, as does `wgt-ctl init -- --server-number N`
+for a new server (checked against the fleet first). `wgt setup --server-number N` on
+the server itself still works.
 
 `wgt-ctl list` reads each server's number and says what doesn't line up:
 
