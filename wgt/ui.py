@@ -72,10 +72,21 @@ def say(text: str) -> None:
 
 
 def yes(question: str, default: bool) -> bool:
-    """Ask a yes/no question ("    question [Y/n] "); Enter takes <default>.
-    A terminal that went away (or Ctrl-D) isn't Enter: that's no."""
-    reply = ask(f"    {question} {'[Y/n]' if default else '[y/N]'} ", gone="n").lower()
-    return default if not reply else reply.startswith("y")
+    """Ask a yes/no question, its answers numbered (1) yes, 2) no; y and n work too); Enter
+    takes <default>, which the prompt names. A terminal that went away (or Ctrl-D) isn't
+    Enter: that's no. Anything else is asked again."""
+    first = True
+    while True:
+        say(f"    {question}\n      1) yes\n      2) no\n" if first else "")
+        first = False
+        reply = ask(f"    choose (Enter: {'1, yes' if default else '2, no'}): ", gone="2").lower()
+        if not reply:
+            return default
+        if reply in ("1", "y", "yes"):
+            return True
+        if reply in ("2", "n", "no"):
+            return False
+        say("    1 or 2\n")
 
 
 def pick_number(prompt: str, count: int) -> Optional[int]:

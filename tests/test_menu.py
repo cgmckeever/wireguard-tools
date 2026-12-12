@@ -161,3 +161,22 @@ def test_wgt_ctl_without_arguments_opens_the_menu_only_at_a_terminal(store, monk
     monkeypatch.setattr(menu, "at_terminal", lambda: True)
     assert ctl.main([]) == 0 and opened == [1]
     assert ctl.main(["list"]) == 0 and listed == [1, 1]
+
+
+def test_yes_or_no_questions_are_numbered_and_y_and_n_still_work(monkeypatch):
+    """applctl.ask_yes (the appliance tools) and ui.yes (wgt, wgt-ctl): 1) yes 2) no on screen;
+    1/y/yes and 2/n/no taken; anything else asked again; Enter: the default (ask_yes: no)."""
+    from wgt import ui
+    from wgt.ctl import applctl
+    monkeypatch.setattr(applctl, "have_tty", lambda: True)
+    for said, want in ((("1",), True), (("y",), True), (("",), False), (("maybe", "2"), False), (("no",), False)):
+        monkeypatch.setattr(applctl, "tty_line", answers(*said))
+        assert applctl.ask_yes("Go?") is want, said
+    shown = []
+    monkeypatch.setattr(ui, "say", shown.append)
+    for said, default, want in ((("",), True, True), (("",), False, False), (("x", "1"), False, True),
+                                (("n",), True, False), (("yes",), False, True)):
+        replies = iter(said)
+        monkeypatch.setattr(ui, "ask", lambda prompt, gone="", replies=replies: next(replies))
+        assert ui.yes("Go?", default) is want, said
+    assert "      1) yes\n      2) no\n" in shown[0]

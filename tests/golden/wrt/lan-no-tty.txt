@@ -4,7 +4,7 @@ $ wrt-ctl r1 lan 192.168.100.1/24
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-r1's LAN becomes 192.168.100.1/24: a session over it ends, and devices on it need a new address (unplug and replug, or renew the lease). Continue? [y/N] (no terminal to answer on: no)
+r1's LAN becomes 192.168.100.1/24: a session over it ends, and devices on it need a new address (unplug and replug, or renew the lease). Continue? (no terminal to answer on: no)
 wrt-ctl: stopped; the LAN is as it was
 --- calls
 --- files

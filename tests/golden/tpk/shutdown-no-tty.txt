@@ -5,7 +5,7 @@ $ tpk-ctl home shutdown
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
-Power off home? Away from home, someone must unplug and replug it to bring it back. [y/N] (no terminal to answer on: no)
+Power off home? Away from home, someone must unplug and replug it to bring it back. (no terminal to answer on: no)
 tpk-ctl: stopped; the puck is still on
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0

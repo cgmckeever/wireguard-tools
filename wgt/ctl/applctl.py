@@ -77,11 +77,19 @@ def tty_line(prompt: str) -> str:
 
 
 def ask_yes(question: str) -> bool:
-    """True on y/yes, asked on the terminal; no terminal to answer on is a no."""
+    """True on 1 (or y, yes), asked on the terminal with its answers numbered; Enter, 2, n:
+    no; no terminal to answer on is a no."""
     if not have_tty():
-        print(f"{question} [y/N] (no terminal to answer on: no)", file=sys.stderr, flush=True)
+        print(f"{question} (no terminal to answer on: no)", file=sys.stderr, flush=True)
         return False
-    return tty_line(f"{question} [y/N] ") in ("y", "Y", "yes")
+    print(f"{question}\n  1) yes\n  2) no", file=sys.stderr, flush=True)
+    while True:
+        a = tty_line("choose (Enter: 2, no): ").strip().lower()
+        if a in ("1", "y", "yes"):
+            return True
+        if a in ("", "2", "n", "no"):
+            return False
+        print("  1 or 2", file=sys.stderr, flush=True)
 
 
 def words(names: List[str]) -> str:

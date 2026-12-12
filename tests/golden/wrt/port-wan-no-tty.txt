@@ -4,7 +4,7 @@ $ wrt-ctl r1 port wan
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-The ethernet port becomes r1's uplink: what's plugged into it stops being on its LAN, so reach it through its Wi-Fi afterwards. Continue? [y/N] (no terminal to answer on: no)
+The ethernet port becomes r1's uplink: what's plugged into it stops being on its LAN, so reach it through its Wi-Fi afterwards. Continue? (no terminal to answer on: no)
 wrt-ctl: stopped; the port is as it was
 --- calls
 ssh root@r1.lan ()
