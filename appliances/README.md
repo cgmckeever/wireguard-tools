@@ -59,6 +59,14 @@ fleet/appliances/glmini1/
     off the box: `wifi remove all` is how to mean that), and removing the network
     that's the uplink right now (`all` too: plug in ethernet first). The examples'
     sample lines with a published password are refused too.
+  - **Off, kept:** a line starting with `!` (`!hotel::password`) is saved on the box but
+    never joined: Travelmate's entry for it is off (a Pi: autoconnect off). `wifi off
+    <name>` and `wifi on <name>` add or take away the mark in `wifi.conf`, then sync.
+    `wifi edit` asks instead, at the terminal: a network to add (its password, or open),
+    then each listed one on or off (Enter keeps it); it shows what changes and asks once
+    before writing `wifi.conf` and syncing. A
+    network whose name starts with `!` can't be listed. One that's the uplink when it's
+    marked off stays connected until that drops.
   - **`wifi add <name>`** asks for the password (or reads one line of stdin); an open
     network takes `--open`, so an empty or missing answer is never taken for one.
   - **Passwords** go to the box over ssh's stdin, and into uci through `uci batch`'s

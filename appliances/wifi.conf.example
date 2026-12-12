@@ -13,6 +13,10 @@
 # network by itself. On a Pi, sync removes networks it saved that aren't on the list
 # (except the one in use); others, like Imager's, are left alone.
 #
+# A line starting with ! is a network that's off: saved on the box, never joined (an old
+# trip's hotel, kept for next time). wifi off <name> and wifi on <name> mark it and sync;
+# wifi edit walks the list at the terminal (and asks for a network to add first).
+#
 # On OpenWrt, Travelmate also handles captive portals (a hotel's sign-in page): it spots
 # one and lets its name past dnsmasq's rebind protection, so the page loads on a LAN
 # device. On unless a line says captive=off (wifi sync or wifi add sets it; a Pi ignores it).

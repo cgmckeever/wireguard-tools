@@ -221,6 +221,87 @@ def test_wifi_steps_send_the_captive_setting(store):
                         ("wifi-sync", "0", "home::12345678")]      # the line itself isn't sent
 
 
+def test_a_network_marked_off_is_read_and_sent_as_it_is(tmp_path):
+    """wifi.conf: a line starting with ! is a network kept on the box, never joined; its name
+    and password are checked as any line's, and it's sent with its mark."""
+    from wgt.tpk.core import Stop, read_list
+    f = tmp_path / "wifi.conf"
+    f.write_text("home::12345678\n!hotel::\n")
+    assert read_list(str(f), "none") == "home::12345678\n!hotel::"
+    f.write_text("!hotel::short\n")
+    with pytest.raises(Stop, match="line 1"):
+        read_list(str(f), "none")
+    f.write_text("!MomsHouse::hunter2hunter2\n")
+    with pytest.raises(Stop, match="published"):
+        read_list(str(f), "none")
+
+
+def test_wifi_on_and_off_mark_the_line_then_sync(store):
+    """wifi off <name> marks its wifi.conf line with !, wifi on takes the mark off; the rest
+    of the file stays as it was (comments, order, captive=), and each then syncs the list."""
+    from wgt.ctl import applwifi
+    from wgt.tpk.core import Stop
+
+    class FakeBox:
+        extra, dry, sent = {}, False, []
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False):
+            self.sent.append((step, self.extra.get("WIFI_LIST")))
+            return 0, ""
+        def box_takes_over(self): return False
+        def must(self, rc): assert rc == 0
+        def example(self, name): return name
+
+    f = store / "fleet" / "appliances" / "b1" / "wifi.conf"
+    put(f, "# mine\nhome::12345678\ncaptive=off\nhotel::\n")
+    os.chmod(f, 0o600)
+    box = FakeBox()
+    applwifi.cmd_wifi(box, ["off", "hotel"])
+    assert f.read_text() == "# mine\nhome::12345678\ncaptive=off\n!hotel::\n"
+    assert box.sent == [("wifi-sync", "home::12345678\n!hotel::")]
+    assert os.stat(f).st_mode & 0o777 == 0o600
+    applwifi.cmd_wifi(box, ["off", "hotel"])          # again: no change, still syncs
+    applwifi.cmd_wifi(box, ["on", "hotel"])
+    assert f.read_text() == "# mine\nhome::12345678\ncaptive=off\nhotel::\n"
+    with pytest.raises(Stop, match="isn't in"):
+        applwifi.cmd_wifi(box, ["off", "nowhere"])
+
+
+def test_wifi_edit_adds_a_network_then_walks_each_on_or_off():
+    """wifi edit's questions (edit_list): a new network, checked and asked again when it
+    won't do, added last; then each listed one on, off or as it is. Comments, captive= and
+    the order stay; a listed name given again gets its new password and is on."""
+    from wgt.ctl.applwifi import edit_list
+
+    def answers(*said):
+        it = iter(said)
+        return lambda prompt: next(it)
+
+    text = "# mine\nhome::12345678\ncaptive=off\n!hotel::\n"
+    new, said = edit_list(text, answers("cafe", "n", "cafe", "n", "off", "on"), answers("short", "long-enough"))
+    assert new == "# mine\n!home::12345678\ncaptive=off\nhotel::\ncafe::long-enough\n"
+    assert said == ["'cafe': added, on, last in the list", "'home': off", "'hotel': on"]
+    new, said = edit_list(text, answers("", "", ""), answers())
+    assert (new, said) == (text, [])
+    new, said = edit_list(text, answers("hotel", "y", "maybe", "off"), answers())
+    assert new == "# mine\n!home::12345678\ncaptive=off\nhotel::\n"
+    assert said == ["'hotel': new password, on", "'home': off"]
+
+
+def test_wifi_edit_needs_a_terminal(store, monkeypatch):
+    from wgt.ctl import applwifi
+    from wgt.tpk.core import Stop
+    monkeypatch.setattr(applwifi, "have_tty", lambda: False)
+
+    class FakeBox:
+        extra, dry = {}, False
+        def box_name(self): return "b1"
+
+    with pytest.raises(Stop, match="run it at a terminal"):
+        applwifi.cmd_wifi(FakeBox(), ["edit"])
+
+
 def test_an_examples_sample_line_with_a_password_is_refused(tmp_path):
     """M11: a list copied from the example, its sample left in, would use a published password."""
     from wgt.tpk.core import Stop, read_list

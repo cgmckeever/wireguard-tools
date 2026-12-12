@@ -269,11 +269,13 @@ def wifi_password(name: str, open_net: bool) -> str:
 
 
 CAPTIVE_LINES = ("captive=on", "captive=off")    # wifi.conf: Travelmate's captive-portal handling
+OFF_MARK = "!"     # wifi.conf: a line starting with it is a network kept on the box, never joined
 
 
 def read_list(file: str, missing: str, bands: bool = False) -> str:
     """A box's Wi-Fi list (wifi.conf: a captive=on|off line too, read by wifi_captive and
-    not sent in the list) or access points (ap.conf, <bands>: a line may end in
+    not sent in the list; a line starting with ! is a network that's off: saved, never
+    joined, sent as it is) or access points (ap.conf, <bands>: a line may end in
     @2g/@5g/@6g, and an ap_radios= line says which radios), checked: "name::password"
     lines (password empty: an open network); # starts a comment. The lines kept, as sent
     to the box. Kept mode 600: it holds passwords.
@@ -296,12 +298,13 @@ def read_list(file: str, missing: str, bands: bool = False) -> str:
                 if line not in CAPTIVE_LINES:
                     die(f"{where}: want captive=on or captive=off")
                 continue
-            if line in EXAMPLE_LINES:
-                die(f"{where}: '{line}' is the example's sample line (its password is published): "
+            plain = line[1:] if not bands and line.startswith(OFF_MARK) else line
+            if plain in EXAMPLE_LINES:
+                die(f"{where}: '{plain}' is the example's sample line (its password is published): "
                     "put your own networks in")
-            if "::" not in line:
+            if "::" not in plain:
                 die(f"{where}: want name::password (password empty for an open network)")
-            name, pw = line.split("::", 1)
+            name, pw = plain.split("::", 1)
             if bands and pw.endswith(BANDS):
                 pw = pw[:-3]
             problem = network_problem(name, pw)

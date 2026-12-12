@@ -128,7 +128,8 @@ fw_commit() {
 # --- Wi-Fi, through Travelmate ---
 #
 # What the box joins: the list (wifi.conf, sent as WIFI_LIST: "name::password" lines, most
-# preferred first). The names are the box's, not a tool's (W, WDIR): tunnel-puck and wrt
+# preferred first; one starting with ! is off: its station and entry are saved, the entry
+# switched off, so Travelmate never joins it). The names are the box's, not a tool's (W, WDIR): tunnel-puck and wrt
 # sync the same list to the same result.
 #
 # The pieces, and whose they are:
@@ -220,15 +221,20 @@ owrt_wifi_list() {
     need_trm
     # The list's networks: the box's own entries, and the router's own it uses (on).
     up=$(uplink) now=$(connected)
-    mine=$(uplinks | cut -d: -f2-; trm_theirs | while read -r u d n; do
+    mine=$(uplinks | while IFS=: read -r u n; do [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] || printf '%s\n' "$n"; done
+           trm_theirs | while read -r u d n; do
                [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] || printf '%s\n' "$n"; done)
+    offs=$(uplinks | while IFS=: read -r u n; do [ "$(uci -q get "travelmate.$u.enabled")" != 0 ] || printf '%s\n' "$n"; done)
     printf 'uplink now: %s\n' "$up"
     list=$(stations | cut -d: -f2- | awk '!seen[$0]++')
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the ${THING} uses ethernet only)"; return 0; fi
     echo "saved Wi-Fi (Travelmate joins the listed ones in range; ethernet wins when both work):"
     printf '%s\n' "$list" | while IFS= read -r n; do
         d=$(on_now "$n")
-        note=""; printf '%s\n' "$mine" | grep -qxF -- "$n" || note="  (not in the list: Travelmate keeps it off)"
+        note=""
+        if printf '%s\n' "$mine" | grep -qxF -- "$n"; then :
+        elif printf '%s\n' "$offs" | grep -qxF -- "$n"; then note="  (off in the list: saved, never joined)"
+        else note="  (not in the list: Travelmate keeps it off)"; fi
         if [ -z "$d" ]; then echo "  $n$note"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)$note"
         else echo "  $n  (connected)$note"; fi
     done
@@ -384,14 +390,14 @@ wifi_entry() {
         # for it, so a second one of the box's beside it would never be used.
         theirs=$(trm_theirs | awk -v r="$r" -v n="$2" '$2 == r && substr($0, length($1) + length($2) + 3) == n {print $1; exit}')
         if [ -n "$theirs" ]; then
-            uci set "travelmate.$theirs.enabled=1"
+            [ "${4:-}" = off ] || uci set "travelmate.$theirs.enabled=1"
             log "Wi-Fi '$2' on $r: Travelmate's own entry for it, as it is"
             continue
         fi
         uci set "travelmate.$u=uplink"
         uci set "travelmate.$u.device=$r"
         uci set "travelmate.$u.ssid=$2"
-        uci set "travelmate.$u.enabled=1"
+        if [ "${4:-}" = off ]; then uci set "travelmate.$u.enabled=0"; else uci set "travelmate.$u.enabled=1"; fi
     done
     uci commit travelmate
 }
@@ -452,7 +458,7 @@ wifi_off() {
 # ${W}_sta_1_<radio>, to Travelmate. The router's own access points are left as they are.
 owrt_wifi_bootstrap() {
     ip -4 route show default | grep -q . && return 0
-    first=$(printf '%s\n' "${WIFI_LIST:-}" | grep -v '^#' | grep . | head -n 1)
+    first=$(printf '%s\n' "${WIFI_LIST:-}" | grep -v '^[#!]' | grep . | head -n 1)
     [ -n "$first" ] || return 0
     ssid=${first%%::*} pw=${first#*::}
     # A 2.4 GHz radio first: most networks have one, not all a 5 GHz one.
@@ -524,7 +530,7 @@ owrt_wifi_sync() {
     # A station of the box's for a network no longer listed that's the uplink right now is
     # kept (below), and so is its number: the list's networks are numbered around it, or the
     # first of them would be made over it and the uplink would drop.
-    listed=$(printf '%s\n' "$WIFI_LIST" | sed 's/::.*//')
+    listed=$(printf '%s\n' "$WIFI_LIST" | sed 's/::.*//; s/^!//')
     held=" "
     for st in $(stations | cut -d: -f1); do
         case "$st" in ${W}_sta_*) ;; *) continue ;; esac
@@ -535,11 +541,13 @@ owrt_wifi_sync() {
     done
     while IFS= read -r line; do
         [ -n "$line" ] || continue
+        off=""; case "$line" in '!'*) off=off line=${line#!} ;; esac
         while case "$held" in *" $n "*) true ;; *) false ;; esac; do n=$((n + 1)); done
-        wifi_entry "$n" "${line%%::*}" "${line#*::}"
+        wifi_entry "$n" "${line%%::*}" "${line#*::}" $off
         keep="$keep
 ${line%%::*}"
-        log "Wi-Fi '${line%%::*}': uplink $n"
+        if [ -n "$off" ]; then log "Wi-Fi '${line%%::*}': uplink $n, off (saved, never joined)"
+        else log "Wi-Fi '${line%%::*}': uplink $n"; fi
         n=$((n + 1))
     done <<EOF
 $WIFI_LIST

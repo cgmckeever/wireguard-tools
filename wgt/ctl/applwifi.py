@@ -14,15 +14,18 @@ import hmac
 import ipaddress
 import os
 import re
-from typing import Dict, List, Protocol, Tuple
+from typing import Callable, Dict, List, Protocol, Tuple
 
 from ..const import DEVICE_NETS, TPK_NETS
 from . import home
 from .applctl import (
+    OFF_MARK,
     OPEN_FLAG,
     ask_yes,
     die,
+    have_tty,
     log,
+    network_problem,
     out,
     prog,
     read_list,
@@ -30,6 +33,7 @@ from .applctl import (
     replace_file,
     result,
     shown,
+    tty_line,
     wifi_captive,
     wifi_list_or_stop,
     wifi_password,
@@ -75,10 +79,117 @@ def confirm_takeover(box: Box) -> None:
         die(f"stopped; the {box.box_kind()}'s Wi-Fi is as it was")
 
 
+def mark_network(file: str, name: str, on: bool) -> bool:
+    """wifi.conf's line for <name> marked on (no leading !) or off (!: saved on the box, never
+    joined). The file's other lines stay as they are. True when it changed."""
+    try:
+        with open(file, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        die(f"no Wi-Fi list for that box ({shown(file)})")
+    found = [i for i, line in enumerate(lines) if not line.startswith("#") and "::" in line
+             and line[line.startswith(OFF_MARK):].split("::", 1)[0] == name]
+    if not found:
+        die(f"'{name}' isn't in {shown(file)} (wifi add {name} saves it)")
+    changed = False
+    for i in found:
+        want = lines[i][1:] if lines[i].startswith(OFF_MARK) else lines[i]
+        want = want if on else OFF_MARK + want
+        changed = changed or want != lines[i]
+        lines[i] = want
+    if changed:
+        replace_file(file, "\n".join(lines))
+    return changed
+
+
+def edit_list(text: str, ask: Callable[[str], str], secret: Callable[[str], str]) -> Tuple[str, List[str]]:
+    """wifi edit's questions over a wifi.conf's <text>: a network to add (its name, open or
+    not, its password; a listed name gets the new password), then each listed network on or
+    off (Enter: as it is). The new text, and what changed, one line each (none: unchanged).
+    <ask>: one answer from the person; <secret>: a password, not echoed."""
+    lines = text.split("\n")
+    nets = [i for i, line in enumerate(lines) if line and not line.startswith("#") and "::" in line]
+    said: List[str] = []
+    name = ask("A network to add (Enter: none): ").strip()
+    while name:
+        pw = "" if ask(f"Is '{name}' open, no password? [y/N] ").strip() in ("y", "Y", "yes") else secret(
+            f"Password for '{name}': ")
+        problem = network_problem(name, pw)
+        if not problem:
+            break
+        out(f"  {problem}")
+        name = ask("A network to add (Enter: none): ").strip()
+    if name:
+        line = f"{name}::{pw}"
+        same = [i for i in nets if lines[i][lines[i].startswith(OFF_MARK):].split("::", 1)[0] == name]
+        if same:
+            lines[same[0]] = line
+            said.append(f"'{name}': new password, on")
+        else:
+            at = nets[-1] + 1 if nets else len(lines) - (lines[-1] == "")
+            lines.insert(at, line)
+            nets = [i + (i >= at) for i in nets] + [at]
+            said.append(f"'{name}': added, on, last in the list")
+    for i in nets:
+        line = lines[i]
+        off = line.startswith(OFF_MARK)
+        net = line[off:].split("::", 1)[0]
+        if said and net == name:
+            continue
+        while True:
+            a = ask(f"  {net}: {'off' if off else 'on'}. on, off, or Enter to keep: ").strip().lower()
+            if a in ("", "on", "off"):
+                break
+            out("  on, off, or Enter")
+        if a and (a == "off") != off:
+            lines[i] = (OFF_MARK + line) if a == "off" else line[1:]
+            said.append(f"'{net}': {a}")
+    return "\n".join(lines), said
+
+
+def cmd_wifi_edit(box: Box) -> None:
+    """wifi edit: edit_list on the box's wifi.conf, at the terminal; what changes is shown and
+    asked about once (WRT_YES/TPK_YES don't answer it), then the file is written and synced."""
+    file = home.appliance_wifi(box.box_name())
+    if not have_tty():
+        die(f"{prog()} wifi edit asks questions: run it at a terminal (else wifi add, wifi on|off <name>)")
+    if not os.path.exists(file):
+        die(f"no Wi-Fi list for {box.box_name()} ({shown(file)}): {prog()} new {box.box_name()} --wifi makes it")
+    read_list(file, "")                                  # checked first: a bad line stops before any question
+    with open(file, encoding="utf-8") as f:
+        text = f.read()
+    import getpass
+    new, said = edit_list(text, tty_line, getpass.getpass)
+    if not said:
+        log(f"nothing changed; {shown(file)} and {box.box_name()} are as they were")
+        return
+    out("changes:\n" + "".join(f"  {x}\n" for x in said), )
+    if box.dry:
+        log(f"[dry-run] would write {shown(file)}, then wifi sync")
+        return
+    if not ask_yes(f"Write {shown(file)} and sync {box.box_name()}'s Wi-Fi?"):
+        die(f"stopped; {shown(file)} and the {box.box_kind()} are as they were")
+    replace_file(file, new)
+    log(f"wrote {shown(file)}")
+    cmd_wifi(box, ["sync"])
+
+
 def cmd_wifi(box: Box, args: List[str]) -> None:
     sub = args[0] if args else "list"
     if sub == "list" and len(args) <= 1:
         box.must(box.box_step("wifi-list")[0])
+    elif sub == "edit" and len(args) == 1:
+        cmd_wifi_edit(box)
+    elif sub in ("on", "off") and len(args) == 2:
+        file = home.appliance_wifi(box.box_name())
+        if box.dry:
+            log(f"[dry-run] would mark '{args[1]}' {sub} in {shown(file)}, then wifi sync")
+            return
+        if mark_network(file, args[1], sub == "on"):
+            log(f"{shown(file)}: '{args[1]}' {sub}" + ("" if sub == "on" else " (saved on the box, never joined)"))
+        else:
+            log(f"'{args[1]}' was {sub} in {shown(file)} already")
+        cmd_wifi(box, ["sync"])
     elif sub == "sync" and len(args) == 1:
         box.extra["WIFI_LIST"] = wifi_list_or_stop(wifi_list(box), home.appliance_wifi(box.box_name()), prog())
         box.extra["WIFI_CAPTIVE"] = wifi_captive(home.appliance_wifi(box.box_name()))   # Travelmate's
@@ -100,7 +211,7 @@ def cmd_wifi(box: Box, args: List[str]) -> None:
         box.extra["WIFI_SSID"] = args[1]
         box.must(box.box_step("wifi-remove")[0])
     else:
-        die(f"{prog()} wifi [list] | add <name> [{OPEN_FLAG}] | remove <name>|all | sync")
+        die(f"{prog()} wifi [list] | add <name> [{OPEN_FLAG}] | remove <name>|all | on|off <name> | edit | sync")
 
 
 def cmd_ap(box: Box, args: List[str]) -> None:

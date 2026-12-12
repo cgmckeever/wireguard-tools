@@ -621,6 +621,24 @@ def test_wifi_list_counts_a_network_joined_through_the_routers_own_entry_as_list
     assert "Bespin  (connected: the uplink)\n" in out and "not in the list" not in out
 
 
+def test_a_network_marked_off_is_saved_never_joined_and_listed_so(tmp_path):
+    """wifi.conf's ! lines: the station and Travelmate entry are saved, the entry off; wifi list
+    says so; init's bootstrap (no uplink yet) skips it for the first network that's on."""
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\n!Cafe::")
+    assert rc == 0 and "Wi-Fi 'Cafe': uplink 2, off (saved, never joined)" in err, err
+    assert b.get("travelmate.owrt_up_2_radio0.ssid") == "Cafe"
+    assert b.get("travelmate.owrt_up_2_radio0.enabled") == "0"
+    assert b.get("travelmate.owrt_up_1_radio0.enabled") == "1"
+    assert b.get("wireless.owrt_sta_2_radio0.ssid") == "Cafe"
+    rc, out, err = wifi(b, "list")
+    assert rc == 0 and "  Cafe  (off in the list: saved, never joined)\n" in out, out
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nCafe::")
+    assert rc == 0 and b.get("travelmate.owrt_up_2_radio0.enabled") == "1", err
+    lib = (OPENWRT / "openwrt-lib.sh").read_text()
+    assert """first=$(printf '%s\\n' "${WIFI_LIST:-}" | grep -v '^[#!]' | grep . | head -n 1)""" in lib
+
+
 def test_use_says_when_it_runs_without_its_lock(tmp_path):
     """L2 (review 1795897640): with no flock, use still works but says it has no lock; with
     one (BusyBox's applet), it says nothing about it."""

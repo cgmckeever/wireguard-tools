@@ -151,16 +151,16 @@ target_wifi_list() {
     done
 }
 
-# wifi_keyfile <ssid> <password or empty> <priority>: write tunnel-puck's keyfile for a
+# wifi_keyfile <ssid> <password or empty> <priority> [true|false]: write tunnel-puck's keyfile for a
 # network (root-only, mode 600: the password never goes on a command line) and
 # print its path. route-metric 600 keeps ethernet (100) first when both work; among
-# networks in range, NetworkManager joins the highest autoconnect-priority.
+# networks in range, NetworkManager joins the highest autoconnect-priority (false: autoconnect off).
 wifi_keyfile() {
     case "$1" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
     file="$NM_CONNS/tunnel-puck-$(printf '%s' "$1" | tr -c 'A-Za-z0-9_-' _).nmconnection"
     kf=$({
-        printf '[connection]\nid=%s\ntype=wifi\nautoconnect=true\nautoconnect-priority=%s\n\n' "$1" "$3"
+        printf '[connection]\nid=%s\ntype=wifi\nautoconnect=%s\nautoconnect-priority=%s\n\n' "$1" "${4:-true}" "$3"
         printf '[wifi]\nmode=infrastructure\nssid=%s\n\n' "$1"
         [ -z "$2" ] || printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$2"
         printf '[ipv4]\nmethod=auto\nroute-metric=600\n\n[ipv6]\nmethod=auto\n'
@@ -184,7 +184,8 @@ target_wifi_add() {
     log "saved Wi-Fi '$WIFI_SSID': the puck joins it when it's in range (ethernet still wins when both work)"
 }
 
-# target_wifi_sync: tunnel-puck's saved networks become WIFI_LIST, in its order. Networks
+# target_wifi_sync: tunnel-puck's saved networks become WIFI_LIST, in its order (a line
+# starting with ! is saved with autoconnect off: never joined by itself). Networks
 # saved some other way (by the OS image's installer) are left alone; one this would remove
 # is kept while it's the puck's uplink.
 target_wifi_sync() {
@@ -192,9 +193,11 @@ target_wifi_sync() {
     up=$(uplink) keep="" prio=100
     while IFS= read -r line; do
         [ -n "$line" ] || continue
+        auto=true; case "$line" in '!'*) auto=false line=${line#!} ;; esac
         keep="$keep
-$(wifi_keyfile "${line%%::*}" "${line#*::}" "$prio")"
-        log "Wi-Fi '${line%%::*}': priority $prio"
+$(wifi_keyfile "${line%%::*}" "${line#*::}" "$prio" "$auto")"
+        if [ "$auto" = true ]; then log "Wi-Fi '${line%%::*}': priority $prio"
+        else log "Wi-Fi '${line%%::*}': priority $prio, off (saved, never joined)"; fi
         prio=$((prio - 1))
     done <<EOF
 $WIFI_LIST

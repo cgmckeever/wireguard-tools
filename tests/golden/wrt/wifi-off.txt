@@ -1,0 +1,16 @@
+# wifi-off
+$ WRT_YES=1 wrt-ctl r1 wifi off Cafe
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+==> <T>/store/fleet/appliances/r1/wifi.conf: 'Cafe' off (saved on the box, never joined)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WANT_WIFI='1' WIFI_LIST='Bespin::correct-horse WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh wifi-sync  [DEVICE='r1' WANT_WIFI='1' WIFI_LIST='Bespin::correct-horse WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+--- files
+store/fleet/appliances/r1/wifi.conf:
+Bespin::correct-horse
+!Cafe::

@@ -169,6 +169,8 @@ SCENARIOS = {
     "settings-extra": (["r1", "settings", "now"], {}, "", None),
     "log": (["r1", "log"], {}, "", _reply("script", "router.sh log-show", "Dec 12 05:08 boot\nDec 12 05:16 up\n")),
     "log-bad": (["r1", "log", "show"], {}, "", None),
+    "wifi-off": (["r1", "wifi", "off", "Cafe"], YES, "", _wifi("Bespin::correct-horse\nCafe::\n")),
+    "wifi-off-missing": (["r1", "wifi", "off", "Dagobah"], YES, "", _wifi("Bespin::correct-horse\n")),
     "undo-no-tty": (["r1", "undo"], {}, "", None),
     "undo": (["r1", "undo"], YES, "", None),
     "unknown": (["r1", "bogus"], {}, "", None),
