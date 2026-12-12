@@ -1,55 +1,62 @@
-"""`wgt-ctl`: drives the servers listed in ~/wg-tunnels/fleet/servers/ from your own machine
-(macOS or Linux). Most commands are  wgt-ctl SERVER COMMAND  where SERVER is
-a name, a list number, or all; a few take no server (below).
+"""wgt-ctl: run your WireGuard servers (the ones listed in ~/wg-tunnels/fleet/servers/) from
+this machine.
 
-One server:
-  wgt-ctl SERVER <wgt command>          run it there, e.g. wgt-ctl boba client add phone --exit par-fr
-  wgt-ctl SERVER pull | backup          git pull (fast-forward) / back up, fetched to
-                                        ~/wg-tunnels/fleet/servers/SERVER/backups/
+Run it with no arguments for a menu. Or give the server (a name, its number in the list, or
+all) and what to do; leave the server out and it asks.
+
+Everyday
+  wgt-ctl SERVER summary                at a glance: the server, its clients and jumps
+  wgt-ctl SERVER client list            each config, and when it last connected (--watch: live)
+  wgt-ctl SERVER status | test          everything running / all checks, PASS or FAIL
+  wgt-ctl SERVER history                recent changes, and who made them
+
+Clients (a device's configs: one per way out, with and without WARP)
+  wgt-ctl SERVER client add <device>    a new device's configs (--exit host: this server only;
+                                        --exit <jump>: out through that jump)
+  wgt-ctl SERVER client show <config> --qr   a config as a QR code, for the WireGuard app
+  wgt-ctl SERVER client disable|enable|rotate|remove <config>   turn off, back on, new keys, remove
+  wgt-ctl SERVER sync                   copy its configs to ~/wg-tunnels/devices/<device>/config/
+
+Jumps (other servers or VPNs it can send clients out through)
+  wgt-ctl SERVER jump list | test       its jumps / test each
   wgt-ctl SERVER jump-add [n|all]       push a jump file from ~/wg-tunnels/fleet/servers/SERVER/carriers/
-  wgt-ctl SERVER sync                   copy its client configs to ~/wg-tunnels/devices/<device>/config/
-  wgt-ctl SERVER number [<n>]           give it its number (one server at a time): its device network
-                                        is 10.9.<n>.0/24 (no <n>: the fleet's, else its own, else the
-                                        next free; kept in ~/wg-tunnels/fleet/server-list.json)
-  wgt-ctl SERVER ssh [command] | branch <b>
-  wgt-ctl SERVER forget [--yes]         drop it from the list: its login file (the server is untouched)
-  wgt-ctl SERVER remove [--yes]         tear wireguard-tools off it (rollback --purge, delete its
-                                        checkout, wgcf and archives), then forget it
-  wgt-ctl SERVER move [--to ADDRESS] [--user U] [--branch B] [--yes] [-- setup flags]
-                                        rebuild it from its own backup, on a new machine or in
-                                        place: backup, down, restore (with the setup flags), test,
-                                        then (--to) point the list at it and offer to tear the old
-                                        one down (asked at a terminal, even with --yes)
 
-Every server, in turn:
-  wgt-ctl all <wgt command> | pull | backup | branch <b> | sync
+The server
+  wgt-ctl SERVER backup                 back it up; the archive is fetched to fleet/servers/SERVER/backups/
+  wgt-ctl SERVER pull                   get the latest wireguard-tools (then setup applies it)
+  wgt-ctl SERVER log                    follow its log (Ctrl-C stops)
+  wgt-ctl SERVER ssh [command]          a shell on it, or one command
+  wgt-ctl SERVER branch <b>             switch its checkout to another branch
+  wgt-ctl SERVER number [<n>]           its number: its devices' network is 10.9.<n>.0/24 (kept
+                                        in ~/wg-tunnels/fleet/server-list.json)
+  wgt-ctl SERVER <any wgt command>      run it there (the commands: README.md, "Server management")
 
-No server:
-  wgt-ctl [list]                        the servers: number, branch@commit (or unreachable), jump files
-                                        staged; then whose number doesn't match the fleet's (a free one
-                                        numbered on its own is adopted)
-  wgt-ctl summary                       every server at a glance (wgt summary on each)
+Every server
+  wgt-ctl list                          each server's number and commit (asks each)
+  wgt-ctl summary                       every server at a glance
   wgt-ctl clients                       every config on every server
   wgt-ctl devices                       each device's static address, and what doesn't line up
-  wgt-ctl devices sync                  give numbers to devices that have none (the same on every server)
-  wgt-ctl devices fix <device> <n>      set a device's number on every server that has it
-  wgt-ctl devices forget <device>       delete a removed device's line (its number can be reused)
+  wgt-ctl devices sync | fix <device> <n> | forget <device>   give numbers / set one / drop one
+  wgt-ctl all <command>                 a command on each server in turn (pull, backup, sync,
+                                        branch, or any wgt command)
+  wgt-ctl all device rename <device> <new> [--force]   rename a device on every server
+
+Set up, move, take down
   wgt-ctl init [--address A] [--name N] [--user U] [--branch B] [-- setup flags]
                                         set up a new server (or adopt one already running these tools)
+  wgt-ctl SERVER move [--to ADDRESS] [--user U] [--branch B] [--yes] [-- setup flags]
+                                        rebuild it from its own backup, on a new machine or in place
+  wgt-ctl SERVER forget [--yes]         drop it from the list (the server itself is untouched)
+  wgt-ctl SERVER remove [--yes]         take wireguard-tools off it, then forget it
 
-Leave SERVER out of a server command to pick one from the list. Everything
-private lives in ~/wg-tunnels ($WG_CONFIG_HOME, shared with wireguard-tunnels), none
-of it in this checkout: fleet/servers/<server>/login is the list ("user@host
-[/checkout/dir]"), fleet/servers/<server>/backups/ the fetched archives,
-fleet/servers/<server>/carriers/*.conf the jump files (any name; a "# jump: <code>
-<label>" line names each), and fleet/device-list.json each device's static number.
-devices/<device>/config/ gets each server's client configs after client add,
-rotate, rename and remove, setup, restore, move and init (the server's copy
-wins; a file that isn't a copy is never overwritten).
-
-`wgt-ctl SERVER client add` gives a device its fleet-wide number, and
-`wgt-ctl all device rename <device> <new> [--force]` renames a whole device on
-every server (--force: even with a server unreachable; re-run it to finish)."""
+Notes
+  Everything private lives in ~/wg-tunnels ($WG_CONFIG_HOME, shared with wireguard-tunnels),
+  none of it in this checkout: fleet/servers/<server>/login is the list ("user@host
+  [/checkout/dir]"), with its backups/ and carriers/ (jump files, a "# jump: <code> <label>"
+  line naming each), and fleet/device-list.json each device's static number. A server's
+  configs are copied to devices/<device>/config/ after each change (the server's copy wins;
+  a file that isn't a copy is never overwritten).
+"""
 
 from __future__ import annotations
 

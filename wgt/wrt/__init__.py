@@ -25,46 +25,62 @@ from .status import status_text
 
 
 def usage() -> str:
-    return f"""{PROG} new <router> [<address>] [--wifi]   its settings, fleet/appliances/<router>/router/
-{PROG} [<router>] config                  the settings, and the tunnels the device's configs make
-{PROG} [<router>] check                   on the router, reads only: what's there, and what would clash
-{PROG} [<router>] init                    the hostname (its folder's name); the packages (WireGuard, Travelmate
-                                          with a wifi.conf, LuCI's pages); the box's own settings (below)
-{PROG} [<router>] settings                the box's own settings from router.conf, only: HTTPS, TRAVELMATE_PROACTIVE,
-                                          WG_WATCHDOG (cron's watchdog, minutes), LOG_KB (the log kept on flash)
-{PROG} [<router>] log [fetch|tail]        fetch: the box's log into fleet/appliances/<router>/log/ (the newest
-                                          LOG_KEEP kept); tail: follow it live
-{PROG} [<router>] sync [{EMPTY_FLAG}]     the device's configs become its tunnels (wr_*); the wrt helper, services, page
-                                          ({EMPTY_FLAG}: none left is meant: every tunnel goes, kill switch held off)
-{PROG} [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
-{PROG} [<router>] remove <server> <config> [{EMPTY_FLAG}]   remove that config on <server> (wgt-ctl), then sync
-{PROG} [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down, and
-                                          any other WireGuard interface taking the default route);
-                                          a full one turns the kill switch on, a split one holds it off
-{PROG} [<router>] killswitch [on|off]      on: all traffic required through WireGuard
-                                          off: traffic is not required through WireGuard
-                                          (held off with no tunnels, or a split one in use; on comes back
-                                          with the first, or a full one)
-{PROG} [<router>] status [--watch [s]]   the tunnels (path, traffic), the one in use and up, the kill switch,
-                                          the uplink, the web page's HTTPS; --watch: redrawn every 5s (or s)
-{PROG} [<router>] wifi [list] | add <name> [--open] | remove <name>|all | on|off <name> | edit | sync
-                                          its Wi-Fi, through Travelmate (off: saved, never joined;
-                                          edit: wifi.conf and the router as one numbered list;
-                                          push makes the router exactly that list;
-                                          remove <name>: off the router and out of wifi.conf,
-                                          all: the router only)
-{PROG} [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
-{PROG} [<router>] https [on|off]           the web page over HTTPS (on: HTTP sent there) or plain HTTP only
-                                          (off, much quicker on a small router); none: which it is
-{PROG} [<router>] port [wan|lan]           the ethernet port: one port, the LAN or the uplink (asks first);
-                                          two, the wan port the uplink or a second LAN port; none: which
-{PROG} [<router>] lan [<address>/<bits>]  its LAN's address (192.168.100.1/24: asks first; router.conf's SSH
-                                          follows); none: what it is
-{PROG} [<router>] ssh [<command>]          a shell (or a command) on the router
-{PROG} [<router>] reboot                  restart it
-{PROG} [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
+    return f"""{PROG}: send an OpenWrt router's LAN through your WireGuard servers.
 
-WRT_ROUTER=<router> is the default with several; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what would run.
+Run it with no arguments for a menu. Or give the router (leave it out when there's only one)
+and what to do:
+
+Everyday
+  {PROG} <router> status              the tunnels, the one in use, the kill switch, the uplink
+  {PROG} <router> status --watch      the same, redrawn every 5 seconds (Ctrl-C stops)
+  {PROG} <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
+  {PROG} <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
+
+Wi-Fi it joins (fleet/appliances/<router>/wifi.conf)
+  {PROG} <router> wifi edit           the list: add, enable, disable, delete, then push to the router
+  {PROG} <router> wifi                its saved networks, and the uplink now
+  {PROG} <router> wifi sync           push wifi.conf to the router as it is
+  {PROG} <router> wifi add <name>     add one (asks for the password; --open: none)
+  {PROG} <router> wifi on|off <name>  enable or disable one (off: kept, never joined), then push
+  {PROG} <router> wifi remove <name>  off the router and out of wifi.conf (all: the router goes to
+                                    ethernet only; wifi.conf keeps the list)
+
+Wi-Fi it broadcasts (fleet/appliances/<router>/ap.conf)
+  {PROG} <router> ap                  its access points
+  {PROG} <router> ap sync             push ap.conf to the router
+  {PROG} <router> ap use <name>       switch to another of them
+
+Tunnels (the device's configs in ~/wg-tunnels/devices/<router>/config/)
+  {PROG} <router> config              the settings, and the tunnel each config makes
+  {PROG} <router> add <server> [...]  a new config for the router on that server, then sync (more
+                                    words go to client add there, like --exit chi-us)
+  {PROG} <router> remove <server> <config>   remove that config on the server, then sync
+  {PROG} <router> sync                the router's tunnels become the configs (and its helper,
+                                    services and web page are put in place)
+
+The router
+  {PROG} <router> check               reads only: what's there, and what would clash
+  {PROG} <router> log                 fetch its log into fleet/appliances/<router>/log/
+  {PROG} <router> log tail            follow its log live (Ctrl-C stops)
+  {PROG} <router> settings            apply router.conf's settings (web page, Wi-Fi scanning,
+                                    WireGuard watchdog, the log kept on flash)
+  {PROG} <router> https on|off        the web page over HTTPS, or plain HTTP (quicker on a small box)
+  {PROG} <router> port lan|wan        the ethernet port: the LAN or the uplink (asks first)
+  {PROG} <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
+  {PROG} <router> ssh [<command>]     a shell on it, or one command
+  {PROG} <router> reboot              restart it
+
+Set up, take down
+  {PROG} new <router> <address> [--wifi]   its settings file (and a Wi-Fi list), to fill in
+  {PROG} <router> init                hostname, packages, router.conf's settings
+  {PROG} <router> undo                take wrt off it (tunnels, kill switch, web page); settings stay
+
+Notes
+  A full tunnel turns the kill switch on; a split one (only some networks) holds it off.
+  sync and remove refuse to leave the router with no tunnels unless you add --allow-empty.
+
+For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what
+would run and changes nothing.
 configured routers: {' '.join(routers()) or 'none yet (wrt-ctl new <router>)'}"""
 
 

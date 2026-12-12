@@ -2,46 +2,62 @@
 $ wrt-ctl 
 --- exit 0
 --- stdout
-wrt-ctl new <router> [<address>] [--wifi]   its settings, fleet/appliances/<router>/router/
-wrt-ctl [<router>] config                  the settings, and the tunnels the device's configs make
-wrt-ctl [<router>] check                   on the router, reads only: what's there, and what would clash
-wrt-ctl [<router>] init                    the hostname (its folder's name); the packages (WireGuard, Travelmate
-                                          with a wifi.conf, LuCI's pages); the box's own settings (below)
-wrt-ctl [<router>] settings                the box's own settings from router.conf, only: HTTPS, TRAVELMATE_PROACTIVE,
-                                          WG_WATCHDOG (cron's watchdog, minutes), LOG_KB (the log kept on flash)
-wrt-ctl [<router>] log [fetch|tail]        fetch: the box's log into fleet/appliances/<router>/log/ (the newest
-                                          LOG_KEEP kept); tail: follow it live
-wrt-ctl [<router>] sync [--allow-empty]     the device's configs become its tunnels (wr_*); the wrt helper, services, page
-                                          (--allow-empty: none left is meant: every tunnel goes, kill switch held off)
-wrt-ctl [<router>] add <server> [<wgt client add options>]   a config for the router on <server> (wgt-ctl), then sync
-wrt-ctl [<router>] remove <server> <config> [--allow-empty]   remove that config on <server> (wgt-ctl), then sync
-wrt-ctl [<router>] use <tunnel>|none        the LAN goes out through that tunnel (the others down, and
-                                          any other WireGuard interface taking the default route);
-                                          a full one turns the kill switch on, a split one holds it off
-wrt-ctl [<router>] killswitch [on|off]      on: all traffic required through WireGuard
-                                          off: traffic is not required through WireGuard
-                                          (held off with no tunnels, or a split one in use; on comes back
-                                          with the first, or a full one)
-wrt-ctl [<router>] status [--watch [s]]   the tunnels (path, traffic), the one in use and up, the kill switch,
-                                          the uplink, the web page's HTTPS; --watch: redrawn every 5s (or s)
-wrt-ctl [<router>] wifi [list] | add <name> [--open] | remove <name>|all | on|off <name> | edit | sync
-                                          its Wi-Fi, through Travelmate (off: saved, never joined;
-                                          edit: wifi.conf and the router as one numbered list;
-                                          push makes the router exactly that list;
-                                          remove <name>: off the router and out of wifi.conf,
-                                          all: the router only)
-wrt-ctl [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf
-wrt-ctl [<router>] https [on|off]           the web page over HTTPS (on: HTTP sent there) or plain HTTP only
-                                          (off, much quicker on a small router); none: which it is
-wrt-ctl [<router>] port [wan|lan]           the ethernet port: one port, the LAN or the uplink (asks first);
-                                          two, the wan port the uplink or a second LAN port; none: which
-wrt-ctl [<router>] lan [<address>/<bits>]  its LAN's address (192.168.100.1/24: asks first; router.conf's SSH
-                                          follows); none: what it is
-wrt-ctl [<router>] ssh [<command>]          a shell (or a command) on the router
-wrt-ctl [<router>] reboot                  restart it
-wrt-ctl [<router>] undo                    take wrt off it (tunnels, zone, services, page); the settings stay
+wrt-ctl: send an OpenWrt router's LAN through your WireGuard servers.
 
-WRT_ROUTER=<router> is the default with several; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what would run.
+Run it with no arguments for a menu. Or give the router (leave it out when there's only one)
+and what to do:
+
+Everyday
+  wrt-ctl <router> status              the tunnels, the one in use, the kill switch, the uplink
+  wrt-ctl <router> status --watch      the same, redrawn every 5 seconds (Ctrl-C stops)
+  wrt-ctl <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
+  wrt-ctl <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
+
+Wi-Fi it joins (fleet/appliances/<router>/wifi.conf)
+  wrt-ctl <router> wifi edit           the list: add, enable, disable, delete, then push to the router
+  wrt-ctl <router> wifi                its saved networks, and the uplink now
+  wrt-ctl <router> wifi sync           push wifi.conf to the router as it is
+  wrt-ctl <router> wifi add <name>     add one (asks for the password; --open: none)
+  wrt-ctl <router> wifi on|off <name>  enable or disable one (off: kept, never joined), then push
+  wrt-ctl <router> wifi remove <name>  off the router and out of wifi.conf (all: the router goes to
+                                    ethernet only; wifi.conf keeps the list)
+
+Wi-Fi it broadcasts (fleet/appliances/<router>/ap.conf)
+  wrt-ctl <router> ap                  its access points
+  wrt-ctl <router> ap sync             push ap.conf to the router
+  wrt-ctl <router> ap use <name>       switch to another of them
+
+Tunnels (the device's configs in ~/wg-tunnels/devices/<router>/config/)
+  wrt-ctl <router> config              the settings, and the tunnel each config makes
+  wrt-ctl <router> add <server> [...]  a new config for the router on that server, then sync (more
+                                    words go to client add there, like --exit chi-us)
+  wrt-ctl <router> remove <server> <config>   remove that config on the server, then sync
+  wrt-ctl <router> sync                the router's tunnels become the configs (and its helper,
+                                    services and web page are put in place)
+
+The router
+  wrt-ctl <router> check               reads only: what's there, and what would clash
+  wrt-ctl <router> log                 fetch its log into fleet/appliances/<router>/log/
+  wrt-ctl <router> log tail            follow its log live (Ctrl-C stops)
+  wrt-ctl <router> settings            apply router.conf's settings (web page, Wi-Fi scanning,
+                                    WireGuard watchdog, the log kept on flash)
+  wrt-ctl <router> https on|off        the web page over HTTPS, or plain HTTP (quicker on a small box)
+  wrt-ctl <router> port lan|wan        the ethernet port: the LAN or the uplink (asks first)
+  wrt-ctl <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
+  wrt-ctl <router> ssh [<command>]     a shell on it, or one command
+  wrt-ctl <router> reboot              restart it
+
+Set up, take down
+  wrt-ctl new <router> <address> [--wifi]   its settings file (and a Wi-Fi list), to fill in
+  wrt-ctl <router> init                hostname, packages, router.conf's settings
+  wrt-ctl <router> undo                take wrt off it (tunnels, kill switch, web page); settings stay
+
+Notes
+  A full tunnel turns the kill switch on; a split one (only some networks) holds it off.
+  sync and remove refuse to leave the router with no tunnels unless you add --allow-empty.
+
+For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes; WRT_DRY_RUN=1 shows what
+would run and changes nothing.
 configured routers: r1
 --- stderr
 --- calls

@@ -1113,6 +1113,11 @@ In [TROUBLESHOOTING.md](TROUBLESHOOTING.md): each symptom, and where to look.
 
 ## Commands
 
+**A menu:** run `bin/tpk-ctl` with no arguments at a terminal (or `tpk-ctl menu`). Pick
+the puck, then what to do, from numbered lists; a gateway is picked from the puck's (with
+one, it's taken), and what a device's config reaches is a plain choice instead of
+`--egress`/`--lan`/`--puck`. Each choice shows the command it stands for.
+
 All from **[Computer]**, as `bin/tpk-ctl [<puck>[.<gateway>]] <command>`
 (`<puck>` can be left out with one puck, `.<gateway>` with one gateway; with several it
 asks):

@@ -296,6 +296,11 @@ the first thing to fetch after a box restarts by itself (`wrt-ctl <router> log`)
 
 ## Commands
 
+**A menu:** run `bin/wrt-ctl` with no arguments at a terminal (or `wrt-ctl menu`). Pick
+the router, then what to do, from numbered lists; tunnels, configs and servers are picked
+from what `~/wg-tunnels` has. Each choice shows the command it stands for; a reboot asks
+first. Piped or in a script, nothing changes.
+
 | Command | Does |
 |---|---|
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |

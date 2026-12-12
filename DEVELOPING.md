@@ -17,7 +17,9 @@ wgt/                      the package (Python 3.8+, standard library only)
                           an appliance's README block (appliance.py), what the appliance tools share (applctl.py:
                           messages, settings files, the Wi-Fi lists and passwords, dry runs; applwifi.py: the wifi, ap, https, port and lan
                           commands, given each tool's box), the server list and ssh (remote.py), desktop notifications for --alert
-                          (notify.py), init (newserver.py), backup, remove and move (rebuild.py), numbers across servers (fleet_cmds.py; fleet.py is its pure part: fleet/device-list.json, servernums.py the servers' own: fleet/server-list.json,
+                          (notify.py), the numbered menu a person gets from each tool run with no arguments at a
+                          terminal (menu.py; wgt-ctl's items: ctlmenu.py, tpk's: tpk/menu.py, wrt's: wrt/menu.py),
+                          init (newserver.py), backup, remove and move (rebuild.py), numbers across servers (fleet_cmds.py; fleet.py is its pure part: fleet/device-list.json, servernums.py the servers' own: fleet/server-list.json,
                           no ssh, no files), jump files (jumpfiles.py), ~/wg-tunnels and client config
                           delivery (tunnels.py; plan() is its pure part)
   tpk/                    tpk-ctl, tunnel-puck from your own machine: its names, the store's paths and ids.sh's numbers (core.py, which
