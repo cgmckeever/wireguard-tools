@@ -2,7 +2,7 @@
 $ wrt-ctl r1 killswitch
 --- exit 0
 --- stdout
-KILLSWITCH=on
+kill switch: on
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls

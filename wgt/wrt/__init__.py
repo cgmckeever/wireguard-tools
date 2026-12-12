@@ -21,7 +21,7 @@ from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, pick_
 from ..errors import WgtError
 from .commands import WrtCmds, cmd_new
 from .core import AS_ROOT, COMMANDS, EMPTY_FLAG, PROG, config_problem, fingerprint, routers, store, tunnel_names  # noqa: F401 (tests import them from here)
-from .status import status_text
+from .status import killswitch_words, status_text
 
 
 def usage() -> str:
@@ -136,6 +136,11 @@ def dispatch(args: List[str], repo: str) -> int:
         if not rest:
             die(f"{PROG} use <tunnel>|none (wrt-ctl {w.name} status lists them)")
         w.must(w.run("use", rest[0])[0])
+    elif cmd == "killswitch" and not rest:
+        rc, said = w.run("killswitch", capture=True)    # KILLSWITCH=, _SET=, _HELD= lines: put in words
+        w.must(rc)
+        keys = dict(line.split("=", 1) for line in said.splitlines() if "=" in line)
+        print(f"kill switch: {killswitch_words(keys)}", flush=True)
     elif cmd == "killswitch":
         w.must(w.run("killswitch", *rest[:1])[0])
     elif cmd == "status":

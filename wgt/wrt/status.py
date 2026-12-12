@@ -10,6 +10,18 @@ from ..ctl.applctl import (
 )
 
 
+def killswitch_words(keys: Dict[str, str]) -> str:
+    """The kill switch as the page says it, from the helper's KILLSWITCH, _SET and _HELD."""
+    ks = keys.get("KILLSWITCH", "?")
+    held = keys.get("KILLSWITCH_HELD")
+    if held == "split":                       # as the page: not used, a full tunnel's use turns it on
+        return "not used (a split tunnel is in use; using a full one turns it on)"
+    if held == "none":
+        return "not used (no tunnels yet)"
+    if ks == "off" and keys.get("KILLSWITCH_SET") == "on":
+        return "off (set on: held off while there are no tunnels)"
+    return ks
+
 def status_text(text: str) -> str:
     """The helper's status lines as a table: each tunnel's state, handshake, path and traffic,
     then the one in use, the kill switch and the uplink. LuCI's page (luci/wrt.js) reads the
@@ -42,14 +54,7 @@ def status_text(text: str) -> str:
         out_lines.append(f"{label:<16} {state:<7} {ago(age):<11} {traffic:<17} {paths.get(name, '')}")
     if not rows:
         out_lines.append("  none yet (wrt-ctl <router> add <server> makes a config, and its tunnel)")
-    ks = keys.get("KILLSWITCH", "?")
-    held = keys.get("KILLSWITCH_HELD")
-    if held == "split":                       # as the page: not used, a full tunnel's use turns it on
-        ks = "not used (a split tunnel is in use; using a full one turns it on)"
-    elif held == "none":
-        ks = "not used (no tunnels yet)"
-    elif ks == "off" and keys.get("KILLSWITCH_SET") == "on":
-        ks = "off (set on: held off while there are no tunnels)"
+    ks = killswitch_words(keys)
     if ks == "on" and rows and not any(state.strip("'") == "up" for _, state, _, _ in rows):
         ks = "on, and no tunnel up: the LAN has no internet until one starts"   # as the page says
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
