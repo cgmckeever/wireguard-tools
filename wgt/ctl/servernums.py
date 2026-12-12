@@ -9,7 +9,7 @@ them, so a number is never handed out twice. Pure: no ssh, no files.
     "lando": {"number": 3, "removed": "2026-12-01"}   torn down that day: 3 stays taken
   }
 
-Numbers count up from 1 and are never given to another server, even once a server is
+Numbers count up from 1, the lowest never held first, and are never given to another server, even once a server is
 gone or renumbered (as device numbers already work): an old ssh config or a device's
 firewall rule naming 10.9.S.x can't reach a new server by accident. A server numbered
 on its own (`wgt number`, or `setup --server-number`) is adopted when wgt-ctl meets it,
@@ -83,10 +83,12 @@ def holder(entries: Mapping[str, Entry], number: int, but: str = "") -> str:
 
 
 def next_number(entries: Mapping[str, Entry]) -> int:
-    """The next number wgt-ctl hands out: above every one ever given."""
-    used = [n for e in entries.values() for n in [e.number, *e.was]]
-    number = max(used) + 1 if used else SERVER_FIRST
-    if number > SERVER_LAST:
+    """The next number wgt-ctl hands out: the lowest no server has or had. Not one above
+    the highest: a solo server's own number (wgt counts down from 254) adopted into the
+    fleet would end the count there, with nearly every number unused."""
+    used = {n for e in entries.values() for n in [e.number, *e.was]}
+    number = next((n for n in range(SERVER_FIRST, SERVER_LAST + 1) if n not in used), None)
+    if number is None:
         raise WgtError(f"no server numbers left ({SERVER_FIRST}-{SERVER_LAST}): wgt-ctl gives each one once")
     return number
 

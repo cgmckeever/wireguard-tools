@@ -18,10 +18,23 @@ from wgt.errors import WgtError
 def test_wgt_ctl_counts_up_from_1_and_never_gives_a_number_twice():
     assert servernums.next_number({}) == 1
     assert servernums.next_number({"a": Entry(1), "b": Entry(2)}) == 3
-    assert servernums.next_number({"a": Entry(4, was=[9]), "gone": Entry(2, removed="2026-01-01")}) == 10
+    assert servernums.next_number({"a": Entry(4, was=[1]), "gone": Entry(2, removed="2026-01-01")}) == 3
     entries = servernums.given({"a": Entry(1)}, "a", 5)
     assert entries["a"] == Entry(5, was=[1]) and servernums.holder(entries, 1) == "a"
-    assert servernums.next_number(entries) == 6
+    assert servernums.next_number(entries) == 2
+
+
+def test_an_adopted_solo_254_doesnt_end_the_count():
+    """wgt alone counts down from 254, wgt-ctl up from 1: the two mix. The next is the
+    lowest never held (a freed one, in was, stays taken), never one above the highest."""
+    entries, _ = servernums.reconcile({"a": Entry(1), "b": Entry(2)}, {"a": "1", "b": "2", "solo": "254"})
+    assert entries["solo"] == Entry(254) and servernums.next_number(entries) == 3
+    entries = servernums.given(entries, "c", 3)
+    assert servernums.next_number(entries) == 4
+    entries = servernums.given(entries, "b", 9)            # b's 2 stays taken
+    assert servernums.next_number(entries) == 4
+    entries = servernums.given(entries, "d", 4)
+    assert servernums.next_number({**entries, "e": Entry(5, was=[6, 7])}) == 8
 
 
 def test_wgt_ctl_refuses_a_255th_server():
@@ -149,4 +162,5 @@ def test_remove_keeps_the_number_taken(store_home):
     fleet_cmds.write_servers({"lando": Entry(2)})
     fleet_cmds.forget_server_number("lando")
     entries = fleet_cmds.read_servers()
-    assert entries["lando"].removed and servernums.next_number(entries) == 3
+    assert entries["lando"].removed and servernums.holder(entries, 2) == "lando"
+    assert servernums.next_number(entries) == 1 and servernums.next_number({**entries, "x": Entry(1)}) == 3

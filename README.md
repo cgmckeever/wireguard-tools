@@ -923,7 +923,8 @@ directly on a server uses its own range and can reuse a freed number there.
 
 `wgt-ctl` keeps each server's [number](#server-numbers) in
 `~/wg-tunnels/fleet/server-list.json`. `wgt-ctl init` gives a new server the next
-one, counting up from 1 (one above any ever given), and `wgt-ctl SERVER number`
+one, counting up from 1 (the lowest no server has or had, so a server numbered on its
+own, which `wgt` counts down from 254, never ends the count), and `wgt-ctl SERVER number`
 gives one to a server that has none (or `wgt-ctl SERVER number N`, any not taken).
 A number is never given twice: a removed server's and a server's earlier ones stay
 taken. `wgt-ctl` refuses a 255th. It numbers one server at a time: `wgt-ctl all
