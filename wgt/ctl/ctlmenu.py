@@ -41,7 +41,7 @@ def sections(server: str) -> List[menu.Section]:
     clients = [
         A("Add a device: its configs (one per way out)", lambda d, w: s + ["client", "add", d] + w.split(),
           [P("The device's name (like iphone)"),
-           P("Ways out:", _of("", "every way out this server has (each its own config)",
+           P("Ways out:", _of("", "pick the ways out (it asks, when the server has jumps)",
                               "--exit host", "this server only (with and without WARP)"))]),
         A("Show a config as a QR code (to scan into the WireGuard app)",
           lambda c: s + ["client", "show", c, "--qr"], [cfg]),
@@ -54,7 +54,7 @@ def sections(server: str) -> List[menu.Section]:
         ("Everyday", [
             A("At a glance: the server, its clients and jumps", lambda: s + ["summary"]),
             A("Clients: each config and when it last connected", lambda: s + ["client", "list"]),
-            A("Watch the clients live (q quits)", lambda: s + ["client", "list", "--watch"]),
+        ] + ([A("Watch the clients live (q quits)", lambda: s + ["client", "list", "--watch"])] if one else []) + [
             A("Everything running", lambda: s + ["status"]),
             A("All checks (PASS/FAIL)", lambda: s + ["test"]),
             A("Recent changes, and who made them", lambda: s + ["history"]),
@@ -75,7 +75,6 @@ def sections(server: str) -> List[menu.Section]:
             A("A shell on it (exit to come back)", lambda: s + ["ssh"]),
         ] if one else [])),
         ("Rarely needed", [
-            A("Show its number (its devices' network is 10.9.<number>.0/24)", lambda: s + ["number"]),
             A("Switch its checkout to another branch", lambda b: s + ["branch", b],
               [P("The branch (like main)")]),
         ] + ([

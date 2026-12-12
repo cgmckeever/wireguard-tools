@@ -93,7 +93,7 @@ def sections(puck: str) -> List[menu.Section]:
             A("Show its ~/.ssh/config entry (for SSH_CLOUDFLARE)", lambda: p + ["ssh-config"]),
             A("Add every puck's entry to your ssh config", lambda: ["ssh-config", "install"]),
             A("Add another puck: a settings file to fill in", lambda n, w: ["new", n] + w.split(),
-              [P("The new puck's name (up to 10 of a-z, 0-9, -)"),
+              [P("The new puck's name (a-z, 0-9 and -; over 10 characters, it asks for a short one)"),
                P("A Wi-Fi list for it too?", _of("--wifi", "yes: a wifi.conf to fill in", "", "no"))]),
         ]),
     ]
