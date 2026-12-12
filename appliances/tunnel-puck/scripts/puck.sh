@@ -33,6 +33,8 @@
 #                        lines, most preferred first): the first gets the highest priority
 #   wifi-foreign         the Wi-Fi stations a wifi-add or wifi-sync would switch off (OpenWrt:
 #                        Travelmate takes every station over), one a line
+#   wifi-export          every saved network: "WIFI<tab><enabled><tab><connected><tab><ssid>::<password>"
+#                        (wifi edit; WIFI_EXACT=1 for wifi-sync: the router's own go, OpenWrt)
 #   ap-list | ap-sync | ap-use   OpenWrt: the access points the puck broadcasts (AP_LIST, AP_SSID)
 #   jump-dns [on|off]    OpenWrt: Puck DNS, the jumps' devices' DNS answered by the puck (on) or out as asked: DNS=
 #   https-show | https-on | https-off   OpenWrt: the web page's HTTPS (uhttpd.main, the router's own: only when asked)
@@ -66,7 +68,7 @@ main() {
         : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$(dirname "$TPK_CONF")")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
     fi
     link_ids
-    : "${TPK_ROUTING:=tpk}" "${CF_TOKEN:=}" "${SSH_CLOUDFLARE:=}" "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}"
+    : "${TPK_ROUTING:=tpk}" "${CF_TOKEN:=}" "${SSH_CLOUDFLARE:=}" "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${WIFI_EXACT:=}"
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in
         init) target_init "${1:-}" ;;     # <box>: its folder's name (fleet/appliances/<box>)
@@ -82,6 +84,7 @@ main() {
         wifi-sync) target_wifi_sync ;;
         wifi-remove) target_wifi_remove ;;
         wifi-foreign) target_wifi_foreign ;;
+        wifi-export) target_wifi_export ;;
         ap-list) target_ap list ;;
         ap-sync) target_ap sync ;;
         ap-use) target_ap use ;;

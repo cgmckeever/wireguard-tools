@@ -26,7 +26,8 @@ wrt-ctl [<router>] status [--watch [s]]   the tunnels (path, traffic), the one i
                                           the uplink, the web page's HTTPS; --watch: redrawn every 5s (or s)
 wrt-ctl [<router>] wifi [list] | add <name> [--open] | remove <name>|all | on|off <name> | edit | sync
                                           its Wi-Fi, through Travelmate (off: saved, never joined;
-                                          edit: a menu, each one on, off or delete, or one added;
+                                          edit: wifi.conf and the router as one numbered list;
+                                          push makes the router exactly that list;
                                           remove <name>: off the router and out of wifi.conf,
                                           all: the router only)
 wrt-ctl [<router>] ap [list] | sync | use <name>   the Wi-Fi it broadcasts, from fleet/appliances/<router>/ap.conf

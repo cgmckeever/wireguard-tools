@@ -22,6 +22,7 @@
 #   target_wifi_names            the saved Wi-Fi networks, on one line
 #   target_wifi_list|add|sync|remove   the wifi-* steps
 #   target_wifi_foreign          stations a wifi add or sync would switch off (asked first)
+#   target_wifi_export           every saved network, with its state and password (wifi edit)
 #   target_ap <list|sync|use>    the access points it broadcasts (OpenWrt; a Pi says it can't)
 #   target_jump_dns [on|off]     Puck DNS, the jumps' devices' DNS answered by the puck: DNS=, or set it (OpenWrt; a Pi says it can't)
 #   target_https <show|on|off>   the web page's HTTPS (OpenWrt; a Pi says it has none)

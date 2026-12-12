@@ -219,6 +219,7 @@ target_wifi_add() { owrt_wifi_add; }
 target_wifi_sync() { owrt_wifi_sync; }
 target_wifi_remove() { owrt_wifi_remove; }
 target_wifi_foreign() { owrt_wifi_foreign; }
+target_wifi_export() { owrt_wifi_export; }
 target_ap() { "owrt_ap_$1"; }
 target_https() { "owrt_https_$1"; }
 target_jump_dns() {

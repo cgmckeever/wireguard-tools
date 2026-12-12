@@ -946,3 +946,53 @@ def test_the_log_kept_on_flash_is_capped_and_comes_back_off(tmp_path):
 
 def test_init_sets_the_box_settings_too():
     assert "    owrt_settings\n" in (OPENWRT / "router.sh").read_text().split("do_init() {", 1)[1].split("\n}\n", 1)[0]
+
+
+# --- wifi edit's two steps: wifi-export (what the box has), wifi-sync WIFI_EXACT=1 (exactly the list) ---
+
+def fruit_like(tmp_path: Path) -> Box:
+    """fruitsalad-tm as it was: the router's own stations and Travelmate entries (Bespin,
+    Ritz off, Marriott: the uplink now), none of the box's."""
+    b = wifi_box(tmp_path, connected_to="Marriott")
+    (b.root / "etc/init.d/travelmate").chmod(0o755)
+    b.uci("set network.wwan=interface")
+    for n, (ssid, key, on) in enumerate((("Bespin", "correct-horse", "1"), ("Ritz", "hotel-pass", "0"),
+                                         ("Marriott", "", "1")), 4):
+        b.uci(f"set wireless.trm_uplink{n}=wifi-iface", f"set wireless.trm_uplink{n}.device=radio0",
+              f"set wireless.trm_uplink{n}.mode=sta", f"set wireless.trm_uplink{n}.ssid={ssid}",
+              f"set wireless.trm_uplink{n}.network=wwan",
+              f"set wireless.trm_uplink{n}.disabled={'0' if ssid == 'Marriott' else '1'}",
+              f"set wireless.trm_uplink{n}.encryption={'psk2' if key else 'none'}",
+              "add travelmate uplink", f"set travelmate.@uplink[{n - 4}].device=radio0",
+              f"set travelmate.@uplink[{n - 4}].ssid={ssid}", f"set travelmate.@uplink[{n - 4}].enabled={on}")
+        if key:
+            b.uci(f"set wireless.trm_uplink{n}.key={key}")
+    return b
+
+
+def test_wifi_export_gives_every_network_with_its_state_and_password(tmp_path):
+    b = fruit_like(tmp_path)
+    rc, out, err = wifi(b, "export")
+    assert rc == 0, err
+    assert out == ("WIFI\t1\t0\tBespin::correct-horse\nWIFI\t0\t0\tRitz::hotel-pass\n"
+                   "WIFI\t1\t1\tMarriott::\n")
+
+
+def test_an_exact_sync_leaves_the_box_exactly_the_list(tmp_path):
+    """WIFI_EXACT=1 (wifi edit's push): the router's own entries and stations go, the list is
+    made as the box's own; the station that's the uplink now stays, used for its network;
+    what export says afterwards is the list."""
+    b = fruit_like(tmp_path)
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\n!Ritz::hotel-pass\nMarriott::", WIFI_EXACT="1")
+    assert rc == 0, err
+    assert "kept, it's the uplink right now" in err
+    assert [x["name"] for x in b.committed("travelmate") if x["type"] == "uplink" and x["anon"]] == []
+    assert b.get("wireless.trm_uplink4") is None and b.get("wireless.trm_uplink5") is None
+    assert b.get("wireless.trm_uplink6.ssid") == "Marriott"
+    rc, out, err = wifi(b, "export")
+    assert rc == 0, err
+    got = sorted({line.split("\t", 1)[1] for line in out.splitlines()})
+    assert got == ["0\t0\tRitz::hotel-pass", "1\t0\tBespin::correct-horse", "1\t1\tMarriott::"], out
+    rc, out, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nMarriott::", WIFI_EXACT="1")
+    rc, out, err = wifi(b, "export")
+    assert "Ritz" not in out, out

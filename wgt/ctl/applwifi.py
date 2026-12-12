@@ -37,6 +37,7 @@ from .applctl import (
     wifi_captive,
     wifi_list_or_stop,
     wifi_password,
+    write_private,
 )
 
 
@@ -122,92 +123,199 @@ def mark_network(file: str, name: str, on: bool) -> bool:
     return changed
 
 
-def edit_list(text: str, ask: Callable[[str], str], secret: Callable[[str], str]) -> Tuple[str, List[str]]:
-    """wifi edit's menu over a wifi.conf's <text>: the networks, numbered with their state,
-    then a choice, again until save or quit: a number (that network on, off or delete), a (add
-    one: its name, open or not, its password; a listed name gets the new password, on), s
-    (save), q (quit). The new text and what changed, one line each; quit: <text> and none.
-    <ask>: one answer from the person; <secret>: a password, not echoed."""
-    lines = text.split("\n")
-    said: List[str] = []
+class Net:
+    """One network in wifi edit: its name and password, enabled or not, and what the box has
+    of it (box: "enabled", "disabled" or "" for nothing yet; connected: the uplink now)."""
+    def __init__(self, name: str, pw: str, off: bool, box: str = "", connected: bool = False, listed: bool = True):
+        self.name, self.pw, self.off, self.box, self.connected, self.listed = name, pw, off, box, connected, listed
+
+    def line(self) -> str:
+        return f"{OFF_MARK if self.off else ''}{self.name}::{self.pw}"
+
+
+def box_networks(said: str) -> Tuple[Dict[str, Net], List[str]]:
+    """The box's wifi-export: its networks by name (enabled if any entry for it is), and its
+    notes."""
+    have: Dict[str, Net] = {}
+    notes = []
+    for row in said.splitlines():
+        f = row.split("\t", 3)
+        if f[0] == "NOTE" and len(f) > 1:
+            notes.append(f[1])
+        elif f[0] == "WIFI" and len(f) == 4 and "::" in f[3]:
+            name, pw = f[3].split("::", 1)
+            n = have.setdefault(name, Net(name, pw, True, "disabled", listed=False))
+            if f[1] == "1":
+                n.off, n.box = False, "enabled"
+            n.connected = n.connected or f[2] == "1"
+    return have, notes
+
+
+def choose(ask: Callable[[str], str], title: str, options: List[Tuple[str, str]]) -> str:
+    """<title>, then each option as "  <key>) <text>"; asked until the answer is one of the keys."""
+    keys = [k for k, _ in options]
     while True:
-        nets = [i for i, line in enumerate(lines) if network_name(line)]
-        out("networks, most preferred first:" if nets else "networks: none")
-        for n, i in enumerate(nets, 1):
-            out(f"  {n}. {network_name(lines[i])}  ({'off' if lines[i].startswith(OFF_MARK) else 'on'})")
-        pick = "a number to change one, " if nets else ""
-        a = ask(f"{pick}a: add, s: save, q: quit without saving: ").strip().lower()
+        out(title)
+        for k, text in options:
+            out(f"  {k}) {text}")
+        a = ask("choose: ").strip().lower()
+        if a in keys:
+            return a
+        out(f"  {a!r} isn't one of: {', '.join(keys)}")
+
+
+def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret: Callable[[str], str],
+              box: str = "the box") -> Tuple[str, List[str], str]:
+    """wifi edit's menu: wifi.conf's networks (<text>, in its order), then those only the box
+    has (<have>, from wifi-export: they join the list), numbered; then a) add, p) push, s) save
+    only, q) quit. A number: 1) enable, 2) disable, 3) delete, 4) new password, b) back. The
+    new wifi.conf, what changes (one line each), and how it ended: push, save or quit (quit:
+    <text>)."""
+    lines = text.split("\n")
+    nets: List[Net] = []
+    for line in lines:
+        if network_name(line):
+            off = line.startswith(OFF_MARK)
+            name, pw = line[off:].split("::", 1)
+            got = have.get(name)
+            nets.append(Net(name, pw, off, got.box if got else "", bool(got and got.connected)))
+    listed = {n.name for n in nets}
+    nets += [n for name, n in have.items() if name not in listed]
+    start = {n.name: (n.line(), n.listed) for n in nets}
+
+    def state(n: Net) -> str:
+        want = "disabled" if n.off else "enabled"
+        where = ("not on the router yet" if not n.box else
+                 "router only: joins wifi.conf" if not n.listed else
+                 f"router: {n.box}" if n.box != want else "")
+        return "  ".join(x for x in (f"{want:<9}", "connected" if n.connected else "", where) if x)
+
+    while True:
+        width = max([len(n.name) for n in nets] + [10])
+        options = [(str(i), f"{n.name:<{width}}  {state(n)}") for i, n in enumerate(nets, 1)]
+        options += [("a", "add a network"), ("p", f"push: save wifi.conf, then {box} matches it"),
+                    ("s", f"save wifi.conf only ({box} as it is until a push)"), ("q", "quit, nothing saved")]
+        a = choose(ask, f"Wi-Fi for {box} (most preferred first):", options)
         if a == "q":
-            return text, []
-        if a == "s":
-            return "\n".join(lines), said
+            return text, [], "quit"
+        if a in ("p", "s"):
+            break
         if a == "a":
-            name = ask("  network name (Enter: never mind): ").strip()
+            name = ask("network name (blank: back): ").strip()
             if not name:
                 continue
-            pw = "" if ask(f"  is '{name}' open, no password? [y/N] ").strip() in ("y", "Y", "yes") else secret(
-                f"  password for '{name}': ")
+            kind = choose(ask, f"'{name}':", [("1", "it has a password"), ("2", "open, no password"), ("b", "back")])
+            if kind == "b":
+                continue
+            pw = secret(f"password for '{name}' (not shown as you type): ") if kind == "1" else ""
             problem = network_problem(name, pw)
             if problem:
                 out(f"  {problem}: not added")
                 continue
-            same = [i for i in nets if network_name(lines[i]) == name]
+            same = [n for n in nets if n.name == name]
             if same:
-                lines[same[0]] = f"{name}::{pw}"
-                said.append(f"'{name}': new password, on")
+                same[0].pw, same[0].off = pw, False
             else:
-                at = nets[-1] + 1 if nets else len(lines) - (lines[-1] == "")
-                lines.insert(at, f"{name}::{pw}")
-                said.append(f"'{name}': added, on, last in the list")
+                nets.append(Net(name, pw, False))
             continue
-        if not (a.isdigit() and 1 <= int(a) <= len(nets)):
-            out(f"  {'a number, ' if nets else ''}a, s or q")
+        n = nets[int(a) - 1]
+        b = choose(ask, f"{n.name} ({'disabled' if n.off else 'enabled'}):",
+                   [("1", "enable"), ("2", "disable"), ("3", "delete"), ("4", "new password"), ("b", "back")])
+        if b in ("1", "2"):
+            n.off = b == "2"
+        elif b == "3":
+            nets.remove(n)
+        elif b == "4":
+            kind = choose(ask, f"'{n.name}':", [("1", "it has a password"), ("2", "open, no password"), ("b", "back")])
+            if kind != "b":
+                pw = secret(f"password for '{n.name}' (not shown as you type): ") if kind == "1" else ""
+                problem = network_problem(n.name, pw)
+                if problem:
+                    out(f"  {problem}: unchanged")
+                else:
+                    n.pw = pw
+    said = []
+    now = {n.name: n for n in nets}
+    for name, (line, was_listed) in start.items():
+        if name not in now:
+            said.append(f"'{name}': deleted" + (f" (from {box} too, at a push)" if have.get(name) else ""))
             continue
-        i = nets[int(a) - 1]
-        net, off = network_name(lines[i]), lines[i].startswith(OFF_MARK)
-        b = ask(f"  {net} ({'off' if off else 'on'}): on, off, delete, or Enter to leave it: ").strip().lower()
-        if b == "delete":
-            del lines[i]
-            said.append(f"'{net}': deleted (from the list and, at the sync, the box)")
-        elif b in ("on", "off") and (b == "off") != off:
-            lines[i] = (OFF_MARK + lines[i]) if b == "off" else lines[i][1:]
-            said.append(f"'{net}': {b}")
-        elif b not in ("", "on", "off"):
-            out("  on, off, delete or Enter: left as it is")
+        n = now[name]
+        if not was_listed:
+            said.append(f"'{name}': from {box} into wifi.conf, {'disabled' if n.off else 'enabled'}")
+        elif n.line() != line:
+            was_off = line.startswith(OFF_MARK)
+            said.append(f"'{name}': " + (("disabled" if n.off else "enabled") if n.off != was_off else "new password"))
+    said += [f"'{n.name}': added, {'disabled' if n.off else 'enabled'}" for n in nets if n.name not in start]
+    # wifi.conf: its own lines where they were, networks in their places, new ones after the last.
+    new, placed = [], set()
+    for line in lines:
+        name = network_name(line)
+        if not name:
+            new.append(line)
+        elif name in now:
+            new.append(now[name].line())
+            placed.add(name)
+    extra = [n.line() for n in nets if n.name not in placed]
+    last = max([i for i, line in enumerate(new) if network_name(line)], default=len(new) - (new[-1:] == [""]) - 1)
+    new[last + 1:last + 1] = extra
+    return "\n".join(new), said, "push" if a == "p" else "save"
 
 
 def cmd_wifi_edit(box: Box) -> None:
-    """wifi edit: edit_list on the box's wifi.conf, at the terminal; what changes is shown,
-    then two questions (WRT_YES/TPK_YES answer neither): write the file? sync the box now?"""
+    """wifi edit: edit_menu over the box's wifi.conf and what the box has (wifi-export), at the
+    terminal. Push: wifi.conf written, then the box made exactly it (wifi-sync, WIFI_EXACT=1:
+    the router's own entries go, they're in the list now); save: wifi.conf only. What changes
+    is shown and confirmed (1) yes, 2) no) first; WRT_YES/TPK_YES don't answer it."""
     file = home.appliance_wifi(box.box_name())
     if not have_tty():
         die(f"{prog()} wifi edit asks questions: run it at a terminal (else wifi add, wifi on|off <name>)")
-    if not os.path.exists(file):
-        die(f"no Wi-Fi list for {box.box_name()} ({shown(file)}): {prog()} new {box.box_name()} --wifi makes it")
-    read_list(file, "")                                  # checked first: a bad line stops before any question
-    with open(file, encoding="utf-8") as f:
-        text = f.read()
-    import getpass
-    new, said = edit_list(text, tty_line, getpass.getpass)
-    if not said:
-        log(f"nothing to save; {shown(file)} and {box.box_name()} are as they were")
-        return
-    out("changes:\n" + "".join(f"  {x}\n" for x in said), )
-    if box.dry:
-        log(f"[dry-run] would write {shown(file)}, then wifi sync")
-        return
-    if not ask_yes(f"Write {shown(file)}?"):
-        die(f"stopped; {shown(file)} and the {box.box_kind()} are as they were")
-    replace_file(file, new)
-    log(f"wrote {shown(file)}")
-    if not any(network_name(line) for line in new.split("\n")):
-        log(f"no networks left in it: a sync would be refused ({prog()} wifi remove all takes every one "
-            f"off the {box.box_kind()})")
-        return
-    if ask_yes(f"Sync {box.box_name()}'s Wi-Fi now?"):
-        cmd_wifi(box, ["sync"])
+    if os.path.exists(file):
+        read_list(file, "")                              # checked first: a bad line stops before any question
+        with open(file, encoding="utf-8") as f:
+            text = f.read()
     else:
-        log(f"{box.box_name()} is as it was until {prog()} wifi sync")
+        text = ""
+    rc, said = box.box_step("wifi-export", capture=True)
+    box.must(rc)
+    have, notes = box_networks(said)
+    for note in notes:
+        out(f"note: {note}")
+    import getpass
+    new, changes, end = edit_menu(text, have, tty_line, getpass.getpass, box.box_name())
+    if end == "quit":
+        log(f"nothing saved; {shown(file)} and {box.box_name()} are as they were")
+        return
+    left = any(network_name(line) for line in new.split("\n"))
+    if end == "push" and not left:
+        die(f"no networks left to push: {prog()} wifi remove all takes every one off the {box.box_kind()} "
+            "(nothing was saved)")
+    if not changes and end == "save":
+        log(f"nothing changed; {shown(file)} is as it was")
+        return
+    out("changes:" if changes else "no changes to wifi.conf")
+    for x in changes:
+        out(f"  {x}")
+    what = f"save {shown(file)}" + (f" and push it to {box.box_name()}" if end == "push" else "")
+    if box.dry:
+        log(f"[dry-run] would {what}")
+        return
+    if choose(tty_line, f"{what[0].upper()}{what[1:]}?", [("1", "yes"), ("2", "no, nothing saved")]) != "1":
+        die(f"stopped; {shown(file)} and the {box.box_kind()} are as they were")
+    if new != text:
+        if os.path.exists(file):
+            replace_file(file, new)
+        else:
+            home.make_dir(os.path.dirname(file))
+            write_private(file, new)
+        log(f"wrote {shown(file)}")
+    if end == "push":
+        box.extra["WIFI_LIST"] = wifi_list_or_stop(wifi_list(box), file, prog())
+        box.extra["WIFI_CAPTIVE"] = wifi_captive(file)
+        box.extra["WIFI_EXACT"] = "1"
+        box.must(box.box_step("wifi-sync")[0])
+        box.extra["WIFI_LIST"] = box.extra["WIFI_CAPTIVE"] = box.extra["WIFI_EXACT"] = ""
+        log(f"{box.box_name()}'s Wi-Fi is {shown(file)}'s list now")
 
 
 def cmd_wifi(box: Box, args: List[str]) -> None:

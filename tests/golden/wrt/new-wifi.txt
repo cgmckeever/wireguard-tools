@@ -40,7 +40,8 @@ store/fleet/appliances/r2/wifi.conf:
 #
 # A line starting with ! is a network that's off: saved on the box, never joined (an old
 # trip's hotel, kept for next time). wifi off <name> and wifi on <name> mark it and sync;
-# wifi edit is a menu at the terminal: each network on, off or deleted, one added, then saved. wifi remove <name> takes a network off the box and out of this file.
+# wifi edit shows this list and the box's own networks as one numbered list; its push makes
+# the box exactly the list. wifi remove <name> takes a network off the box and out of this file.
 #
 # On OpenWrt, Travelmate also handles captive portals (a hotel's sign-in page): it spots
 # one and lets its name past dnsmasq's rebind protection, so the page loads on a LAN

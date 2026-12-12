@@ -268,72 +268,80 @@ def test_wifi_on_and_off_mark_the_line_then_sync(store):
         applwifi.cmd_wifi(box, ["off", "nowhere"])
 
 
-def test_wifi_edit_is_a_menu_until_save_or_quit():
-    """wifi edit's menu (edit_list): a number changes that network (on, off, delete), a adds
-    one (checked: one that won't do isn't added; a listed name gets the new password), s saves,
-    q quits with nothing changed. Comments, captive= and the order stay."""
-    from wgt.ctl.applwifi import edit_list
+def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list():
+    """wifi edit's menu (edit_menu): wifi.conf's networks in order, then the router's own (from
+    wifi-export) joining the list; every choice numbered or lettered: a number, then 1) enable
+    2) disable 3) delete 4) new password b) back; a) add (1) a password, 2) open); p) push, s)
+    save only, q) quit. Comments and captive= stay; new networks go after the last."""
+    from wgt.ctl.applwifi import box_networks, edit_menu
 
     def answers(*said):
         it = iter(said)
         return lambda prompt: next(it)
 
-    text = "# mine\nhome::12345678\ncaptive=off\n!hotel::\n"
-    new, said = edit_list(text, answers("1", "off", "2", "on", "a", "cafe", "n", "a", "cafe", "n", "s"),
-                          answers("short", "long-enough"))
-    assert new == "# mine\n!home::12345678\ncaptive=off\nhotel::\ncafe::long-enough\n"
-    assert said == ["'home': off", "'hotel': on", "'cafe': added, on, last in the list"]
-    assert edit_list(text, answers("1", "off", "q"), answers()) == (text, [])
-    assert edit_list(text, answers("9", "x", "1", "", "s"), answers()) == (text, [])
-    new, said = edit_list(text, answers("a", "hotel", "y", "2", "delete", "s"), answers())
-    assert new == "# mine\nhome::12345678\ncaptive=off\n"
-    assert said == ["'hotel': new password, on", "'hotel': deleted (from the list and, at the sync, the box)"]
+    have, notes = box_networks("WIFI\t1\t1\thome::12345678\nWIFI\t0\t0\tritz::hotelpass\n"
+                               "WIFI\t1\t0\tritz::hotelpass\nNOTE\tx: no station\n")
+    assert sorted(have) == ["home", "ritz"] and not have["ritz"].off and notes == ["x: no station"]
+    have, _ = box_networks("WIFI\t1\t1\thome::12345678\nWIFI\t0\t0\tritz::hotelpass\n")
+    text = "# mine\nhome::12345678\ncaptive=off\n!cafe::\n"
+    new, said, end = edit_menu(text, have, answers("2", "1", "3", "3", "zz", "a", "dagobah", "1", "p"),
+                               answers("swamp-planet"), "fruit")
+    assert end == "push"
+    assert new == "# mine\nhome::12345678\ncaptive=off\ncafe::\ndagobah::swamp-planet\n"
+    assert said == ["'cafe': enabled", "'ritz': deleted (from fruit too, at a push)", "'dagobah': added, enabled"]
+    new, said, end = edit_menu(text, have, answers("s"), answers())
+    assert end == "save" and new == "# mine\nhome::12345678\ncaptive=off\n!cafe::\n!ritz::hotelpass\n"
+    assert said == ["'ritz': from the box into wifi.conf, disabled"]
+    assert edit_menu(text, have, answers("1", "2", "q"), answers()) == (text, [], "quit")
+    new, said, _ = edit_menu(text, {}, answers("1", "4", "2", "1", "b", "s"), answers())
+    assert new == "# mine\nhome::\ncaptive=off\n!cafe::\n" and said == ["'home': new password"]
+    assert edit_menu("", {}, answers("a", "x", "1", "s"), answers("short"))[1] == []      # won't do: not added
 
 
-def test_wifi_edit_deletes_and_asks_before_writing_and_before_syncing(store, monkeypatch):
-    """delete takes a network's line out; then write? and sync now? are two questions: no to
-    the sync leaves the file written and the box as it was; a list left empty isn't synced."""
+def test_wifi_edit_push_saves_then_makes_the_box_exactly_the_list(store, monkeypatch):
+    """p: changes shown, 1) yes, then wifi.conf written and wifi-sync sent with WIFI_EXACT=1
+    (no takeover question: the router's own are in the list now); s: written, nothing sent;
+    2) no: nothing; a push with no networks left is refused."""
     import getpass
 
     from wgt.ctl import applwifi
-    from wgt.ctl.applwifi import edit_list
+    from wgt.tpk.core import Stop
 
     def answers(*said):
         it = iter(said)
         return lambda *a: next(it)
-
-    text = "# mine\nhome::12345678\n!hotel::\n"
-    new, said = edit_list(text, answers("2", "delete", "s"), answers())
-    assert new == "# mine\nhome::12345678\n" and said == ["'hotel': deleted (from the list and, at the sync, the box)"]
 
     class FakeBox:
         extra, dry, sent = {}, False, []
         def box_name(self): return "b1"
         def box_kind(self): return "router"
         def box_step(self, step, capture=False):
-            self.sent.append((step, self.extra.get("WIFI_LIST")))
+            if step == "wifi-export":
+                return 0, "WIFI\t0\t0\tritz::hotelpass\n"
+            self.sent.append((step, self.extra.get("WIFI_LIST"), self.extra.get("WIFI_EXACT")))
             return 0, ""
-        def box_takes_over(self): return False
+        def box_takes_over(self): return True
         def must(self, rc): assert rc == 0
         def example(self, name): return name
 
     f = store / "fleet" / "appliances" / "b1" / "wifi.conf"
-    put(f, text)
+    put(f, "home::12345678\n")
     monkeypatch.setattr(applwifi, "have_tty", lambda: True)
     monkeypatch.setattr(getpass, "getpass", answers())
     box = FakeBox()
-    monkeypatch.setattr(applwifi, "tty_line", answers("2", "delete", "s"))
-    monkeypatch.setattr(applwifi, "ask_yes", answers(True, False))
+    monkeypatch.setattr(applwifi, "tty_line", answers("s", "2"))
+    with pytest.raises(Stop):
+        applwifi.cmd_wifi(box, ["edit"])
+    assert f.read_text() == "home::12345678\n" and box.sent == []
+    monkeypatch.setattr(applwifi, "tty_line", answers("s", "1"))
     applwifi.cmd_wifi(box, ["edit"])
-    assert f.read_text() == "# mine\nhome::12345678\n" and box.sent == []          # written, not synced
-    monkeypatch.setattr(applwifi, "tty_line", answers("1", "off", "s"))
-    monkeypatch.setattr(applwifi, "ask_yes", answers(True, True))
+    assert f.read_text() == "home::12345678\n!ritz::hotelpass\n" and box.sent == []
+    monkeypatch.setattr(applwifi, "tty_line", answers("p", "1"))
     applwifi.cmd_wifi(box, ["edit"])
-    assert box.sent == [("wifi-sync", "!home::12345678")]
-    monkeypatch.setattr(applwifi, "tty_line", answers("1", "delete", "s"))
-    monkeypatch.setattr(applwifi, "ask_yes", answers(True))                  # no sync question: none left
-    applwifi.cmd_wifi(box, ["edit"])
-    assert f.read_text() == "# mine\n" and len(box.sent) == 1
+    assert box.sent == [("wifi-sync", "home::12345678\n!ritz::hotelpass", "1")] and box.extra["WIFI_EXACT"] == ""
+    monkeypatch.setattr(applwifi, "tty_line", answers("1", "3", "1", "3", "p"))
+    with pytest.raises(Stop, match="no networks left to push"):
+        applwifi.cmd_wifi(box, ["edit"])
 
 
 def test_wifi_remove_takes_one_out_of_the_list_too_but_all_only_off_the_box(store):

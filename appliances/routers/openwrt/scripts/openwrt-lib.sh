@@ -332,10 +332,14 @@ wifi_base() {
         # By device and network, not by @uplink[i]: the box's own entries move those numbers.
         trm_theirs | while read -r u d n; do printf '%s %s %s\n' "$(uci -q get "travelmate.$u.enabled" || echo -)" "$d" "$n"; done > "$UPLINKS_WAS"
     fi
-    trm_theirs | while read -r u d n; do
-        [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] && continue
-        uci set "travelmate.$u.enabled=0"; log "Travelmate's own entry for '$n' ($d) off: the box's list decides what's joined"
-    done
+    if [ "${WIFI_EXACT:-}" = 1 ]; then
+        wifi_exact
+    else
+        trm_theirs | while read -r u d n; do
+            [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] && continue
+            uci set "travelmate.$u.enabled=0"; log "Travelmate's own entry for '$n' ($d) off: the box's list decides what's joined"
+        done
+    fi
     UPNET=$(uplink_net)
     for wx in $(uci -q show wireless | sed -n "s/^wireless\.\(${W}_sta_[^.=]*\)=wifi-iface\$/\1/p"); do
         [ "$(uci -q get "wireless.$wx.network")" = "$UPNET" ] || uci set "wireless.$wx.network=$UPNET"
@@ -349,6 +353,49 @@ wifi_base() {
     uci commit travelmate
     [ "$UPNET" = ${W}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
     [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # the box's own, not needed now
+}
+
+# wifi_exact (wifi sync with WIFI_EXACT=1, wifi edit's push, after it brought the router's own
+# networks into the list): the router's own Travelmate entries and stations go, so what the
+# box has is the list, made afresh as the box's own. The station it's on right now stays (the
+# uplink would drop): its network is used through it, as wifi_entry uses a router's own. With
+# nothing of the router's left to put back, the notes of how they were go too.
+wifi_exact() {
+    up=$(uplink) now=$(connected)
+    while read -r u d n; do
+        [ -n "$u" ] || continue
+        uci -q delete "travelmate.$u" || true; log "Travelmate's own entry for '$n' ($d): gone, the list has it now"
+    done <<EOF
+$(trm_theirs | sort -r)
+EOF
+    for x in $(owrt_wifi_foreign | cut -d' ' -f1); do
+        sn=$(uci -q get "wireless.$x.ssid")
+        if [ "$(on_now "$sn")" = "$up" ] && [ "$(uci -q get "wireless.$x.disabled")" != 1 ]; then
+            log "the router's own station $x ('$sn'): kept, it's the uplink right now"; continue
+        fi
+        uci delete "wireless.$x"; log "the router's own station $x ('$sn'): gone"
+    done
+    rm -f "${STATIONS_WAS:?}" "${UPLINKS_WAS:?}"
+}
+
+# owrt_wifi_export: every network the box has, "WIFI<tab><enabled 1|0><tab><connected 1|0>
+# <tab><ssid>::<password>", from each Travelmate entry (the box's and the router's own) and
+# its station's key (none: open); an entry with no station has no password to give:
+# "NOTE<tab>..." instead. wifi edit reads it (over ssh's stdout, never a command line) to
+# bring the router's own networks into wifi.conf.
+owrt_wifi_export() {
+    need_trm
+    up=$(uplink) now=$(connected)
+    { uplinks | while IFS=: read -r u n; do printf '%s %s %s\n' "$u" "$(uci -q get "travelmate.$u.device")" "$n"; done
+      trm_theirs; } | while read -r u d n; do
+        [ -n "$u" ] || continue
+        x=$(station_on "$d" "$n")
+        if [ -z "$x" ]; then printf 'NOTE\t%s: no saved station on %s, so no password to bring over\n' "$n" "$d"; continue; fi
+        en=1; [ "$(uci -q get "travelmate.$u.enabled")" != 0 ] || en=0
+        c=0; [ -z "$(on_now "$n")" ] || [ "$(on_now "$n")" != "$up" ] || c=1
+        pw=""; [ "$(uci -q get "wireless.$x.encryption" || echo none)" = none ] || pw=$(uci -q get "wireless.$x.key" || true)
+        printf 'WIFI\t%s\t%s\t%s::%s\n' "$en" "$c" "$n" "$pw"
+    done
 }
 
 # wifi_entry <n> <ssid> <password or empty> [off]: on each client radio, the router's station for

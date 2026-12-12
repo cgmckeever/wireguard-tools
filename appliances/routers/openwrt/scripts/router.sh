@@ -17,7 +17,8 @@
 #   names                 "<tunnel> <key fingerprint> <description>" for each of wrt's
 #                         tunnels (reads only: wrt-ctl keeps their names)
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
-#   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign   Wi-Fi, through Travelmate
+#   wifi-list | wifi-add | wifi-sync | wifi-remove | wifi-foreign | wifi-export   Wi-Fi, through
+#                         Travelmate (wifi-sync with WIFI_EXACT=1: the router's own entries go)
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
 #   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked,
 #                         or as router.conf's HTTPS says at init and settings)
@@ -417,7 +418,7 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${AP_LIST:=}" "${AP_SSID:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
-    : "${UCI_BATCH:=}" "${TUNNEL_BATCH:=}" "${BOX_HTTPS:=}" "${BOX_PROACTIVE:=}" "${BOX_WG_WATCHDOG:=}" "${BOX_LOG_KB:=}"
+    : "${UCI_BATCH:=}" "${TUNNEL_BATCH:=}" "${BOX_HTTPS:=}" "${BOX_PROACTIVE:=}" "${BOX_WG_WATCHDOG:=}" "${BOX_LOG_KB:=}" "${WIFI_EXACT:=}"
     FW_CHANGED=0
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in
@@ -441,6 +442,7 @@ main() {
         wifi-sync) owrt_wifi_sync ;;
         wifi-remove) owrt_wifi_remove ;;
         wifi-foreign) owrt_wifi_foreign ;;
+        wifi-export) owrt_wifi_export ;;
         ap-list) owrt_ap_list ;;
         ap-sync) owrt_ap_sync ;;
         ap-use) owrt_ap_use ;;

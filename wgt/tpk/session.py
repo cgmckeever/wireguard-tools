@@ -50,7 +50,7 @@ SENT = [
     "WG_IF", "JUMP_CODE", "JUMP_LAN_CODE", "JUMP_LANONLY_CODE", "JUMP_PUCKLAN_MAP", "CLIENT_IPS", "CLIENT_IP6S",
     "WG_SUBNET",
     "SSH_CLOUDFLARE", "PUCK_PUBKEY", "GATEWAY_PUBKEY", "CF_TOKEN", "WIFI_SSID", "WIFI_PSK", "WIFI_LIST",
-    "WIFI_CAPTIVE", "AP_LIST", "AP_SSID",
+    "WIFI_CAPTIVE", "WIFI_EXACT", "AP_LIST", "AP_SSID",
 ]
 
 
@@ -157,7 +157,7 @@ class Session:
         self.puck_user = lan.split("@", 1)[0] if "@" in lan else ""
         self.reset_gateway()
         self.extra = {"CF_TOKEN": "", "WIFI_SSID": "", "WIFI_PSK": "", "WIFI_LIST": "", "WIFI_CAPTIVE": "",
-                      "AP_LIST": "", "AP_SSID": ""}
+                      "WIFI_EXACT": "", "AP_LIST": "", "AP_SSID": ""}
 
     def puck_short(self, saved: str, new: bool = False, save: bool = True) -> str:
         """The puck's name on its links: PUCK_NAME (saved), else the box's own when it fits a

@@ -172,6 +172,21 @@ EOF
 }
 
 target_wifi_foreign() { :; }    # NetworkManager keeps the others: nothing is switched off
+
+# target_wifi_export: tunnel-puck's saved networks (its keyfiles; others, like the image's,
+# aren't the list's), as owrt_wifi_export prints them.
+target_wifi_export() {
+    need_nm
+    up=$(uplink)
+    for f in "$NM_CONNS"/tunnel-puck-*.nmconnection; do
+        [ -e "$f" ] || continue
+        id=$(sed -n 's/^id=//p' "$f" | head -n 1); psk=$(sed -n 's/^psk=//p' "$f" | head -n 1)
+        en=1; [ "$(sed -n 's/^autoconnect=//p' "$f" | head -n 1)" != false ] || en=0
+        dev=$(nmcli -t -f NAME,DEVICE connection show --active | awk -F: -v n="$id" '$1 == n {print $2}')
+        c=0; [ -z "$dev" ] || [ "$dev" != "$up" ] || c=1
+        printf 'WIFI\t%s\t%s\t%s::%s\n' "$en" "$c" "$id" "$psk"
+    done
+}
 target_ap() { die "access points (ap.conf) are for OpenWrt boxes: this puck only joins Wi-Fi"; }
 target_https() { die "https is for OpenWrt boxes (LuCI's web page): this puck has none"; }
 target_jump_dns() { [ -z "$1" ] && { echo "DNS=off"; return 0; }; die "a Pi puck has no resolver for its jumps: their DNS goes out as the device asked (Puck DNS is OpenWrt's)"; }

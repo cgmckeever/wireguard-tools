@@ -64,11 +64,14 @@ fleet/appliances/glmini1/
     <name>` and `wifi on <name>` add or take away the mark in `wifi.conf`, then sync.
     A network whose name starts with `!` can't be listed. One that's the uplink when it's
     marked off stays connected until that drops.
-  - **`wifi edit`** is a menu, at the terminal: the networks, numbered with their state;
-    a number to turn that one on or off or delete it, `a` to add one (its password, or
-    open), `s` to save, `q` to quit without saving. Save shows what changes, then asks two
-    things: write `wifi.conf`? sync the box now? (No to the sync: the next `wifi sync`
-    applies it.)
+  - **`wifi edit`** shows one list, at the terminal: `wifi.conf`'s networks, then any the
+    box has that it doesn't (a router's own, saved in LuCI: they join the list, with their
+    passwords), each with its state on the box. Every choice is on screen, numbered: a
+    network's number (1) enable, 2) disable, 3) delete, 4) new password), a) add, p) push,
+    s) save `wifi.conf` only, q) quit. Push saves `wifi.conf`, then makes the box exactly
+    that list: the router's own entries go (they're in the list now), deleted networks go,
+    and the station it's on right now stays until it's off it. What changes is shown and
+    confirmed first.
   - **Removing:** `wifi remove <name>` takes the network off the box and its line out of
     `wifi.conf`, so a later sync doesn't bring it back (refused while it's the uplink: then
     neither changes). Deleting it in `wifi edit`, or the line by hand, and syncing does the
