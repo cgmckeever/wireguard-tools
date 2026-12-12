@@ -268,10 +268,10 @@ def test_wifi_on_and_off_mark_the_line_then_sync(store):
         applwifi.cmd_wifi(box, ["off", "nowhere"])
 
 
-def test_wifi_edit_adds_a_network_then_walks_each_on_or_off():
-    """wifi edit's questions (edit_list): a new network, checked and asked again when it
-    won't do, added last; then each listed one on, off or as it is. Comments, captive= and
-    the order stay; a listed name given again gets its new password and is on."""
+def test_wifi_edit_is_a_menu_until_save_or_quit():
+    """wifi edit's menu (edit_list): a number changes that network (on, off, delete), a adds
+    one (checked: one that won't do isn't added; a listed name gets the new password), s saves,
+    q quits with nothing changed. Comments, captive= and the order stay."""
     from wgt.ctl.applwifi import edit_list
 
     def answers(*said):
@@ -279,14 +279,15 @@ def test_wifi_edit_adds_a_network_then_walks_each_on_or_off():
         return lambda prompt: next(it)
 
     text = "# mine\nhome::12345678\ncaptive=off\n!hotel::\n"
-    new, said = edit_list(text, answers("cafe", "n", "cafe", "n", "off", "on"), answers("short", "long-enough"))
+    new, said = edit_list(text, answers("1", "off", "2", "on", "a", "cafe", "n", "a", "cafe", "n", "s"),
+                          answers("short", "long-enough"))
     assert new == "# mine\n!home::12345678\ncaptive=off\nhotel::\ncafe::long-enough\n"
-    assert said == ["'cafe': added, on, last in the list", "'home': off", "'hotel': on"]
-    new, said = edit_list(text, answers("", "", ""), answers())
-    assert (new, said) == (text, [])
-    new, said = edit_list(text, answers("hotel", "y", "maybe", "off"), answers())
-    assert new == "# mine\n!home::12345678\ncaptive=off\nhotel::\n"
-    assert said == ["'hotel': new password, on", "'home': off"]
+    assert said == ["'home': off", "'hotel': on", "'cafe': added, on, last in the list"]
+    assert edit_list(text, answers("1", "off", "q"), answers()) == (text, [])
+    assert edit_list(text, answers("9", "x", "1", "", "s"), answers()) == (text, [])
+    new, said = edit_list(text, answers("a", "hotel", "y", "2", "delete", "s"), answers())
+    assert new == "# mine\nhome::12345678\ncaptive=off\n"
+    assert said == ["'hotel': new password, on", "'hotel': deleted (from the list and, at the sync, the box)"]
 
 
 def test_wifi_edit_deletes_and_asks_before_writing_and_before_syncing(store, monkeypatch):
@@ -302,7 +303,7 @@ def test_wifi_edit_deletes_and_asks_before_writing_and_before_syncing(store, mon
         return lambda *a: next(it)
 
     text = "# mine\nhome::12345678\n!hotel::\n"
-    new, said = edit_list(text, answers("", "", "delete"), answers())
+    new, said = edit_list(text, answers("2", "delete", "s"), answers())
     assert new == "# mine\nhome::12345678\n" and said == ["'hotel': deleted (from the list and, at the sync, the box)"]
 
     class FakeBox:
@@ -321,15 +322,15 @@ def test_wifi_edit_deletes_and_asks_before_writing_and_before_syncing(store, mon
     monkeypatch.setattr(applwifi, "have_tty", lambda: True)
     monkeypatch.setattr(getpass, "getpass", answers())
     box = FakeBox()
-    monkeypatch.setattr(applwifi, "tty_line", answers("", "", "delete"))
+    monkeypatch.setattr(applwifi, "tty_line", answers("2", "delete", "s"))
     monkeypatch.setattr(applwifi, "ask_yes", answers(True, False))
     applwifi.cmd_wifi(box, ["edit"])
     assert f.read_text() == "# mine\nhome::12345678\n" and box.sent == []          # written, not synced
-    monkeypatch.setattr(applwifi, "tty_line", answers("", "off"))
+    monkeypatch.setattr(applwifi, "tty_line", answers("1", "off", "s"))
     monkeypatch.setattr(applwifi, "ask_yes", answers(True, True))
     applwifi.cmd_wifi(box, ["edit"])
     assert box.sent == [("wifi-sync", "!home::12345678")]
-    monkeypatch.setattr(applwifi, "tty_line", answers("", "delete"))
+    monkeypatch.setattr(applwifi, "tty_line", answers("1", "delete", "s"))
     monkeypatch.setattr(applwifi, "ask_yes", answers(True))                  # no sync question: none left
     applwifi.cmd_wifi(box, ["edit"])
     assert f.read_text() == "# mine\n" and len(box.sent) == 1

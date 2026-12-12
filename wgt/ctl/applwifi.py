@@ -123,53 +123,57 @@ def mark_network(file: str, name: str, on: bool) -> bool:
 
 
 def edit_list(text: str, ask: Callable[[str], str], secret: Callable[[str], str]) -> Tuple[str, List[str]]:
-    """wifi edit's questions over a wifi.conf's <text>: a network to add (its name, open or
-    not, its password; a listed name gets the new password), then each listed network on,
-    off or delete (Enter: as it is). The new text, and what changed, one line each (none:
-    unchanged).
+    """wifi edit's menu over a wifi.conf's <text>: the networks, numbered with their state,
+    then a choice, again until save or quit: a number (that network on, off or delete), a (add
+    one: its name, open or not, its password; a listed name gets the new password, on), s
+    (save), q (quit). The new text and what changed, one line each; quit: <text> and none.
     <ask>: one answer from the person; <secret>: a password, not echoed."""
     lines = text.split("\n")
-    nets = [i for i, line in enumerate(lines) if network_name(line)]
     said: List[str] = []
-    name = ask("A network to add (Enter: none): ").strip()
-    while name:
-        pw = "" if ask(f"Is '{name}' open, no password? [y/N] ").strip() in ("y", "Y", "yes") else secret(
-            f"Password for '{name}': ")
-        problem = network_problem(name, pw)
-        if not problem:
-            break
-        out(f"  {problem}")
-        name = ask("A network to add (Enter: none): ").strip()
-    if name:
-        line = f"{name}::{pw}"
-        same = [i for i in nets if network_name(lines[i]) == name]
-        if same:
-            lines[same[0]] = line
-            said.append(f"'{name}': new password, on")
-        else:
-            at = nets[-1] + 1 if nets else len(lines) - (lines[-1] == "")
-            lines.insert(at, line)
-            nets = [i + (i >= at) for i in nets] + [at]
-            said.append(f"'{name}': added, on, last in the list")
-    gone = set()
-    for i in nets:
-        line = lines[i]
-        off = line.startswith(OFF_MARK)
-        net = network_name(line)
-        if said and net == name:
+    while True:
+        nets = [i for i, line in enumerate(lines) if network_name(line)]
+        out("networks, most preferred first:" if nets else "networks: none")
+        for n, i in enumerate(nets, 1):
+            out(f"  {n}. {network_name(lines[i])}  ({'off' if lines[i].startswith(OFF_MARK) else 'on'})")
+        pick = "a number to change one, " if nets else ""
+        a = ask(f"{pick}a: add, s: save, q: quit without saving: ").strip().lower()
+        if a == "q":
+            return text, []
+        if a == "s":
+            return "\n".join(lines), said
+        if a == "a":
+            name = ask("  network name (Enter: never mind): ").strip()
+            if not name:
+                continue
+            pw = "" if ask(f"  is '{name}' open, no password? [y/N] ").strip() in ("y", "Y", "yes") else secret(
+                f"  password for '{name}': ")
+            problem = network_problem(name, pw)
+            if problem:
+                out(f"  {problem}: not added")
+                continue
+            same = [i for i in nets if network_name(lines[i]) == name]
+            if same:
+                lines[same[0]] = f"{name}::{pw}"
+                said.append(f"'{name}': new password, on")
+            else:
+                at = nets[-1] + 1 if nets else len(lines) - (lines[-1] == "")
+                lines.insert(at, f"{name}::{pw}")
+                said.append(f"'{name}': added, on, last in the list")
             continue
-        while True:
-            a = ask(f"  {net}: {'off' if off else 'on'}. on, off, delete, or Enter to keep: ").strip().lower()
-            if a in ("", "on", "off", "delete"):
-                break
-            out("  on, off, delete, or Enter")
-        if a == "delete":
-            gone.add(i)
+        if not (a.isdigit() and 1 <= int(a) <= len(nets)):
+            out(f"  {'a number, ' if nets else ''}a, s or q")
+            continue
+        i = nets[int(a) - 1]
+        net, off = network_name(lines[i]), lines[i].startswith(OFF_MARK)
+        b = ask(f"  {net} ({'off' if off else 'on'}): on, off, delete, or Enter to leave it: ").strip().lower()
+        if b == "delete":
+            del lines[i]
             said.append(f"'{net}': deleted (from the list and, at the sync, the box)")
-        elif a and (a == "off") != off:
-            lines[i] = (OFF_MARK + line) if a == "off" else line[1:]
-            said.append(f"'{net}': {a}")
-    return "\n".join(line for i, line in enumerate(lines) if i not in gone), said
+        elif b in ("on", "off") and (b == "off") != off:
+            lines[i] = (OFF_MARK + lines[i]) if b == "off" else lines[i][1:]
+            said.append(f"'{net}': {b}")
+        elif b not in ("", "on", "off"):
+            out("  on, off, delete or Enter: left as it is")
 
 
 def cmd_wifi_edit(box: Box) -> None:
@@ -186,7 +190,7 @@ def cmd_wifi_edit(box: Box) -> None:
     import getpass
     new, said = edit_list(text, tty_line, getpass.getpass)
     if not said:
-        log(f"nothing changed; {shown(file)} and {box.box_name()} are as they were")
+        log(f"nothing to save; {shown(file)} and {box.box_name()} are as they were")
         return
     out("changes:\n" + "".join(f"  {x}\n" for x in said), )
     if box.dry:
