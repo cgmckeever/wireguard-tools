@@ -6,10 +6,13 @@ $ tpk-ctl home wifi add Bespin
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
+==> <T>/store/fleet/appliances/home/wifi.conf: 'Bespin' first in the list
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
   on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
 ssh pi@home.local ()
-  on pi@home.local: puck.sh wifi-add  [PUCK_NAME='home' WIFI_SSID='Bespin' WIFI_PSK='correct-horse' WIFI_CAPTIVE='1']
+  on pi@home.local: puck.sh wifi-sync  [PUCK_NAME='home' WIFI_LIST='Bespin::correct-horse' WIFI_CAPTIVE='1']
 --- files
+store/fleet/appliances/home/wifi.conf:
+Bespin::correct-horse

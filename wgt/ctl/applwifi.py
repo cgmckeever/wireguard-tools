@@ -102,6 +102,21 @@ def drop_network(file: str, name: str) -> bool:
     return True
 
 
+def add_network(file: str, name: str, pw: str) -> None:
+    """<name> into wifi.conf as its first network (the most preferred), on: any line it had
+    goes (a new password replaces the old). Comments, captive= and the rest stay in order;
+    a missing file is made (mode 600: it holds passwords)."""
+    lines: List[str] = []
+    if os.path.exists(file):
+        with open(file, encoding="utf-8") as f:
+            lines = [line for line in f.read().split("\n") if network_name(line) != name]
+    while lines and lines[-1] == "":
+        lines.pop()
+    first = next((i for i, line in enumerate(lines) if network_name(line)), len(lines))
+    lines.insert(first, f"{name}::{pw}")
+    write_private(file, "\n".join(lines) + "\n")
+
+
 def mark_network(file: str, name: str, on: bool) -> bool:
     """wifi.conf's line for <name> marked on (no leading !) or off (!: saved on the box, never
     joined). The file's other lines stay as they are. True when it changed."""
@@ -112,7 +127,7 @@ def mark_network(file: str, name: str, on: bool) -> bool:
         die(f"no Wi-Fi list for that box ({shown(file)})")
     found = [i for i, line in enumerate(lines) if network_name(line) == name]
     if not found:
-        die(f"'{name}' isn't in {shown(file)} (wifi add {name} saves it)")
+        die(f"'{name}' isn't in {shown(file)} (wifi add {name}, or wifi edit, puts it there)")
     changed = False
     for i in found:
         want = lines[i][1:] if lines[i].startswith(OFF_MARK) else lines[i]
@@ -329,16 +344,18 @@ def cmd_wifi(box: Box, args: List[str]) -> None:
         box.must(box.box_step("wifi-sync")[0])
         box.extra["WIFI_LIST"] = box.extra["WIFI_CAPTIVE"] = ""
     elif sub == "add":
+        # Into wifi.conf first (the most preferred), then pushed: the box and the list stay
+        # the same, so a later sync doesn't take it off again.
         names = [a for a in args[1:] if a != OPEN_FLAG]
         if len(names) != 1:
             die(f"{prog()} wifi add <network name> [{OPEN_FLAG}] (the password: asked for, or on stdin)")
-        box.extra["WIFI_SSID"] = names[0]
-        if not box.dry:
-            box.extra["WIFI_PSK"] = wifi_password(names[0], OPEN_FLAG in args)
-        box.extra["WIFI_CAPTIVE"] = wifi_captive(home.appliance_wifi(box.box_name()))
-        confirm_takeover(box)
-        box.must(box.box_step("wifi-add")[0])
-        box.extra["WIFI_PSK"] = box.extra["WIFI_CAPTIVE"] = ""
+        file = home.appliance_wifi(box.box_name())
+        if box.dry:
+            log(f"[dry-run] would put '{names[0]}' first in {shown(file)}, then wifi sync")
+            return
+        add_network(file, names[0], wifi_password(names[0], OPEN_FLAG in args))
+        log(f"{shown(file)}: '{names[0]}' first in the list")
+        cmd_wifi(box, ["sync"])
     elif sub == "remove" and len(args) == 2:
         # One network: off the box, then out of wifi.conf, so a later sync doesn't bring it
         # back (the box refusing, its uplink right now: the file is left). all: the box only

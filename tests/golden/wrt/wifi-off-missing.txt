@@ -4,6 +4,6 @@ $ WRT_YES=1 wrt-ctl r1 wifi off Dagobah
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-wrt-ctl: 'Dagobah' isn't in <T>/store/fleet/appliances/r1/wifi.conf (wifi add Dagobah saves it)
+wrt-ctl: 'Dagobah' isn't in <T>/store/fleet/appliances/r1/wifi.conf (wifi add Dagobah, or wifi edit, puts it there)
 --- calls
 --- files

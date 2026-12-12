@@ -5,9 +5,12 @@ $ WRT_YES=1 wrt-ctl r1 wifi add Bespin
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+==> <T>/store/fleet/appliances/r1/wifi.conf: 'Bespin' first in the list
 --- calls
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WIFI_SSID='Bespin' WIFI_PSK='correct-horse' WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+  on root@r1.lan: router.sh wifi-foreign  [DEVICE='r1' WIFI_LIST='Bespin::correct-horse' WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 ssh root@r1.lan ()
-  on root@r1.lan: router.sh wifi-add  [DEVICE='r1' WIFI_SSID='Bespin' WIFI_PSK='correct-horse' WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+  on root@r1.lan: router.sh wifi-sync  [DEVICE='r1' WIFI_LIST='Bespin::correct-horse' WIFI_CAPTIVE='1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
 --- files
+store/fleet/appliances/r1/wifi.conf:
+Bespin::correct-horse

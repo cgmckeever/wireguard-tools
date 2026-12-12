@@ -5,10 +5,13 @@ $ tpk-ctl home wifi add Cafe --open
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
+==> <T>/store/fleet/appliances/home/wifi.conf: 'Cafe' first in the list
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
   on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
 ssh pi@home.local ()
-  on pi@home.local: puck.sh wifi-add  [PUCK_NAME='home' WIFI_SSID='Cafe' WIFI_CAPTIVE='1']
+  on pi@home.local: puck.sh wifi-sync  [PUCK_NAME='home' WIFI_LIST='Cafe::' WIFI_CAPTIVE='1']
 --- files
+store/fleet/appliances/home/wifi.conf:
+Cafe::

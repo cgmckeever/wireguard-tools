@@ -214,11 +214,40 @@ def test_wifi_steps_send_the_captive_setting(store):
     box = FakeBox()
     put(store / "fleet" / "appliances" / "b1" / "wifi.conf", "home::12345678\n")
     applwifi.cmd_wifi(box, ["sync"])
-    applwifi.cmd_wifi(box, ["add", "cafe", "--open"])
     put(store / "fleet" / "appliances" / "b1" / "wifi.conf", "home::12345678\ncaptive=off\n")
     applwifi.cmd_wifi(box, ["sync"])
-    assert box.sent == [("wifi-sync", "1", "home::12345678"), ("wifi-add", "1", ""),
+    assert box.sent == [("wifi-sync", "1", "home::12345678"),
                         ("wifi-sync", "0", "home::12345678")]      # the line itself isn't sent
+
+
+def test_wifi_add_puts_the_network_first_in_wifi_conf_then_pushes_the_list(store, monkeypatch):
+    """The box and wifi.conf stay the same: added first (the most preferred), a line it had
+    replaced (a new password), then a sync; comments stay; mode 600."""
+    from wgt.ctl import applwifi
+
+    class FakeBox:
+        extra, dry, sent = {}, False, []
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False):
+            self.sent.append((step, self.extra.get("WIFI_LIST")))
+            return 0, ""
+        def box_takes_over(self): return False
+        def must(self, rc): assert rc == 0
+        def example(self, name): return name
+
+    f = store / "fleet" / "appliances" / "b1" / "wifi.conf"
+    put(f, "# mine\n\nhome::12345678\n!cafe::oldpassword\n")
+    monkeypatch.setattr(applwifi, "wifi_password", lambda name, open_: "newpassword")
+    box = FakeBox()
+    applwifi.cmd_wifi(box, ["add", "cafe"])
+    assert f.read_text() == "# mine\n\ncafe::newpassword\nhome::12345678\n"
+    assert oct(f.stat().st_mode & 0o777) == "0o600"
+    assert box.sent == [("wifi-sync", "cafe::newpassword\nhome::12345678")]
+    g = store / "fleet" / "appliances" / "b2" / "wifi.conf"
+    put(g, "# only comments\n\n")
+    applwifi.add_network(str(g), "x", "")
+    assert g.read_text() == "# only comments\nx::\n"
 
 
 def test_a_network_marked_off_is_read_and_sent_as_it_is(tmp_path):
