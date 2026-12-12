@@ -31,7 +31,7 @@ _SSH_BASE = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15"]
 SSH_OPTS = _SSH_BASE + ["-o", "StrictHostKeyChecking=yes"]
 SSH_FIRST_LOGIN_OPTS = _SSH_BASE + ["-o", "StrictHostKeyChecking=ask", "-o", "BatchMode=no"]
 
-RESERVED = ("init", "clients", "devices", "summary", "all", "help", "list")
+RESERVED = ("init", "clients", "devices", "summary", "all", "help", "list", "menu")
 SERVER_NAME_RULE = f"a letter first, then up to 31 of A-Za-z0-9_- (not {', '.join(RESERVED)} or a command's name)"
 # wgt-ctl's own per-server commands.
 CTL_COMMANDS = ("pull", "backup", "jump-add", "ssh", "branch", "forget", "remove", "move", "sync", "number")

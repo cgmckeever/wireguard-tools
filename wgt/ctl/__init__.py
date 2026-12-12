@@ -60,7 +60,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Tuple
 
 from ..errors import WgtError
-from . import fleet_cmds, jumpfiles, newserver, rebuild, remote, tunnels
+from . import fleet_cmds, jumpfiles, menu, newserver, rebuild, remote, tunnels
 from .remote import Server, out, q
 
 
@@ -199,6 +199,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     command to run after picking a server. Returns the exit status."""
     argv = sys.argv[1:] if argv is None else argv
     try:
+        if argv == ["menu"] or (not argv and menu.at_terminal()):
+            from . import ctlmenu
+            return ctlmenu.run(main)                  # a person at a terminal: the menu
         if not argv or argv[0] == "list":
             remote.cmd_list()
             return 0

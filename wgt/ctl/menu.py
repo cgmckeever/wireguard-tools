@@ -43,6 +43,7 @@ class Pick:
     pick, said, and the action isn't run), else typed (blank: back)."""
     title: str
     choices: Optional[Choices] = None
+    only_one: bool = False                  # with just one choice, it's taken without asking
 
 
 @dataclass
@@ -71,6 +72,9 @@ def gather(ask: Ask, picks: Sequence[Pick]) -> Optional[List[str]]:
         if not found:
             out(f"{p.title}: there's nothing to choose from")
             return None
+        if p.only_one and len(found) == 1:
+            values.append(found[0][0])
+            continue
         options = [(str(i), label) for i, (_, label) in enumerate(found, 1)] + [("b", "back")]
         k = choose(ask, p.title, options)
         if k == "b":

@@ -101,3 +101,63 @@ def test_wrt_ctl_opens_its_menu_only_for_a_person(store, monkeypatch, capsys):
     assert wrt.main([]) == 0 and len(opened) == 1
     assert wrt.main(["menu"]) == 0 and len(opened) == 2
     assert os.environ.get("WG_CONFIG_HOME", "").endswith("wg-tunnels") and Path(store).exists()
+
+
+def test_tpk_menu_picks_the_gateway_from_the_store_and_skips_it_when_theres_one(tmp_path, monkeypatch):
+    s = tmp_path / "wg-tunnels"
+    monkeypatch.setenv("WG_CONFIG_HOME", str(s))
+    g = s / "fleet" / "appliances" / "p1" / "puck" / "gateways"
+    g.mkdir(parents=True)
+    (g.parent / "puck.conf").write_text('SSH_LAN="root@10.20.30.1"\n')
+    (g / "dengar.conf").write_text("")
+    from wgt.tpk import menu as tpk_menu
+    ran = []
+    monkeypatch.setattr(tpk_menu, "tty_line", answers(
+        "4", "iphone", "2", "",        # a config: the only gateway taken; the device; internet + friend's LAN
+        "4", "tab", "1", "",           # ... the internet only (no flags)
+        "6", "steve", "",              # one device's clients off
+        "q"))
+    assert tpk_menu.run(lambda w: ran.append(w) or 0) == 0
+    assert ran == [["p1.dengar", "client", "iphone", "--egress", "--lan"], ["p1.dengar", "client", "tab"],
+                   ["p1", "disable", "steve"]]
+    (g / "boba.conf").write_text("")
+    monkeypatch.setattr(tpk_menu, "tty_line", answers("4", "1", "x", "4", "", "q"))   # two: asked (boba first)
+    ran.clear()
+    tpk_menu.run(lambda w: ran.append(w) or 0)
+    assert ran == [["p1.boba", "client", "x", "--puck"]]
+
+
+def test_wgt_ctl_menu_lists_servers_from_the_store_and_asks_one_for_configs_only_when_needed(store, monkeypatch):
+    from wgt.ctl import ctlmenu, remote
+    asked = []
+
+    def ssh(target, cmd, **kw):
+        asked.append((target, cmd))
+        return 0, "phone\thost\t-\t41s ago\t1.0M/2.0M\nwarp.phone\thost\t-\tnever\t0/0\n"
+    monkeypatch.setattr(remote, "ssh", ssh)
+    ran = []
+    monkeypatch.setattr(ctlmenu, "tty_line", answers(
+        "1",                            # the server: dengar (the only one listed)
+        "1", "",                        # at a glance
+        "7", "ipad", "2", "",           # add a device: this server only
+        "8", "2", "",                   # show a config as QR: the second (asks dengar for its list)
+        "s", "a",                       # every server
+        "1", "",                        # at a glance, on all
+        "q"))
+    assert ctlmenu.run(lambda w: ran.append(w) or 0) == 0
+    assert ran == [["dengar", "summary"], ["dengar", "client", "add", "ipad", "--exit", "host"],
+                   ["dengar", "client", "show", "warp.phone", "--qr"], ["all", "summary"]]
+    assert [c for _, c in asked] == [asked[0][1]] and "client list --tsv" in asked[0][1]
+
+
+def test_wgt_ctl_without_arguments_opens_the_menu_only_at_a_terminal(store, monkeypatch):
+    from wgt import ctl
+    from wgt.ctl import ctlmenu, remote
+    listed, opened = [], []
+    monkeypatch.setattr(remote, "cmd_list", lambda: listed.append(1))
+    monkeypatch.setattr(ctlmenu, "run", lambda main: opened.append(1) or 0)
+    monkeypatch.setattr(menu, "at_terminal", lambda: False)
+    assert ctl.main([]) == 0 and listed == [1] and opened == []
+    monkeypatch.setattr(menu, "at_terminal", lambda: True)
+    assert ctl.main([]) == 0 and opened == [1]
+    assert ctl.main(["list"]) == 0 and listed == [1, 1]
