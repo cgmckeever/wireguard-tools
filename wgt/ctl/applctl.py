@@ -92,6 +92,31 @@ def ask_yes(question: str) -> bool:
         print("  1 or 2", file=sys.stderr, flush=True)
 
 
+def pick_one(what: str, names: List[str], default: str, hint: str) -> str:
+    """One of <names> (a box, a gateway): the only one; with several a numbered list
+    (<default> on Enter), or <default> itself with no terminal, else stop with <hint>.
+    tpk-ctl's pucks and gateways, wrt-ctl's routers."""
+    if default and default not in names:
+        die(f"the default {what} '{default}' isn't one of: {words(names)}")
+    if len(names) == 1:
+        return names[0]
+    if not have_tty():
+        if not default:
+            die(f"{hint} (one of: {words(names)})")
+        return default
+    print(f"Which {what}?", file=sys.stderr)
+    for i, n in enumerate(names, 1):
+        print(f"  {i}) {n}" + ("  (default)" if n == default else ""), file=sys.stderr)
+    answer = tty_line(f"[number or name{', Enter for ' + default if default else ''}]: ") or default
+    if not answer:
+        die(f"no {what} chosen")
+    number = re.fullmatch(r"[0-9]+", answer) is not None
+    pick = names[int(answer) - 1] if number and 0 < int(answer) <= len(names) else ("" if number else answer)
+    if pick not in names:
+        die(f"no {what} '{answer}' (one of: {words(names)})")
+    return pick
+
+
 def words(names: List[str]) -> str:
     return " ".join(names)
 

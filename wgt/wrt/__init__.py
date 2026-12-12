@@ -17,7 +17,7 @@ from typing import List, Optional
 
 from ..ctl import applwifi, home
 from ..ctl import menu as ctl_menu
-from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, private_dir, set_prog, watch
+from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, pick_one, private_dir, set_prog, watch
 from ..errors import WgtError
 from .commands import WrtCmds, cmd_new
 from .core import AS_ROOT, COMMANDS, EMPTY_FLAG, PROG, config_problem, fingerprint, routers, store, tunnel_names  # noqa: F401 (tests import them from here)
@@ -97,13 +97,10 @@ def dispatch(args: List[str], repo: str) -> int:
         w_name, args = first, args[1:]
     else:
         names = routers()
-        if len(names) != 1:
-            default = os.environ.get("WRT_ROUTER", "")
-            if default not in names:
-                die(f"which router? {PROG} <router> {first}, or WRT_ROUTER=<router> (one of: {' '.join(names)})"
-                    if names else f"no routers yet: {PROG} new <router> <address>")
-            names = [default]
-        w_name = names[0]
+        if not names:
+            die(f"no routers yet: {PROG} new <router> <address>")
+        w_name = pick_one("router", names, os.environ.get("WRT_ROUTER", ""),
+                          f"which router? {PROG} <router> {first}, or WRT_ROUTER=<router>")
     w.load(w_name)
     cmd, rest = (args[0], args[1:]) if args else ("", [])
     if cmd == "config":

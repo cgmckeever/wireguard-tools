@@ -180,3 +180,19 @@ def test_yes_or_no_questions_are_numbered_and_y_and_n_still_work(monkeypatch):
         monkeypatch.setattr(ui, "ask", lambda prompt, gone="", replies=replies: next(replies))
         assert ui.yes("Go?", default) is want, said
     assert "      1) yes\n      2) no\n" in shown[0]
+
+
+def test_pick_one_numbers_the_boxes_and_stops_a_script_with_the_hint(monkeypatch):
+    """applctl.pick_one: tpk-ctl's pucks and gateways, wrt-ctl's routers."""
+    import pytest
+
+    from wgt.ctl import applctl
+    monkeypatch.setattr(applctl, "have_tty", lambda: True)
+    monkeypatch.setattr(applctl, "tty_line", answers("2"))
+    assert applctl.pick_one("router", ["a", "b"], "", "which router?") == "b"
+    monkeypatch.setattr(applctl, "tty_line", answers(""))
+    assert applctl.pick_one("router", ["a", "b"], "a", "which router?") == "a"
+    assert applctl.pick_one("router", ["only"], "", "which router?") == "only"
+    monkeypatch.setattr(applctl, "have_tty", lambda: False)
+    with pytest.raises(BaseException, match="which router"):
+        applctl.pick_one("router", ["a", "b"], "", "which router?")

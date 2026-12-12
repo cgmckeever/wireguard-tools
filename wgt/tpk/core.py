@@ -12,9 +12,7 @@ line, with $HOME the only thing expanded."""
 from __future__ import annotations
 
 import os
-import re
 import subprocess
-import sys
 from typing import Dict, List
 
 from ..ctl import home
@@ -31,6 +29,7 @@ from ..ctl.applctl import (  # noqa: F401 (the shared pieces, here for tpk-ctl's
     log,
     network_problem,
     out,
+    pick_one,
     private_dir,
     prog,
     q,
@@ -172,30 +171,6 @@ class Ids:
 
 def stop_text(e: WgtError) -> Stop:
     return Stop(1, f"{PROG}: {e}")
-
-
-def choose(what: str, names: List[str], default: str, hint: str) -> str:
-    """One of <names>: the only one; with several a numbered list (<default> on
-    Enter), or <default> itself with no terminal, else stop with <hint>."""
-    if default and default not in names:
-        die(f"the default {what} '{default}' isn't one of: {words(names)}")
-    if len(names) == 1:
-        return names[0]
-    if not have_tty():
-        if not default:
-            die(f"{hint} (one of: {words(names)})")
-        return default
-    print(f"Which {what}?", file=sys.stderr)
-    for i, n in enumerate(names, 1):
-        print(f"  {i}) {n}" + ("  (default)" if n == default else ""), file=sys.stderr)
-    answer = tty_line(f"[number or name{', Enter for ' + default if default else ''}]: ") or default
-    if not answer:
-        die(f"no {what} chosen")
-    number = re.fullmatch(r"[0-9]+", answer) is not None
-    pick = names[int(answer) - 1] if number and 0 < int(answer) <= len(names) else ("" if number else answer)
-    if pick not in names:
-        die(f"no {what} '{answer}' (one of: {words(names)})")
-    return pick
 
 
 def shorten(text: str, n: int) -> str:

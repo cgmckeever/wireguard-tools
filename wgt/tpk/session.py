@@ -19,7 +19,6 @@ from .core import (
     ID_VARS,
     Ids,
     Stop,
-    choose,
     die,
     dry_run,
     gateway_file,
@@ -29,6 +28,7 @@ from .core import (
     lan_code,
     log,
     out,
+    pick_one,
     placeholder,
     puck_file,
     pucks,
@@ -312,7 +312,7 @@ class Session:
         names = pucks()
         if not names:
             die("no settings yet: bin/tpk-ctl new, then fill it in")
-        return choose("puck", names, os.environ.get("TPK_PUCK", ""),
+        return pick_one("puck", names, os.environ.get("TPK_PUCK", ""),
                       f"which puck? tpk-ctl <puck> {command}, or TPK_PUCK=<puck>")
 
     def one_gateway(self, command: str) -> None:
@@ -323,7 +323,7 @@ class Session:
         names = self.gateways()
         if not names:
             die(f"{self.puck_name} serves no gateway yet: tpk-ctl {self.puck_name} gateway add <gateway>")
-        self.load_gateway(choose("gateway", names, os.environ.get("TPK_GATEWAY", ""),
+        self.load_gateway(pick_one("gateway", names, os.environ.get("TPK_GATEWAY", ""),
                                  f"which gateway? tpk-ctl {self.puck_name}.<gateway> {command}, "
                                  "or TPK_GATEWAY=<gateway>"))
 
