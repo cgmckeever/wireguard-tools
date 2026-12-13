@@ -22,10 +22,12 @@ wgt-ctl boba jump list
 ssh pi@home.local ()
   on pi@home.local: puck.sh jump main  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba jump list
+wgt-ctl boba jump label home Home --provider puck --yes
 wgt-ctl boba jump list
 ssh pi@home.local ()
   on pi@home.local: puck.sh jump lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l']
 wgt-ctl boba jump list
+wgt-ctl boba jump label home-l Home, LAN only --provider puck --yes
 wgt-ctl boba jump routes home-l
 wgt-ctl boba jump routes home-l 10.100.1.0/24 --yes
 --- files

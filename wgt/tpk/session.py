@@ -219,13 +219,13 @@ class Session:
         g["JUMP_LABEL"] = g["JUMP_LABEL"] or self.short
         g["JUMP_LAN_CODE"] = lan_code(g["JUMP_LAN_CODE"], g["JUMP_LAN"], g["JUMP_CODE"], "a")
         if g["JUMP_LAN_CODE"]:
-            g["JUMP_LAN_LABEL"] = g["JUMP_LAN_LABEL"] or f"{g['JUMP_LABEL']} (egress + LAN)"
+            g["JUMP_LAN_LABEL"] = g["JUMP_LAN_LABEL"] or f"{g['JUMP_LABEL']}, egress + LAN"
         g["JUMP_LANONLY_CODE"] = lan_code(g["JUMP_LANONLY_CODE"], g["JUMP_LANONLY"], g["JUMP_CODE"], "l")
         if g["JUMP_LANONLY_CODE"]:
-            g["JUMP_LANONLY_LABEL"] = g["JUMP_LANONLY_LABEL"] or f"{g['JUMP_LABEL']} (LAN only)"
+            g["JUMP_LANONLY_LABEL"] = g["JUMP_LANONLY_LABEL"] or f"{g['JUMP_LABEL']}, LAN only"
         g["JUMP_PUCKLAN_CODE"] = lan_code(g["JUMP_PUCKLAN_CODE"], g["JUMP_PUCKLAN"], g["JUMP_CODE"], "p")
         if g["JUMP_PUCKLAN_CODE"]:
-            g["JUMP_PUCKLAN_LABEL"] = g["JUMP_PUCKLAN_LABEL"] or f"{g['JUMP_LABEL']} (puck's LAN)"
+            g["JUMP_PUCKLAN_LABEL"] = g["JUMP_PUCKLAN_LABEL"] or f"{g['JUMP_LABEL']}, puck's LAN"
         self.link_ids()
         if g["TPK_ROUTING"] == "wgt":
             self.wgt_gateway_settings(quiet)

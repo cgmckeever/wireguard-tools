@@ -24,10 +24,10 @@ gateway boba: <T>/store/fleet/appliances/home/puck/gateways/boba.conf
   JUMP_LAN_LABEL  (empty)
   JUMP_LANONLY    yes
   JUMP_LANONLY_CODE home-l
-  JUMP_LANONLY_LABEL Home (LAN only)
+  JUMP_LANONLY_LABEL Home, LAN only
   JUMP_PUCKLAN    yes
   JUMP_PUCKLAN_CODE home-p
-  JUMP_PUCKLAN_LABEL Home (puck's LAN)
+  JUMP_PUCKLAN_LABEL Home, puck's LAN
   JUMP_PUCKLAN_MAP 192.168.101.0/24
   TPK_DISABLED    (empty)
   TPK_DISABLED_CONFIGS (empty)

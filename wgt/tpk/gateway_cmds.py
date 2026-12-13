@@ -13,6 +13,8 @@ from typing import List
 from .core import die, lan_as, log, out, result, words
 from .reach import AS_ROOT, TRACE_URL, Reach
 
+PROVIDER = "puck"   # whose network a puck's jumps are, for people: "Home (puck)"
+
 
 def pause(seconds: float) -> None:
     if not os.environ.get("TPK_TEST_NOWAIT"):
@@ -157,7 +159,8 @@ class GatewayCmds(Reach):
             src = subprocess.Popen([*self.puck_argv("-n"), f"{AS_ROOT} cat {file}"], stdout=subprocess.PIPE)
             assert src.stdout is not None
             extra = ["--routes", lan] if lan else []
-            rc = self.wgt_gateway("jump", "add", code, "-", "--label", label, *extra, "--yes", stdin=src.stdout)[0]
+            rc = self.wgt_gateway("jump", "add", code, "-", "--label", label, "--provider", PROVIDER, *extra, "--yes",
+                                  stdin=src.stdout)[0]
             src.stdout.close()
             if src.wait() != 0:
                 die(f"couldn't read the jump file on the puck ({file}): tpk-ctl {self.puck_name}.{self.gw_name} exit "
@@ -172,6 +175,9 @@ class GatewayCmds(Reach):
                 die(f"the puck's rtun exists but {self.gw_name} has no jump '{code}': run TPK_RENEW=1 "
                     f"tpk-ctl {self.puck_name}.{self.gw_name} exit")
             log(f"jump '{code}' is already on {self.gw_name}")
+            # Its label as the settings say now (wgt jump label changes nothing when it already is).
+            if self.wgt_gateway("jump", "label", code, label, "--provider", PROVIDER, "--yes")[0]:
+                die(f"wgt jump label {code} failed")
             if lan:
                 self.follow_lan(code, lan)
 
