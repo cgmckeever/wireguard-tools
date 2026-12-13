@@ -42,7 +42,7 @@ def sections(name: str) -> List[menu.Section]:
     A, P = menu.Action, menu.Pick
     r = [name]
     return [
-        ("Everyday", [
+        ("Everyday — status, use a tunnel, kill switch", [
             A("Status: the tunnels, the one in use, the kill switch, the uplink", lambda: r + ["status"]),
             A("Watch the status live (Ctrl-C stops)", lambda: r + ["status", "--watch"]),
             A("Use a tunnel (the LAN goes out through it)", lambda t: r + ["use", t],
@@ -52,18 +52,18 @@ def sections(name: str) -> List[menu.Section]:
                                      "off", "off: the LAN gets out without one too",
                                      "", "show which it is"))]),
         ]),
-        ("Wi-Fi it joins", [
+        ("Wi-Fi it joins — the networks it uses for internet", [
             A("Edit the list: add, enable, disable, delete, then push to the router", lambda: r + ["wifi", "edit"]),
             A("Show its saved networks and the uplink now", lambda: r + ["wifi", "list"]),
             A("Push wifi.conf to the router as it is", lambda: r + ["wifi", "sync"]),
         ]),
-        ("Wi-Fi it broadcasts", [
+        ("Wi-Fi it broadcasts — its own network, for your devices", [
             A("Show its access points", lambda: r + ["ap", "list"]),
             A("Push ap.conf to the router", lambda: r + ["ap", "sync"]),
             A("Switch to another of its access points", lambda n: r + ["ap", "use", n],
               [P("The access point's name (as ap.conf has it)")]),
         ]),
-        ("Tunnels", [
+        ("Tunnels — add, remove, show its WireGuard tunnels", [
             A("Show its tunnels: which of the device's configs makes each", lambda: r + ["config"]),
             A("Add a tunnel: a new config for it on a server", lambda s: r + ["add", s],
               [P("On which server?", _servers)]),
@@ -71,7 +71,7 @@ def sections(name: str) -> List[menu.Section]:
               [P("Which config?", _configs(name))]),
             A("Sync: the router's tunnels become the device's configs", lambda: r + ["sync"]),
         ]),
-        ("The router", [
+        ("The router — check, log, settings, HTTPS, port, LAN, shell, reboot", [
             A("Check it (reads only): what's there, what would clash", lambda: r + ["check"]),
             A("Fetch its log into wg-tunnels", lambda: r + ["log"]),
             A("Follow its log live (Ctrl-C stops)", lambda: r + ["log", "tail"]),
@@ -88,7 +88,7 @@ def sections(name: str) -> List[menu.Section]:
             A("A shell on it (exit to come back)", lambda: r + ["ssh"]),
             A("Reboot it", lambda: r + ["reboot"], confirm=f"Reboot {name}? Its LAN drops for a minute or two."),
         ]),
-        ("Set up, take down", [
+        ("Set up, take down — first setup, undo, add another router", [
             A("Set it up: hostname, packages, router.conf's settings", lambda: r + ["init"]),
             A("Take wrt off it (tunnels, kill switch, page; the settings stay)", lambda: r + ["undo"]),
             A("Add another router: a settings file to fill in", lambda n, a, w: ["new", n, a] + w.split(),

@@ -51,7 +51,7 @@ def sections(server: str) -> List[menu.Section]:
         A("Remove a config", lambda c: s + ["client", "remove", c], [cfg]),
     ] if one else []
     return [
-        ("Everyday", [
+        ("Everyday — at a glance, clients, status, checks, history", [
             A("At a glance: the server, its clients and jumps", lambda: s + ["summary"]),
             A("Clients: each config and when it last connected", lambda: s + ["client", "list"]),
         ] + ([A("Watch the clients live (q quits)", lambda: s + ["client", "list", "--watch"])] if one else []) + [
@@ -59,14 +59,14 @@ def sections(server: str) -> List[menu.Section]:
             A("All checks (PASS/FAIL)", lambda: s + ["test"]),
             A("Recent changes, and who made them", lambda: s + ["history"]),
         ]),
-        ("Clients", clients + [
+        ("Clients — " + ("add, QR, turn off/on, new keys, remove, copy" if one else "copy to wg-tunnels"), clients + [
             A("Copy its client configs to wg-tunnels", lambda: s + ["sync"]),
         ]),
-        ("Jumps (other servers it can send clients out through)", [
+        ("Jumps — other servers its clients can go out through", [
             A("Show its jumps", lambda: s + ["jump", "list"]),
             A("Test its jumps", lambda: s + ["jump", "test"]),
         ] + ([A("Push a jump file staged in wg-tunnels", lambda: s + ["jump-add"])] if one else [])),
-        ("The server", [
+        ("The server — backup, update" + (", log, shell" if one else ""), [
             A("Back it up (the archive is fetched to wg-tunnels)", lambda: s + ["backup"]),
             A("Get the latest wireguard-tools (git pull; setup applies it)", lambda: s + ["pull"],
               confirm=f"Pull on {server}? Run its setup afterwards to apply it."),
@@ -74,7 +74,7 @@ def sections(server: str) -> List[menu.Section]:
             A("Follow its log (Ctrl-C stops)", lambda: s + ["log"]),
             A("A shell on it (exit to come back)", lambda: s + ["ssh"]),
         ] if one else [])),
-        ("Rarely needed", [
+        ("Rarely needed — branch" + (", rebuild, move, forget, remove" if one else ""), [
             A("Switch its checkout to another branch", lambda b: s + ["branch", b],
               [P("The branch (like main)")]),
         ] + ([
@@ -85,7 +85,7 @@ def sections(server: str) -> List[menu.Section]:
             A("Remove wireguard-tools from it, then forget it (asks you to type its name)",
               lambda: s + ["remove"]),
         ] if one else [])),
-        ("Every server", [
+        ("Every server — list, summaries, device numbers, rename, new server", [
             A("List the servers: each one's commit and number (asks each)", lambda: ["list"]),
             A("Every server at a glance", lambda: ["summary"]),
             A("Every client on every server", lambda: ["clients"]),

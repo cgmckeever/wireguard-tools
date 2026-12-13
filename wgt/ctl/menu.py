@@ -89,6 +89,12 @@ def clear() -> None:
         sys.stdout.flush()
 
 
+def topic_name(head: str) -> str:
+    """A section's heading is "<name> — <what's in it>": the topics list shows both, lined up;
+    inside a topic its title shows the name."""
+    return head.split(" — ", 1)[0]
+
+
 def run(title: Callable[[], str], sections: Callable[[], List[Section]], main: Callable[[List[str]], int],
         prog: str, ask: Ask, letters: Sequence[Tuple[str, str, Callable[[], object]]] = ()) -> int:
     """The menu loop: <title>, then the topics (<sections>' headings, asked for afresh each
@@ -98,7 +104,9 @@ def run(title: Callable[[], str], sections: Callable[[], List[Section]], main: C
     while True:
         clear()
         heads = [head for head, _ in sections()]
-        options = [(str(i), head) for i, head in enumerate(heads, 1)]
+        width = max(len(topic_name(h)) for h in heads)
+        options = [(str(i), f"{topic_name(h):<{width}}   {h[len(topic_name(h)) + 3:]}".rstrip())
+                   for i, h in enumerate(heads, 1)]
         options += [(k, text) for k, text, _ in letters] + [("q", "quit")]
         k = choose(ask, title(), options)
         if k == "q":
@@ -121,7 +129,7 @@ def topic(title: Callable[[], str], sections: Callable[[], List[Section]], head:
             return "b"
         clear()
         options = [(str(i), a.label) for i, a in enumerate(actions, 1)] + [("b", "back"), ("q", "quit")]
-        k = choose(ask, f"{title()}  >  {head}", options)
+        k = choose(ask, f"{title()}  >  {topic_name(head)}", options)
         if k in ("b", "q"):
             return k
         action = actions[int(k) - 1]

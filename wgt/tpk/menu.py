@@ -36,7 +36,7 @@ def sections(puck: str) -> List[menu.Section]:
                 "--lan", "the friend's LAN only",
                 "--puck", "the puck's own LAN only (a router's)")
     return [
-        ("Everyday", [
+        ("Everyday — status, test, configs for devices, turn clients off/on", [
             A("Status: the puck, each gateway's link, jumps and clients", lambda: p + ["status"]),
             A("Watch the status live (Ctrl-C stops)", lambda: p + ["status", "--watch"]),
             A("Test: PASS/FAIL for the puck and each gateway", lambda: p + ["test"]),
@@ -46,12 +46,12 @@ def sections(puck: str) -> List[menu.Section]:
             A("Turn one device's clients off", lambda d: p + ["disable", d], [P("The device's name")]),
             A("Let back in what was turned off", lambda: p + ["enable"]),
         ]),
-        ("Wi-Fi it joins", [
+        ("Wi-Fi it joins — the networks it uses for internet", [
             A("Edit the list: add, enable, disable, delete, then push to the puck", lambda: p + ["wifi", "edit"]),
             A("Show its saved networks and the uplink now", lambda: p + ["wifi", "list"]),
             A("Push wifi.conf to the puck as it is", lambda: p + ["wifi", "sync"]),
         ]),
-        ("Gateways (the servers it serves)", [
+        ("Gateways — the servers it serves: add, remove, redo", [
             A("Show the gateways: routing, link, interfaces, jumps", lambda: p + ["gateway", "list"]),
             A("Serve a new gateway (its settings, link, exit, test)", lambda g: p + ["gateway", "add", g],
               [P("The gateway's server name")]),
@@ -64,7 +64,7 @@ def sections(puck: str) -> List[menu.Section]:
             A("Redo a gateway's exit (DNS, or the jumps)", lambda g: on(g) + ["exit"], [gw]),
             A("Redo everything: each gateway's link and exit, Wi-Fi, test", lambda: p + ["all"]),
         ]),
-        ("The puck", [
+        ("The puck — settings, check, DNS, HTTPS, port, LAN, shell, reboot", [
             A("Show the settings, the puck's and each gateway's", lambda: p + ["config"]),
             A("Check it (reads only): what's there, what would clash", lambda: p + ["check"]),
             A("Puck DNS for the jumps' devices", lambda v: p + _show_or("dns", v),
@@ -86,7 +86,7 @@ def sections(puck: str) -> List[menu.Section]:
               confirm=f"Reboot {puck}? Everything through it drops for a minute or two."),
             A("Power it off, safe to unplug", lambda: p + ["shutdown"]),
         ]),
-        ("Set up, take down", [
+        ("Set up, take down — first setup, undo, ssh config, add another puck", [
             A("Set it up: packages, updates, watchdog", lambda: p + ["init"]),
             A("Take it off every gateway and the puck (the settings stay)", lambda: p + ["undo"]),
             A("... and cloudflared too", lambda: p + ["undo", "all"]),
