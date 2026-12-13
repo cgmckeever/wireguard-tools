@@ -187,6 +187,8 @@ def test_an_exits_db_under_an_earlier_header_is_read_and_written_in_todays_forma
     assert store.put_exit(old, "", None) == f"{store.EXITS_HEADER}\nchi-us 1 Proton Chicago, IL\nfruit 2 - fruit\n"
     older = "# wireguard-tools exit cities: code idx label (wg-setup.sh exit add)\npar-fr 1 Paris, France\n"
     assert store.parse_exits(older)[0].label == "Paris, France"
+    bare = "# wireguard-tools jumps: code idx label (wgt jump add)\npar-fr 1\n"      # no label: the code, as jump add
+    assert store.parse_exits(store.put_exit(bare, "", None))[0].place == "par-fr"   # and it reads back
 
 
 def test_exits_routes():

@@ -403,8 +403,8 @@ def do_sync(s: Server, args: List[str]) -> int:
     return deliver(s)
 
 
-# jump add and jump routes: a new label or routes is in its configs' "# exit:" line
-# (exits._refresh_exit_lines).
+# jump add, label and routes: a new label or routes is in its configs' "# exit:" line
+# (exits._refresh_exit_lines; the first of them on a server from before providers rewrites every jump's).
 CHANGES = {"client": ("add", "rotate", "rename", "remove"), "device": ("rename",), "jump": ("add", "label", "routes"),
            "exit": ("add", "label", "routes")}
 REWRITES_ALL = SETTINGS_COMMANDS   # sync_client_configs: settings and, after --name, every header

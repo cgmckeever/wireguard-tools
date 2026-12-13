@@ -12,6 +12,7 @@ import copy
 import functools
 import os
 import re
+import shlex
 import shutil
 import signal
 from pathlib import Path
@@ -785,6 +786,44 @@ def test_setup_puts_an_earlier_exits_db_in_todays_format_and_its_configs_follow(
     assert store.read_text(world.paths.exit_db) == now.replace(" - Chicago, IL", " Proton Chicago, IL")
     assert "# exit: chi-us = Chicago, IL (Proton) (jump" in store.read_text(conf)
     assert world.problems() == []
+
+
+def test_a_jump_change_before_setup_converts_every_jump_and_its_configs(world):
+    """Pulled, not set up yet: the first command that writes exits.db converts it whole, with
+    every jump's configs and stored copy, and says so in the history; setup then has nothing
+    left to do. (Any write puts the file in today's format: setup would find it done.)"""
+    world.run(["setup"])
+    world.run(world.words(["jump", "add", "chi-us", "JUMPFILE", "--label", "Chicago, IL", "--provider", "-"]))
+    world.run(world.words(["jump", "add", "lon-gb", "JUMPFILE", "--label", "London", "--provider", "-"]))
+    world.run(["client", "add", "tab", "--exit", "chi-us"])
+    conf = os.path.join(world.paths.client_dir, "boba.chi-us.tab.conf")
+    now = store.read_text(world.paths.exit_db) or ""
+    old = re.sub(r"(?m)^(\S+ [0-9]+) - ", r"\1 ", now.replace(store.EXITS_HEADER, "# wireguard-tools jumps: code idx "
+                                                         "label (wgt jump add)"))
+    with open(world.paths.exit_db, "w") as f:
+        f.write(old.replace(" Chicago, IL", " Proton Chicago, IL"))
+    text = store.read_text(conf)
+    with open(conf, "w") as f:
+        f.write(text.replace("# exit: chi-us = Chicago, IL (jump", "# exit: chi-us = Proton Chicago, IL (jump"))
+    world.run(["jump", "label", "lon-gb", "London, UK"])              # another jump's change
+    assert "# exit: chi-us = Chicago, IL (Proton) (jump" in store.read_text(conf)
+    assert store.read_text(world.paths.jump_source("chi-us")).startswith("# exit chi-us: Chicago, IL (Proton)\n")
+    assert any(c.startswith("logger ") and "today's format" in c for c in world.host.calls)   # its history line
+    assert world.problems() == []
+
+
+def test_jump_labels_undo_line_puts_the_label_back_even_a_place_starting_with_a_dash(world, monkeypatch):
+    from wgt import system
+    undos = []
+    step = system.Runner.step
+    monkeypatch.setattr(system.Runner, "step", lambda self, what, undo="": undos.append(undo) or step(self, what, undo))
+    world.run(["setup"])
+    world.run(world.words(["jump", "add", "lon-gb", "JUMPFILE", "--label=-London-", "--provider", "-"]))
+    undos.clear()
+    world.run(["jump", "label", "lon-gb", "London", "--provider", "Mullvad"])
+    world.run(shlex.split(undos[0])[1:])
+    e = store.load(world.paths).exit("lon-gb")
+    assert (e.place, e.provider) == ("-London-", "-")
 
 
 def test_a_port_ufw_didnt_close_at_rollback_stays_recorded(world, monkeypatch):

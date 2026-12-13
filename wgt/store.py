@@ -373,7 +373,7 @@ def parse_exits(text: Optional[str]) -> List[Exit]:
             out.append(Exit(f[0], int(f[1]), one_line(" ".join(f[3:])), f[2], raw=line))
         else:
             provider, place = split_label(" ".join(f[2:]))
-            out.append(Exit(f[0], int(f[1]), place, provider))
+            out.append(Exit(f[0], int(f[1]), place or f[0], provider))   # no label: the code, as jump add does
     return out
 
 

@@ -406,6 +406,7 @@ def cmd_add(ctx: Ctx, words: List[str]) -> None:
                         f"wgt jump add {code} <the previous copy in "
                         f"{ctx.files.change_dir(ctx.paths.jump_source(code))}>")
     ops.confirm_then_lock(ctx, f"Set up jump {code}?", default_yes=True)
+    convert_db(ctx)
     if not warp.install_wgcf(ctx):
         raise WgtError("wgcf is needed for the jump's WARP")
     if not ctx.runner.dry_run:
@@ -452,9 +453,10 @@ def cmd_label(ctx: Ctx, words: List[str]) -> None:
         ctx.out.info(f"jump '{code}' is already {e.label}")
         return
     new = store.Exit(code, e.idx, place, provider)
-    ctx.runner.step(f"Jump '{code}': {e.label} -> {new.label}",
-                    f"wgt jump label {code} {shlex.quote(e.place)} --provider {e.provider}")
+    ctx.runner.step(f"Jump '{code}': {e.label} -> {new.label}",   # --label=: a place may start with -
+                    f"wgt jump label {code} {shlex.quote('--label=' + e.place)} --provider {e.provider}")
     ops.confirm_then_lock(ctx, f"Rename jump {code}?", default_yes=True)
+    convert_db(ctx)
     ops.save_exit(ctx, new)
     src = ctx.paths.jump_source(code)
     text = store.read_text(src)
@@ -464,17 +466,26 @@ def cmd_label(ctx: Ctx, words: List[str]) -> None:
 
 
 def convert_db(ctx: Ctx) -> None:
-    """Setup: an exits.db under an earlier header (one label for place and provider)
-    rewritten in today's format, as parse_exits split it, and its configs' "# exit:"
-    lines with it."""
+    """An exits.db under an earlier header (one label for place and provider) rewritten in
+    today's format, as parse_exits split it, with every jump's configs' "# exit:" lines and
+    its stored copy's first line. Setup does it, and so does each command that writes
+    exits.db, first: any write puts the file in today's format, and setup would then find
+    nothing to convert and leave the other jumps' configs as they were."""
     text = store.read_text(ctx.paths.exit_db)
     if store.exits_current(text):
         return
-    ctx.out.log("Jumps: exits.db in today's format (provider, place): "
-                + "; ".join(f"{e.code} = {e.label}" for e in ctx.snap.exits))
+    ctx.runner.step("Jumps: exits.db in today's format (provider, place): "
+                    + "; ".join(f"{e.code} = {e.label}" for e in ctx.snap.exits),
+                    f"the copy in {ctx.files.change_dir(ctx.paths.exit_db)} (an older wgt reads only that)")
     ops.rewrite_exits(ctx)
     for e in ctx.snap.exits:
         _refresh_exit_lines(ctx, e.code)
+        src = ctx.paths.jump_source(e.code)
+        raw = store.read_text(src)
+        if raw:
+            new = render.with_first_line(raw, f"# exit {e.code}: ", f"# exit {e.code}: {e.label}")
+            if new != raw:
+                ctx.files.write(src, 0o600, new)
 
 
 def set_routes(ctx: Ctx, e: store.Exit, routes: Tuple[str, ...]) -> None:
@@ -582,6 +593,7 @@ def cmd_routes(ctx: Ctx, words: List[str]) -> None:
     else:
         ctx.runner.step(f"Jump '{code}' ({e.label}): its configs send all their traffic through it", undo)
     ops.confirm_then_lock(ctx, f"Change jump {code}'s routes?", default_yes=True)
+    convert_db(ctx)
     set_routes(ctx, e, routes)
     ops.write_wg_conf(ctx)
     _refresh_exit_lines(ctx, code)
@@ -613,6 +625,7 @@ def cmd_remove(ctx: Ctx, words: List[str]) -> None:
     ctx.runner.step(f"Remove jump '{code}' ({e.label}): its tunnels, routing, WARP account and jump config",
                     f"wgt jump add {code} <wg.conf>")
     ops.confirm_then_lock(ctx, f"Remove jump {code}?")
+    convert_db(ctx)
     down(ctx, e)
     if ops.wg_up(ctx):
         ctx.runner.sh_lines(rules.ipt_cmds(reversed(rules.exit_ipt_rules(ctx.cfg, e)), up=False))

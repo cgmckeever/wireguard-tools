@@ -1,0 +1,16 @@
+# exit-wgt-exists-dry
+$ TPK_DRY_RUN=1 tpk-ctl home.boba exit
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
+==> puck: pi@home.local, via SSH_LAN (dry run: not tried)
+==> [dry-run] on pi@home.local: install tunnel-puck-exit
+==> [dry-run] on pi@home.local: puck.sh jump main
+==> [dry-run] would check jump 'home' is on boba, labelled Home (puck) (wgt jump label, if it isn't)
+==> [dry-run] on pi@home.local: puck.sh jump lanonly
+==> [dry-run] would check jump 'home-l' is on boba, labelled Home, LAN only (puck) (wgt jump label, if it isn't)
+==> next: tpk-ctl home.boba client <device> to give a device a config through the puck
+--- calls
+--- files

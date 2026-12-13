@@ -10,6 +10,7 @@ import sys
 import time
 from typing import List
 
+from .. import store
 from .core import die, lan_as, log, out, result, words
 from .reach import AS_ROOT, TRACE_URL, Reach
 
@@ -175,11 +176,18 @@ class GatewayCmds(Reach):
                 die(f"the puck's rtun exists but {self.gw_name} has no jump '{code}': run TPK_RENEW=1 "
                     f"tpk-ctl {self.puck_name}.{self.gw_name} exit")
             log(f"jump '{code}' is already on {self.gw_name}")
-            # Its label as the settings say now (wgt jump label changes nothing when it already is).
-            if self.wgt_gateway("jump", "label", code, label, "--provider", PROVIDER, "--yes")[0]:
-                die(f"wgt jump label {code} failed")
+            # Its label as the settings say now: one from before providers, or a JUMP_*_LABEL changed.
+            row = next((r for r in listing.splitlines() if r.split()[:1] == [code]), "")
+            want = store.jump_display(label, PROVIDER)
+            if f" {want} " not in f"{row} ":
+                self.confirm_gateway(f"wgt jump label {code} (now: {want})")
+                if self.wgt_gateway("jump", "label", code, label, "--provider", PROVIDER, "--yes")[0]:
+                    die(f"wgt jump label {code} failed")
             if lan:
                 self.follow_lan(code, lan)
+        else:
+            log(f"[dry-run] would check jump '{code}' is on {self.gw_name}, labelled "
+                f"{store.jump_display(label, PROVIDER)} (wgt jump label, if it isn't)")
 
     @staticmethod
     def routes_of(text: str) -> str:

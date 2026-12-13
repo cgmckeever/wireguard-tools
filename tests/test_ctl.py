@@ -84,12 +84,24 @@ def test_link_of_reads_the_jump_line(local):
     assert jumpfiles.link_of(str(carriers / "unnamed.conf")) is None
 
 
-def test_a_jump_line_without_a_provider_is_refused_naming_the_file(tmp_path):
-    """An earlier "# jump: <code> <label>" line: its second word isn't a provider."""
-    path = tmp_path / "chicago.conf"
-    path.write_text("# jump: chi-us Chicago, IL\n[Interface]\n")
-    with pytest.raises(WgtError, match="chicago.conf: .* wants a provider"):
+@pytest.mark.parametrize("line", ["# jump: chi-us Chicago, IL", "# jump: lon-gb London",
+                                  "# jump: nyc-us New York (Nord us12)", "# jump: anc-us Anchorage, AK (Nord)"])
+def test_a_jump_line_from_before_providers_is_refused_naming_the_file(tmp_path, line):
+    """An earlier "# jump: <code> <label>" line, where it can be told: never misread (a
+    provider "New", place "York (Nord us12)"), nor taken for a file not named yet."""
+    path = tmp_path / "old.conf"
+    path.write_text(f"{line}\n[Interface]\n")
+    with pytest.raises(WgtError, match="old.conf: its '# jump:' line is from before providers"):
         jumpfiles.link_of(str(path))
+    assert jumpfiles.code_of(str(path)) == line.split()[2]      # its code still counts as taken
+
+
+def test_a_staged_file_with_an_earlier_line_is_listed_not_a_stop(local, capsys):
+    carriers = local / "wg-tunnels" / "fleet" / "servers" / "boba" / "carriers"
+    (carriers / "london.conf").write_text("# jump: lon-gb London\n[Interface]\n")
+    jumpfiles.print_exit_files(sorted(str(f) for f in carriers.iterdir()), ["lon-gb"])
+    shown = capsys.readouterr().out
+    assert "lon-gb" in shown and "(# jump: line from before providers)" in shown and "par-fr" in shown
 
 
 def test_jump_line_replaces_old_one():

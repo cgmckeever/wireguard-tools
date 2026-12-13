@@ -15,6 +15,7 @@ from . import fleet_cmds, home, remote, tunnels
 from .remote import Server, out, q
 
 JUMP = re.compile(r"(?m)^# jump: (\S+) (\S+) (.+?)[ \t]*$")
+JUMP_CODE = re.compile(r"(?m)^# jump: (\S+)")      # any "# jump:" line's code, whatever follows
 
 
 class Link(NamedTuple):
@@ -29,16 +30,32 @@ class Link(NamedTuple):
         return store.jump_display(self.place, self.provider)
 
 
+def code_of(path: str) -> str:
+    """The code a staged file's "# jump:" line gives ("" if none), read even from a line
+    link_of refuses: what's taken, and whether the server has it, still count."""
+    m = JUMP_CODE.search(store.read_text(path) or "")
+    return m.group(1) if m else ""
+
+
 def link_of(path: str) -> Optional[Link]:
-    """The jump a staged file's "# jump:" line names, once it has been named. A line
-    whose second word isn't a provider is refused, naming the file."""
-    m = JUMP.search(store.read_text(path) or "")
+    """The jump a staged file's "# jump:" line names, once it has been named (None: no line).
+    A line in the form from before providers ("# jump: <code> <label>") is refused, naming
+    the file, where it can be told: a second word that can't be a provider ("Paris,"), no
+    place after it ("London"), or nord.sh's earlier "(Nord us12)" at the end. One edited by
+    hand into two plain words ("My Newark") can't be told apart, and reads as provider My."""
+    text = store.read_text(path) or ""
+    m = JUMP.search(text)
+    earlier = (f"{os.path.basename(path)}: its '# jump:' line is from before providers; make it "
+               f"'# jump: <code> <provider> <place>' (provider {store.PROVIDER_RULE}, or -)")
     if not m:
+        if JUMP_CODE.search(text):
+            raise WgtError(earlier)
         return None
-    if not store.valid_provider(m.group(2)):
-        raise WgtError(f"{os.path.basename(path)}: '# jump: {m.group(1)} {m.group(2)} ...' wants a provider "
-                       f"after the code ({store.PROVIDER_RULE}, or -), then the place")
-    return Link(m.group(1), m.group(2), store.one_line(m.group(3)))
+    provider, place = m.group(2), store.one_line(m.group(3))
+    old = re.fullmatch(r".+ \((\S+)(?: \S+)?\)", place)
+    if not store.valid_provider(provider) or (old and old.group(1).lower() in store.KNOWN_PROVIDERS):
+        raise WgtError(earlier)
+    return Link(m.group(1), provider, place)
 
 
 def with_jump_line(text: str, link: Link) -> str:
@@ -73,7 +90,7 @@ def make_link(server: str, path: str, on_server: Sequence[str] = ()) -> Link:
     m = re.match(r"^([A-Za-z]{2})#", hint)
     city = re.sub(r"[^a-z]", "", name.lower())[:3]
     code = city + (f"-{m.group(1).lower()}" if m else "")
-    staged = {link[0] for f in tunnels.staged(server) if f != path for link in [link_of(f)] if link}
+    staged = {code_of(f) for f in tunnels.staged(server) if f != path} - {""}
     taken = staged | set(on_server)
     while True:
         reply = ui.ask(f"    Short code on the server [{code}]: ", gone="\0")
@@ -180,8 +197,11 @@ def print_exit_files(files: List[str], on_server: List[str]) -> None:
     print("")
     print(f"  {'#':>3}  {'FILE':<{w}}  {'CODE':<7} {'NAME':<20} ON SERVER")
     for i, f in enumerate(files, 1):
-        link = link_of(f)
-        code, label = (link.code, link.label) if link else ("-", "(not named yet)")
+        try:
+            link = link_of(f)
+            code, label = (link.code, link.label) if link else ("-", "(not named yet)")
+        except WgtError:    # listed, not a stop: pushing it says what to fix
+            code, label = code_of(f), "(# jump: line from before providers)"
         print(f"  {i:>3}  {os.path.basename(f):<{w}}  {code:<7} {label:<20} {'yes' if code in on_server else 'no'}")
     print("")
 
@@ -200,7 +220,7 @@ def offer_staged_exits(s: Server, args: List[str]) -> None:
     if not files or not ui.have_tty():
         return
     on_server = remote_exit_codes(s)
-    staged = [f for f in files if (link_of(f) or Link("", "", "")).code not in on_server]
+    staged = [f for f in files if code_of(f) not in on_server]
     if not staged:
         return
     out.log(f"Jump configs staged here but not on {s.name}")

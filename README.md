@@ -529,7 +529,10 @@ router's path for that tunnel (`LAN → boba → Paris, France (Proton, par-fr) 
 in `wrt-ctl status` and LuCI's WireGuard Routing page). A server set up before
 providers reads its one-piece labels as provider and place (`Proton Paris, France`
 or `… (Nord us12)`: that word is the provider; any other label is the place), and
-its next `setup` writes `exits.db` and the configs' `# exit:` lines that way.
+its next `setup` (or the first `jump add`, `label`, `routes` or `remove`, whichever comes
+first) writes `exits.db`, every jump's configs' `# exit:` lines and the stored copies that
+way, with a line in the history. A staged file's `# jump:` line from before providers is
+refused by `jump-add`, naming the file (`nord.sh` rewrites its own on its next run).
 
 `jump add` registers a separate WARP account for the jump, wires its routing
 into `wg0` live (devices stay connected), and checks the result:

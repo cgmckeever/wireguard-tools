@@ -135,6 +135,16 @@ SCENARIOS = {
     "exit-wgt-exists": (["home.boba", "exit"], YES, "", _both(
         _reply("script", "puck.sh jump main", "JUMP=exists\n"),
         _reply("script", "puck.sh jump lanonly", "JUMP=exists\nLAN=10.100.1.0/24\nPUCK_LAN=192.168.7.0/24\n"))),
+    # Labelled already (place, then the puck provider): exit leaves the label alone, no wgt jump label.
+    "exit-wgt-exists-labelled": (["home.boba", "exit"], YES, "", _both(
+        _reply("script", "puck.sh jump main", "JUMP=exists\n"),
+        _reply("script", "puck.sh jump lanonly", "JUMP=exists\nLAN=10.100.1.0/24\nPUCK_LAN=192.168.7.0/24\n"),
+        _reply("wgt", "jump list", "home    Home (puck)     idle   0   10.99.0.6:51825\n"
+                                   "home-l  Home, LAN only (puck) (routes 10.100.1.0/24)   up (1 active)   1"
+                                   "   10.99.0.6:51827\n"))),
+    "exit-wgt-exists-dry": (["home.boba", "exit"], DRY, "", _both(
+        _reply("script", "puck.sh jump main", "JUMP=exists\n"),
+        _reply("script", "puck.sh jump lanonly", "JUMP=exists\nLAN=10.100.1.0/24\nPUCK_LAN=192.168.7.0/24\n"))),
     # An older tunnel-puck routed the LAN itself: exit moves the routes to the map, test fails till then.
     "exit-wgt-old-lan-routes": (["home.boba", "exit"], YES, "", _both(
         _reply("script", "puck.sh jump main", "JUMP=exists\n"),
