@@ -340,6 +340,9 @@ def test_wifi_edit_shows_wifi_conf_the_router_and_what_a_sync_does(capsys):
     assert ("                 wifi.conf  router now  on sync\n"
             "  1) bespin      disabled   enabled     disable it\n") in shown
     assert "r) start over from the router's list" in shown and "q) quit\n" in shown
+    edit_menu("!bespin::12345678\n", have, answers("q"), answers(), "p1", "puck")      # a puck says so
+    shown = capsys.readouterr().out
+    assert "puck now" in shown and "the puck's list" in shown and "router" not in shown
     assert said == ["fruit: 'bespin': enabled → disabled"] and new == "!bespin::12345678\n"
     # the router's for one (4), or its whole list (r)
     new, said, _ = edit_menu("!bespin::12345678\n", have, answers("1", "4", "s"), answers(), "fruit")

@@ -208,6 +208,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     command to run after picking a server. Returns the exit status."""
     argv = sys.argv[1:] if argv is None else argv
     try:
+        if argv == ["menu"] and not menu.can_ask():
+            raise WgtError("wgt-ctl menu needs a terminal to ask on (wgt-ctl help lists the commands)")
         if argv == ["menu"] or (not argv and menu.at_terminal()):
             from . import ctlmenu
             return ctlmenu.run(main)                  # a person at a terminal: the menu

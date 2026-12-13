@@ -103,6 +103,9 @@ def test_wrt_ctl_opens_its_menu_only_for_a_person(store, monkeypatch, capsys):
     monkeypatch.setattr(wrt_menu, "run", lambda main: opened.append(main) or 0)
     monkeypatch.setattr(menu, "at_terminal", lambda: True)
     assert wrt.main([]) == 0 and len(opened) == 1
+    monkeypatch.setattr(menu, "can_ask", lambda: False)        # menu by name, no terminal: refused, not a loop
+    assert wrt.main(["menu"]) == 1 and len(opened) == 1 and "needs a terminal" in capsys.readouterr().err
+    monkeypatch.setattr(menu, "can_ask", lambda: True)
     assert wrt.main(["menu"]) == 0 and len(opened) == 2
     assert os.environ.get("WG_CONFIG_HOME", "").endswith("wg-tunnels") and Path(store).exists()
 
@@ -166,6 +169,8 @@ def test_wgt_ctl_without_arguments_opens_the_menu_only_at_a_terminal(store, monk
     assert ctl.main([]) == 0 and listed == [1] and opened == []
     monkeypatch.setattr(menu, "at_terminal", lambda: True)
     assert ctl.main([]) == 0 and opened == [1]
+    monkeypatch.setattr(menu, "can_ask", lambda: False)
+    assert ctl.main(["menu"]) != 0 and opened == [1]
     assert ctl.main(["list"]) == 0 and listed == [1, 1]
 
 

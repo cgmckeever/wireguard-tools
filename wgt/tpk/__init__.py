@@ -130,6 +130,8 @@ def main(argv: Optional[List[str]] = None, prog: str = "") -> int:
         for line in home.migrate_appliances(dry_run()):   # fleet/pucks/, fleet/openwrt/ -> fleet/appliances/, once
             log(line)
         args = sys.argv[1:] if argv is None else argv
+        if args == ["menu"] and not ctl_menu.can_ask():
+            die(f"menu needs a terminal to ask on ({PROG} help lists the commands)")
         if (not args or args == ["menu"]) and (args or ctl_menu.at_terminal()):
             from . import menu as tpk_menu
             return tpk_menu.run(lambda words: main(words, prog))   # a person at a terminal: the menu

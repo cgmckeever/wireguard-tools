@@ -155,6 +155,16 @@ def quote(word: str) -> str:
     return shlex.quote(word)
 
 
+def can_ask() -> bool:
+    """A terminal to ask on (/dev/tty), for `<tool> menu` asked for by name: without one every
+    question would read nothing, and the menu would ask for ever."""
+    try:
+        with open("/dev/tty"):
+            return True
+    except OSError:
+        return False
+
+
 def at_terminal() -> bool:
     """A person to ask: stdin and stdout are a terminal (a script's run is never a menu)."""
     return sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("WGT_NO_MENU")
