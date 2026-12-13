@@ -39,9 +39,11 @@ def test_the_loop_runs_what_was_picked_through_main_and_comes_back():
                               menu.Action("Use one", lambda t: ["use", t],
                                           [menu.Pick("Which?", lambda: [("wg_a", "a"), ("wg_b", "b")])])]),
                 ("Risky", [menu.Action("Reboot", lambda: ["reboot"], confirm="Sure?")])]
-    # 1 status; 2 use -> pick 2; 2 again -> back; 3 reboot -> no; 3 -> yes; nonsense; q
+    # topic 1: status; use -> pick 2; use again -> back; b to the topics; topic 2: reboot -> no,
+    # reboot -> yes; nonsense; b; nonsense at the topics; q
     rc = menu.run(lambda: "tool", lambda: sections, main, "tool",
-                  answers("1", "", "2", "2", "", "2", "b", "3", "2", "3", "1", "", "zz", "q"))
+                  answers("1", "1", "", "2", "2", "", "2", "b", "b",
+                          "2", "1", "2", "1", "1", "", "zz", "b", "9", "q"))
     assert rc == 0 and ran == [["status"], ["use", "wg_b"], ["reboot"]]
 
 
@@ -50,7 +52,7 @@ def test_nothing_to_pick_and_typed_values():
     sections = [("S", [menu.Action("None to pick", lambda v: ["x", v], [menu.Pick("Which?", list)]),
                        menu.Action("Typed", lambda v: ["y", v], [menu.Pick("Name")])])]
     menu.run(lambda: "t", lambda: sections, lambda w: ran.append(w) or 0, "t",
-             answers("1", "2", "", "2", "phone", "", "q"))
+             answers("1", "1", "2", "", "2", "phone", "", "q"))
     assert ran == [["y", "phone"]]
 
 
@@ -75,11 +77,13 @@ def test_wrt_menu_offers_the_routers_tunnels_and_configs_from_the_store(store, m
     from wgt.wrt import menu as wrt_menu
     ran = []
     monkeypatch.setattr(wrt_menu, "tty_line", answers(
+        "1",                            # Everyday
         "3", "1", "",                   # use a tunnel: the first
         "3", "3", "",                   # use: none (after the two tunnels)
         "4", "1", "",                   # kill switch on
-        "13", "1", "",                  # remove a tunnel: its first config
-        "12", "1", "",                  # add a tunnel on dengar
+        "b", "4",                       # back to the topics; Tunnels
+        "3", "1", "",                   # remove a tunnel: its first config
+        "2", "1", "",                   # add a tunnel on dengar
         "q"))
     rc = wrt_menu.run(lambda w: ran.append(w) or 0)
     assert rc == 0
@@ -113,6 +117,7 @@ def test_tpk_menu_picks_the_gateway_from_the_store_and_skips_it_when_theres_one(
     from wgt.tpk import menu as tpk_menu
     ran = []
     monkeypatch.setattr(tpk_menu, "tty_line", answers(
+        "1",                           # Everyday
         "4", "iphone", "2", "",        # a config: the only gateway taken; the device; internet + friend's LAN
         "4", "tab", "1", "",           # ... the internet only (no flags)
         "6", "steve", "",              # one device's clients off
@@ -121,7 +126,7 @@ def test_tpk_menu_picks_the_gateway_from_the_store_and_skips_it_when_theres_one(
     assert ran == [["p1.dengar", "client", "iphone", "--egress", "--lan"], ["p1.dengar", "client", "tab"],
                    ["p1", "disable", "steve"]]
     (g / "boba.conf").write_text("")
-    monkeypatch.setattr(tpk_menu, "tty_line", answers("4", "1", "x", "4", "", "q"))   # two: asked (boba first)
+    monkeypatch.setattr(tpk_menu, "tty_line", answers("1", "4", "1", "x", "4", "", "q"))   # two: asked (boba first)
     ran.clear()
     tpk_menu.run(lambda w: ran.append(w) or 0)
     assert ran == [["p1.boba", "client", "x", "--puck"]]
@@ -138,11 +143,12 @@ def test_wgt_ctl_menu_lists_servers_from_the_store_and_asks_one_for_configs_only
     ran = []
     monkeypatch.setattr(ctlmenu, "tty_line", answers(
         "1",                            # the server: dengar (the only one listed)
-        "1", "",                        # at a glance
-        "7", "ipad", "2", "",           # add a device: this server only
-        "8", "2", "",                   # show a config as QR: the second (asks dengar for its list)
-        "s", "a",                       # every server
-        "1", "",                        # at a glance, on all
+        "1", "1", "",                   # Everyday: at a glance
+        "b", "2",                       # Clients
+        "1", "ipad", "2", "",           # add a device: this server only
+        "2", "2", "",                   # show a config as QR: the second (asks dengar for its list)
+        "b", "s", "a",                  # every server
+        "1", "1", "",                   # Everyday: at a glance, on all
         "q"))
     assert ctlmenu.run(lambda w: ran.append(w) or 0) == 0
     assert ran == [["dengar", "summary"], ["dengar", "client", "add", "ipad", "--exit", "host"],
@@ -209,6 +215,6 @@ def test_the_first_question_can_quit_and_switching_box_can_go_back(tmp_path, mon
     ran = []
     monkeypatch.setattr(tpk_menu, "tty_line", answers("q"))
     assert tpk_menu.run(lambda w: ran.append(w) or 0) == 0 and ran == []
-    monkeypatch.setattr(tpk_menu, "tty_line", answers("2", "p", "b", "1", "", "q"))   # p2; switch, back; status
+    monkeypatch.setattr(tpk_menu, "tty_line", answers("2", "p", "b", "1", "1", "", "q"))   # p2; switch, back; status
     assert tpk_menu.run(lambda w: ran.append(w) or 0) == 0
     assert ran == [["p2", "status"]]

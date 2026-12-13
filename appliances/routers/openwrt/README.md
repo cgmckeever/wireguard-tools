@@ -298,7 +298,8 @@ the first thing to fetch after a box restarts by itself (`wrt-ctl <router> log`)
 ## Commands
 
 **A menu:** run `bin/wrt-ctl` with no arguments at a terminal (or `wrt-ctl menu`). Pick
-the router, then what to do, from numbered lists; tunnels, configs and servers are picked
+the router, then a topic (Everyday, Wi-Fi, Tunnels, ...), then what to do, each a short
+numbered list on a clean screen (`b` goes back); tunnels, configs and servers are picked
 from what `~/wg-tunnels` has. Each choice shows the command it stands for; a reboot asks
 first. Piped or in a script, nothing changes.
 

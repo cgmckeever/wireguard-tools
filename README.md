@@ -829,7 +829,7 @@ one, so your servers' subnets don't overlap as long as all of them are reachable
 ### Commands
 
 **A menu:** run `wgt-ctl` with no arguments at a terminal. Pick a server (or all), then
-what to do, from numbered lists; picking a config asks that server for its list. Each
+a topic, then what to do, each a short numbered list on a clean screen (`b` goes back); picking a config asks that server for its list. Each
 choice shows the command it stands for, so you can type it next time. Piped or in a
 script, `wgt-ctl` with no arguments lists the servers as before (`wgt-ctl list` always does).
 `wgt-ctl menu` opens the menu on purpose; `WGT_NO_MENU=1` keeps it shut.

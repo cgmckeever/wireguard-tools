@@ -1,7 +1,8 @@
 """Numbered menus for people, one implementation for wgt-ctl, tpk-ctl and wrt-ctl: run with no
 arguments at a terminal, a tool opens its menu (each tool says what's in it: its sections of
 actions, built from what the store already knows). Every choice is on screen: a number for
-each item, a letter for the rest (b back, q quit). An action asks for what it needs, from a
+each item, a letter for the rest (b back, q quit). The first menu lists topics; each opens
+its own short menu of actions, on a cleared screen. An action asks for what it needs, from a
 numbered list wherever the choices are known, shows the command it stands for (so the
 command line can be learned from it), runs it through the tool's own main, and comes back
 to the menu. The command line is unchanged: scripts and agents keep using it."""
@@ -21,15 +22,13 @@ def out(text: str = "") -> None:
     print(text, flush=True)
 
 
-def choose(ask: Ask, title: str, options: Sequence[Tuple[str, str]], heads: Optional[dict] = None) -> str:
-    """<title>, then each option as "  <key>) <text>" (heads: a heading printed before the
-    option with that key); asked until the answer is one of the keys, which it returns."""
+def choose(ask: Ask, title: str, options: Sequence[Tuple[str, str]]) -> str:
+    """<title>, then each option as "  <key>) <text>"; asked until the answer is one of the
+    keys, which it returns."""
     keys = [k for k, _ in options]
     while True:
         out(title)
         for k, text in options:
-            if heads and k in heads:
-                out(f" {heads[k]}")
             out(f"  {k}) {text}")
         a = ask("choose: ").strip().lower()
         if a in keys:
@@ -83,32 +82,49 @@ def gather(ask: Ask, picks: Sequence[Pick]) -> Optional[List[str]]:
     return values
 
 
+def clear() -> None:
+    """A clean screen before each menu, at a terminal (never into a pipe or a test's capture)."""
+    if sys.stdout.isatty() and os.environ.get("TERM", "") != "dumb":
+        sys.stdout.write("\033[H\033[2J")
+        sys.stdout.flush()
+
+
 def run(title: Callable[[], str], sections: Callable[[], List[Section]], main: Callable[[List[str]], int],
         prog: str, ask: Ask, letters: Sequence[Tuple[str, str, Callable[[], object]]] = ()) -> int:
-    """The menu loop: <title> and <sections> (asked for afresh each time round, so a change
-    shows), then <letters> (extra lettered choices: key, text, what it does), q quit. An action
-    runs through <main> (the tool's own, with its words), then waits for Enter."""
+    """The menu loop: <title>, then the topics (<sections>' headings, asked for afresh each
+    time round, so a change shows), then <letters> (extra lettered choices: key, text, what it
+    does), q quit. A topic opens its own menu of actions (b back to the topics); the screen is
+    cleared before each."""
     while True:
-        out()
-        items: List[Action] = []
-        options: List[Tuple[str, str]] = []
-        heads = {}
-        for head, actions in sections():
-            for a in actions:
-                items.append(a)
-                key = str(len(items))
-                if a is actions[0]:
-                    heads[key] = head
-                options.append((key, a.label))
+        clear()
+        heads = [head for head, _ in sections()]
+        options = [(str(i), head) for i, head in enumerate(heads, 1)]
         options += [(k, text) for k, text, _ in letters] + [("q", "quit")]
-        k = choose(ask, title(), options, heads)
+        k = choose(ask, title(), options)
         if k == "q":
             return 0
         extra = [fn for key, _, fn in letters if key == k]
         if extra:
             extra[0]()
             continue
-        action = items[int(k) - 1]
+        if topic(title, sections, heads[int(k) - 1], main, prog, ask) == "q":
+            return 0
+
+
+def topic(title: Callable[[], str], sections: Callable[[], List[Section]], head: str,
+          main: Callable[[List[str]], int], prog: str, ask: Ask) -> str:
+    """One topic's actions, numbered, then b back and q quit (returned). An action runs
+    through <main> (the tool's own, with its words), waits for Enter, and comes back here."""
+    while True:
+        actions = next((a for h, a in sections() if h == head), [])
+        if not actions:
+            return "b"
+        clear()
+        options = [(str(i), a.label) for i, a in enumerate(actions, 1)] + [("b", "back"), ("q", "quit")]
+        k = choose(ask, f"{title()}  >  {head}", options)
+        if k in ("b", "q"):
+            return k
+        action = actions[int(k) - 1]
         values = gather(ask, action.picks)
         if values is None:
             continue
