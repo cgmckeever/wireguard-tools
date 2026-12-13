@@ -80,8 +80,9 @@ stats() {
 
 # path <tunnel>: the way the LAN goes out through it, "PATH <t> LAN -> <hop> ...", from its
 # config: the server (# wireguard-tools client: <config> on <server>), a jump (# exit:
-# <code> = <label> (jump ...)), WARP (a config named warp.*); a config without those (a
-# provider's) by its file's name.
+# <code> = <label> (jump ...), the code joining a label's "(<provider>)": "Paris, France
+# (Proton, par-fr)"), WARP (a config named warp.*); a config without those (a provider's)
+# by its file's name.
 path() {
     f=$DIR/tunnels/$1.conf
     h=$(sed -n 's/^# wireguard-tools client: //p' "$f" 2>/dev/null | head -n 1)
@@ -94,7 +95,10 @@ path() {
                 *" = "*"(jump"*)
                     j=${x%% = *} l=${x#* = }; l=${l% (jump*}
                     case "$x" in *"(jump for "*) j="$j, some routes" ;; esac    # a routes-only jump
-                    p="$p -> ${l:+$l }($j)" ;;
+                    case "$l" in
+                        *")") p="$p -> ${l%)}, $j)" ;;
+                        *) p="$p -> ${l:+$l }($j)" ;;
+                    esac ;;
             esac
             case "$c" in warp.*) p="$p -> WARP" ;; esac ;;
         *)  case "${d:-$1}" in

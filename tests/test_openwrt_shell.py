@@ -241,6 +241,28 @@ PersistentKeepalive = 25
 """
 
 
+@pytest.mark.parametrize("exit_line, path", [
+    ("par-fr = Paris, France (Proton) (jump -> Cloudflare WARP)",
+     "LAN -> dengar -> Paris, France (Proton, par-fr) -> WARP"),
+    ("chi-us = Chicago, IL (jump, no WARP)", "LAN -> dengar -> Chicago, IL (chi-us)"),
+    ("frui-p = fruit, puck's LAN (puck) (jump for 10.101.2.0/24 only, no WARP)",
+     "LAN -> dengar -> fruit, puck's LAN (puck, frui-p, some routes)"),
+])
+def test_a_jumps_path_joins_its_code_to_the_providers_brackets(tmp_path, exit_line, path):
+    """status's PATH: the server, the jump as its "# exit:" line names it, the code inside
+    the provider's brackets ("Paris, France (Proton, par-fr)"), never two pairs."""
+    b = fresh_router(tmp_path)
+    warp = exit_line.endswith("WARP)") and "Cloudflare" in exit_line
+    name = ("warp." if warp else "") + exit_line.split(" ")[0] + ".r1"
+    conf = CONF.replace("# wireguard-tools client: warp.r1 on dengar", f"# wireguard-tools client: {name} on dengar")
+    conf = conf.replace("# exit: this server -> Cloudflare WARP", f"# exit: {exit_line}")
+    rc, _, err = b.router("sync", TUNNELS=f"@@@ wg_dengar_j dengar.{name}\n{conf}")
+    assert rc == 0, err
+    rc, out, err = b.wrt("status")
+    assert rc == 0, err
+    assert f"PATH wg_dengar_j {path}" in out
+
+
 def fresh_router(tmp_path: Path) -> Box:
     """A router as OpenWrt ships it, enough for sync: a LAN and a wan zone."""
     b = Box(tmp_path)
