@@ -14,7 +14,7 @@ import hmac
 import ipaddress
 import os
 import re
-from typing import Callable, Dict, List, Protocol, Tuple
+from typing import Callable, Dict, List, Optional, Protocol, Tuple
 
 from ..const import DEVICE_NETS, TPK_NETS
 from . import home
@@ -167,6 +167,17 @@ def box_networks(said: str) -> Tuple[Dict[str, Net], List[str]]:
     return have, notes
 
 
+def push_change(n: Net, got: Optional[Net]) -> str:
+    """What a push does to <n> on the box (<got>: the box's own, None when it hasn't it): "" for
+    nothing."""
+    want = "disabled" if n.off else "enabled"
+    if got is None or not got.box:
+        return f"added, {want}"
+    if got.box != want:
+        return f"{want} (now {got.box})"
+    return "new password" if got.pw != n.pw else ""
+
+
 def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret: Callable[[str], str],
               box: str = "the box") -> Tuple[str, List[str], str]:
     """wifi edit's menu: wifi.conf's networks (<text>, in its order), then those only the box
@@ -183,22 +194,23 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             got = have.get(name)
             nets.append(Net(name, pw, off, got.box if got else "", bool(got and got.connected)))
     listed = {n.name for n in nets}
-    nets += [n for name, n in have.items() if name not in listed]
+    nets += [Net(name, n.pw, n.off, n.box, n.connected, listed=False) for name, n in have.items() if name not in listed]
     start = {n.name: (n.line(), n.listed) for n in nets}
 
     def state(n: Net) -> str:
-        want = "disabled" if n.off else "enabled"
-        where = (f"not on {box} yet" if not n.box else
-                 f"only on {box}, not in wifi.conf (saving adds it)" if not n.listed else
-                 f"{box} has it {n.box} until a push" if n.box != want else "")
-        return "  ".join(x for x in (f"{want:<9}", "connected" if n.connected else "", where) if x)
+        """What <box> has now, then what a push changes there (and what saving adds)."""
+        now = n.box or "not there"
+        push = push_change(n, have.get(n.name))
+        notes = ([f"not in wifi.conf: saving adds it, {'disabled' if n.off else 'enabled'}"] if not n.listed else [])
+        notes += [f"a push: {push}"] if push else []
+        return "  ".join(x for x in (f"{now:<9}", "connected" if n.connected else "", "; ".join(notes)) if x)
 
     while True:
         width = max([len(n.name) for n in nets] + [10])
         options = [(str(i), f"{n.name:<{width}}  {state(n)}") for i, n in enumerate(nets, 1)]
         options += [("a", "add a network"), ("p", f"push: save wifi.conf, then {box} matches it"),
                     ("s", f"save wifi.conf only ({box} as it is until a push)"), ("q", "quit, nothing saved")]
-        a = choose(ask, f"Wi-Fi for {box} (most preferred first):", options)
+        a = choose(ask, f"Wi-Fi on {box} now (most preferred first; after each, what a push changes):", options)
         if a == "q":
             return text, [], "quit"
         if a in ("p", "s"):
@@ -241,7 +253,7 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
     now = {n.name: n for n in nets}
     for name, (line, was_listed) in start.items():
         if name not in now:
-            said.append(f"'{name}': deleted" + (f" (from {box} too, at a push)" if have.get(name) else ""))
+            said.append(f"'{name}': deleted")
             continue
         n = now[name]
         if not was_listed:
@@ -250,6 +262,10 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             was_off = line.startswith(OFF_MARK)
             said.append(f"'{name}': " + (("disabled" if n.off else "enabled") if n.off != was_off else "new password"))
     said += [f"'{n.name}': added, {'disabled' if n.off else 'enabled'}" for n in nets if n.name not in start]
+    said = [f"wifi.conf: {x}" for x in said]
+    if a == "p":
+        said += [f"{box}: '{n.name}': {c}" for n in nets for c in [push_change(n, have.get(n.name))] if c]
+        said += [f"{box}: '{name}': removed" for name in have if name not in now]
     # wifi.conf: its own lines where they were, networks in their places, new ones after the last.
     new, placed = [], set()
     for line in lines:
@@ -293,10 +309,11 @@ def cmd_wifi_edit(box: Box) -> None:
     if end == "push" and not left:
         die(f"no networks left to push: {prog()} wifi remove all takes every one off the {box.box_kind()} "
             "(nothing was saved)")
-    if not changes and end == "save":
-        log(f"nothing changed; {shown(file)} is as it was")
+    if not changes:
+        log(f"nothing changed; {shown(file)} is as it was" + (f", and {box.box_name()} has it already"
+                                                               if end == "push" else ""))
         return
-    out("changes:" if changes else "no changes to wifi.conf")
+    out("what changes:")
     for x in changes:
         out(f"  {x}")
     what = f"save {shown(file)}" + (f" and push it to {box.box_name()}" if end == "push" else "")

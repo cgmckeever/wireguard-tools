@@ -71,12 +71,13 @@ fleet/appliances/glmini1/
     marked off stays connected until that drops.
   - **`wifi edit`** shows one list, at the terminal: `wifi.conf`'s networks, then any the
     box has that it doesn't (a router's own, saved in LuCI: they join the list, with their
-    passwords), each with its state on the box. Every choice is on screen, numbered: a
+    passwords), each as the box has it now (enabled, disabled, not there), then what a push
+    changes there and what saving adds to `wifi.conf`. Every choice is on screen, numbered: a
     network's number (1) enable, 2) disable, 3) delete, 4) new password), a) add, p) push,
     s) save `wifi.conf` only, q) quit. Push saves `wifi.conf`, then makes the box exactly
     that list: the router's own entries go (they're in the list now), deleted networks go,
-    and the station it's on right now stays until it's off it. What changes is shown and
-    confirmed first.
+    and the station it's on right now stays until it's off it. What changes, in `wifi.conf`
+    and then on the box, is shown and confirmed first.
   - **Removing:** `wifi remove <name>` takes the network off the box and its line out of
     `wifi.conf`, so a later sync doesn't bring it back (refused while it's the uplink: then
     neither changes). Deleting it in `wifi edit`, or the line by hand, and syncing does the
