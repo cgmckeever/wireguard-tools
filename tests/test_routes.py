@@ -172,6 +172,10 @@ def test_jump_list_shows_the_routes_after_the_name(make_ctx, capsys):
     lines = capsys.readouterr().out.splitlines()
     line = next(x for x in lines if x.split()[0] == "nyc-us")
     assert line == f"    nyc-us  New York, US (routes {LAN}) up, no WARP (0 active)   1        ?"
+    head = next(x for x in lines if x.split()[0] == "CODE")
+    par_row = next(x for x in lines if x.split()[0] == "par-fr")
+    state_at = re.search(r"  (up|idle|partly)", par_row).start() + 2
+    assert line.index("up, no WARP") == head.index("STATE") == state_at   # the columns line up
     assert re.search(r"(up, no WARP|partly up|idle|up)( \([0-9]+ active\))?", line).group(0) == "up, no WARP (0 active)"
     par = next(x for x in lines if x.split()[0] == "par-fr")
     assert "(routes" not in par

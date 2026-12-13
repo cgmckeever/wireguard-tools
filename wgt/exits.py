@@ -119,14 +119,17 @@ def print_list(ctx: Ctx) -> None:
     if not ctx.snap.exits:
         out.info("no jumps (add one: wgt jump add <code> <wg.conf>)")
         return
-    fmt = "{:<7} {:<22} {:<24} {:<8} {}"
+    names = {e.code: name_with_routes(ctx.snap, e) for e in ctx.snap.exits}
+    # The name column as wide as its longest (place, provider and routes run long), so the rest line up.
+    width = max(22, *(len(n) for n in names.values()))
+    fmt = "{:<7} {:<" + str(width) + "} {:<24} {:<8} {}"
     out.info(fmt.format("CODE", "NAME", "STATE", "CLIENTS", "ENDPOINT"))
     for e in ctx.snap.exits:
         n = len(ctx.snap.exit_clients(e.code))
         st = state(ctx, e)
         st = f"{st} ({active_count(ctx, e.code)} active)" if st != "idle" else st
         ep = render.profile_endpoint(store.read_text(ctx.paths.px_conf(e.code)) or "")
-        out.info(fmt.format(e.code, name_with_routes(ctx.snap, e), st, n, ep or "?"))
+        out.info(fmt.format(e.code, names[e.code], st, n, ep or "?"))
 
 
 def name_with_routes(snap: store.Snapshot, e: store.Exit) -> str:
