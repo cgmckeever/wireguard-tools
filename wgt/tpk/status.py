@@ -92,7 +92,7 @@ class Status(GatewayCmds):
             f"{wifi or 'none'}")
         if get("DNS") in ("on", "off"):     # Puck DNS (tunnel-puck-exit dns; a Pi's is off)
             out(f"  Puck DNS: {get('DNS')}" + (": devices use the puck's DNS" if get("DNS") == "on"
-                                                else ": devices use their own DNS (tpk-ctl dns on)"))
+                                                else ": devices use their own DNS (an OpenWrt puck: tpk-ctl dns on)"))
         names = self.the_gateways()
         if not names:
             out(f"  serves no gateway yet (tpk-ctl {self.puck_name} gateway add <gateway>)")

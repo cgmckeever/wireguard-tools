@@ -334,7 +334,7 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             said.append(f"{box}: '{n.name}': added, {onoff(n.off)}")
         elif got.off != n.off:
             said.append(f"{box}: '{n.name}': {onoff(got.off)} → {onoff(n.off)}"
-                        + (f" (careful: {uplink}; disabled, it can drop it)" if got.connected and n.off else ""))
+                        + (f" ({uplink}: it stays connected till it isn't)" if got.connected and n.off else ""))
         elif got.pw != n.pw:
             said.append(f"{box}: '{n.name}': new password"
                         + (f" (careful: {uplink}; a wrong one cuts it off)" if got.connected else ""))

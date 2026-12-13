@@ -9,4 +9,5 @@ They hold private keys.
 
 The servers themselves are in `../fleet/` (see `README-tools.md` there).
 
-wireguard-tools writes this file when it's missing, and never changes it.
+wireguard-tools writes this file when it's missing, and replaces it only while it's
+an earlier version you haven't edited.

@@ -352,7 +352,7 @@ def test_wifi_edit_says_what_a_sync_does_to_the_uplink_and_keeps_off_what_the_li
     _, said, _ = edit_menu(text, have, answers("1", "2", "s"), answers(), "fruit")              # remove lobby
     assert "fruit: 'lobby': removed once it's off it (it's the router's uplink now)" in said
     _, said, _ = edit_menu(text, have, answers("1", "1", "s"), answers(), "fruit")              # disable lobby
-    assert any("careful: it's the router's uplink now; disabled" in x for x in said)
+    assert any("enabled → disabled (it's the router's uplink now: it stays connected till it isn't)" in x for x in said)
     _, said, _ = edit_menu(text, have, answers("1", "3", "1", "s"), answers("87654321"), "fruit")
     assert any("new password (careful: it's the router's uplink now; a wrong one cuts it off)" in x for x in said)
     capsys.readouterr()

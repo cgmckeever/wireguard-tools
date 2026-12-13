@@ -149,7 +149,8 @@ def register(ctx: Ctx, directory: Optional[str] = None, regenerate: bool = False
         if not ctx.runner.dry_run and not _wgcf(ctx, d, ["register", "--accept-tos"], log, append=False):
             ctx.out.warn(f"wgcf register failed; see {log}. WARP may refuse registrations from some server IPs:\n"
                          "       retry later (re-run 'wgt setup'), or register on another machine and copy\n"
-                         f"       wgcf-account.toml and wgcf-profile.conf into {home}/ (see README)")
+                         f"       wgcf-account.toml and wgcf-profile.conf into {home}/\n"
+                         "       (see TROUBLESHOOTING.md, Register WARP on another machine)")
             return False
     if os.path.isfile(ctx.paths.wgcf_profile(d)) and not regenerate:
         ctx.out.info("WARP profile exists")

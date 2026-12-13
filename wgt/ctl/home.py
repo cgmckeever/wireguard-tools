@@ -330,6 +330,7 @@ _READMES = {"devices": "devices.md", "fleet": "fleet.md"}     # in readmes/, bes
 _OLD_READMES = {
     "devices": {
         "bac496eecbb49e33a0684367386af9a1c0f3a274868bc1bd9e4da37860797a8a",
+        "5b9ae20cafd85da87e180eb7bf751859477eff0ac6723cfa51b898b9f4c1281a",
     },
     "fleet": {
         "f5f6a29d0d480cdf7244c9049630effaefc4b4d38ecbf33a1a895885a90857ff",

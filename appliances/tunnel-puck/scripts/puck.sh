@@ -118,7 +118,7 @@ do_link() {
     if [ "$TPK_ROUTING" = tpk ]; then
         [ -x "$EXIT_SCRIPT" ] || die "$EXIT_SCRIPT is missing (tpk-ctl link installs it)"
         mode=$(current_mode "$PK_IF")
-        exit_lines="PostUp = $EXIT_SCRIPT up %i $mode
+        exit_lines="PostUp = $EXIT_SCRIPT up %i $(exit_args "$mode")
 PostDown = $EXIT_SCRIPT down %i"
     fi
     CHANGED=0

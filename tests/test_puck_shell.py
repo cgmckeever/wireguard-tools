@@ -167,6 +167,19 @@ def test_mode_switches_an_exit_and_refuses_what_it_cant(puck):
     assert rc == 1 and "has no exit" in err
 
 
+
+def test_link_again_keeps_a_tpk_links_lan_map(puck):
+    """TPK_ROUTING=tpk: the link is the exit. link wrote its PostUp with the mode alone, so a
+    link after mode egress+lan dropped the 10.100.n map (the README: it moves with the puck)."""
+    link = {"GATEWAY_PUBKEY": "pub-gateway", "GATEWAY_HOST": "bossk.example", "PUCK_PORT": "51900",
+            "TPK_ROUTING": "tpk"}
+    assert puck.step("link", **link)[0] == 0
+    rc, _, err = puck.step("mode", "wgpk_bossk", "egress+lan", TPK_ROUTING="tpk")
+    assert rc == 0, err
+    rc, _, err = puck.step("link", **link)
+    assert rc == 0, err
+    assert "up %i egress+lan 10.100.2.0/24\n" in puck.wg("wgpk_bossk.conf"), puck.wg("wgpk_bossk.conf")
+
 # --- the uplink's refresh: tunnel-puck-exit with the Pi's rules ---
 
 def exit_script(puck: Puck) -> Path:
