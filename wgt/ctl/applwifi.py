@@ -241,7 +241,9 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
                     ("q", "quit, changes lost" if dirty else "quit")]
         head = f"{'':<{keys + 4}}{'':<{width}}  {'wifi.conf':<{c1}}  {'router now':<{c2}}  on sync"
         below = "\n  (the router has them in another order; sync puts them in this one)" if order else ""
-        a = choose(ask, f"Wi-Fi for {box}, tried in this order:{below}\n{head}", options)
+        key = ("After a sync the router matches wifi.conf.\n"
+               "  disabled: kept with its password, never joined.  remove: gone from both.")
+        a = choose(ask, f"Wi-Fi for {box}, tried in this order. {key}{below}\n{head}", options)
         if a == "q":
             return text, [], "quit"
         if a == "s":
