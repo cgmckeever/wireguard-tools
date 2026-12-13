@@ -26,8 +26,8 @@ LOG_KEEP="10"                  # wrt-ctl log: how many fetched logs fleet/applia
 store/fleet/appliances/r2/wifi.conf:
 # An appliance's Wi-Fi list: ~/wg-tunnels/fleet/appliances/<name>/wifi.conf, one per box
 # whatever its roles (a puck, a router, or both). tpk-ctl new --wifi or wrt-ctl new --wifi
-# makes it (so do wifi add and a wifi edit sync); both keep it mode 600: it holds passwords. Then either one syncs it, to the
-# same result:
+# makes it (so do wifi add and a wifi edit sync); both keep it mode 600: it holds
+# passwords. Then either one syncs it, to the same result:
 #   bin/tpk-ctl <name> wifi sync          (tpk-ctl <name> all syncs it too)
 #   bin/wrt-ctl <name> wifi sync
 #
@@ -46,7 +46,8 @@ store/fleet/appliances/r2/wifi.conf:
 #
 # On OpenWrt, Travelmate also handles captive portals (a hotel's sign-in page): it spots
 # one and lets its name past dnsmasq's rebind protection, so the page loads on a LAN
-# device. On unless a line says captive=off (every sync sets it: wifi sync, add, on|off, a wifi edit sync; a Pi ignores it).
+# device. On unless a line says captive=off (every sync sets it: wifi sync, add, on|off,
+# a wifi edit sync; a Pi ignores it).
 #
 # captive=off
 #
