@@ -10,7 +10,8 @@ Run it with no arguments at a terminal for a menu (or wrt-ctl menu). Or give the
 Everyday
   wrt-ctl <router> status              the tunnels, the one in use, the kill switch, the uplink
   wrt-ctl <router> status --watch [<s>]   the same, redrawn every 5 seconds or <s> (Ctrl-C stops)
-  wrt-ctl <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
+  wrt-ctl <router> use [<tunnel>]      send the LAN through that tunnel (none: no tunnel); no tunnel
+                                    given: asks, from the router's own list
   wrt-ctl <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
 
 Wi-Fi uplink, the networks it connects to (fleet/appliances/<router>/wifi.conf)

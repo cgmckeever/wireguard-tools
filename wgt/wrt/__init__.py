@@ -33,7 +33,8 @@ Run it with no arguments at a terminal for a menu (or {PROG} menu). Or give the 
 Everyday
   {PROG} <router> status              the tunnels, the one in use, the kill switch, the uplink
   {PROG} <router> status --watch [<s>]   the same, redrawn every 5 seconds or <s> (Ctrl-C stops)
-  {PROG} <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
+  {PROG} <router> use [<tunnel>]      send the LAN through that tunnel (none: no tunnel); no tunnel
+                                    given: asks, from the router's own list
   {PROG} <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
 
 Wi-Fi uplink, the networks it connects to (fleet/appliances/<router>/wifi.conf)
@@ -140,9 +141,9 @@ def dispatch(args: List[str], repo: str) -> int:
     elif cmd == "remove":
         w.cmd_remove(rest)
     elif cmd == "use":
-        if not rest:
+        if not rest and not have_tty():
             die(f"{PROG} use <tunnel>|none (wrt-ctl {w.name} status lists them)")
-        w.must(w.run("use", rest[0])[0])
+        w.must(w.run("use", rest[0] if rest else w.pick_tunnel())[0])
     elif cmd == "killswitch" and not rest:
         rc, said = w.run("killswitch", capture=True)    # KILLSWITCH=, _SET=, _HELD= lines: put in words
         w.must(rc)

@@ -422,20 +422,29 @@ def watch(draw, title: str, args: List[str]) -> None:
     if len(args) > 1 or not re.fullmatch(r"[0-9]+", every) or int(every) == 0:
         die("status --watch [seconds]: a whole number of seconds")
 
-    def leave(*_):
+    def leave(*_):   # SIGTERM: gone at once, the terminal's own screen back
         os.write(1, b"\033[?1049l")
         os._exit(0)
-    signal.signal(signal.SIGINT, leave)
-    signal.signal(signal.SIGTERM, leave)
+    # Ctrl-C ends the watch, not the program: a menu that ran it comes back.
+    was_int = signal.signal(signal.SIGINT, signal.default_int_handler)
+    was_term = signal.signal(signal.SIGTERM, leave)
     sys.stdout.write("\033[?1049h")
-    while True:
-        try:
-            text = draw()
-        except Stop as e:
-            text = e.text
-        except Exception as e:                      # noqa: BLE001 (a round that fails still draws)
-            text = str(e)
-        sys.stdout.write(f"\033[H\033[2J{text.rstrip()}\n\033[2m{title}, {time.strftime('%H:%M:%S')}: "
-                         f"every {every}s  Ctrl-C quits\033[0m\n")
+    try:
+        while True:
+            try:
+                text = draw()
+            except Stop as e:
+                text = e.text
+            except Exception as e:                      # noqa: BLE001 (a round that fails still draws)
+                text = str(e)
+            sys.stdout.write(f"\033[H\033[2J{text.rstrip()}\n\033[2m{title}, {time.strftime('%H:%M:%S')}: "
+                             f"every {every}s  Ctrl-C quits\033[0m\n")
+            sys.stdout.flush()
+            time.sleep(int(every))
+    except KeyboardInterrupt:   # Ctrl-C: back to whoever ran it (a menu comes back)
+        pass
+    finally:
+        signal.signal(signal.SIGINT, was_int or signal.SIG_DFL)
+        signal.signal(signal.SIGTERM, was_term or signal.SIG_DFL)
         sys.stdout.flush()
-        time.sleep(int(every))
+        os.write(1, b"\033[?1049l")

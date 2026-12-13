@@ -1,29 +1,28 @@
 """wrt-ctl's menu (wgt/ctl/menu.py): run with no arguments at a terminal. The router first
 (when there are several), then what to do with it, in plain words; the choices an action
-needs come from the store (the device's configs, the server list), never from the router."""
+needs come from the store (the device's configs, the server list); Switch tunnel is `use`
+with no tunnel, which asks from the router's own list (its names can differ from the store's)."""
 
 from __future__ import annotations
 
 import os
 from typing import Callable, List, Tuple
 
+from .. import store as wgt_store
 from ..ctl import home, menu, remote
 from ..ctl.applctl import read_settings, tty_line
-from .core import PROG, device_configs, routers, store, tunnel_names
-
-
-def _tunnels(name: str) -> Callable[[], List[Tuple[str, str]]]:
-    def found() -> List[Tuple[str, str]]:
-        return [(t, f"{t}  ({os.path.basename(f)})") for t, f in tunnel_names(device_configs(name), name)] + [
-            ("none", "none")]
-    return found
+from .core import PROG, device_configs, routers, store
 
 
 def _configs(name: str) -> Callable[[], List[Tuple[str, str]]]:
-    """The device's configs, as "<server> <config>" (its file is <server>.<config>.conf)."""
+    """The device's configs from wireguard-tools, as "<server> <config>" (its file is
+    <server>.<config>.conf). Not the sweep's warp.<device>.conf or a file put there by hand:
+    remove asks wgt-ctl about the server, which they don't come from."""
     def found() -> List[Tuple[str, str]]:
         out = []
         for f in device_configs(name):
+            if "# wireguard-tools client: " not in (wgt_store.read_text(f) or ""):
+                continue
             server, _, config = os.path.basename(f)[:-len(".conf")].partition(".")
             out.append((f"{server} {config}", f"{config}  on {server}"))
         return out
@@ -45,8 +44,7 @@ def sections(name: str) -> List[menu.Section]:
         ("Everyday — status, switch tunnel, kill switch", [
             A("Show status", lambda: r + ["status"]),
             A("Watch status live (Ctrl-C to stop)", lambda: r + ["status", "--watch"]),
-            A("Switch tunnel", lambda t: r + ["use", t],
-              [P("Which tunnel?", _tunnels(name))]),
+            A("Switch tunnel", lambda: r + ["use"]),
             A("Kill switch on or off", lambda v: r + ["killswitch"] + ([v] if v else []),
               [P("Kill switch", _of("on", "on (internet only through a tunnel)", "off", "off", "", "show it"))]),
         ]),
@@ -106,10 +104,11 @@ def run(main: Callable[[List[str]], int]) -> int:
     chosen = [names[0]]
 
     def pick_router(leave: Tuple[str, str] = ("b", "back")) -> bool:
-        k = menu.choose(tty_line, "Which router?", [(str(i), n) for i, n in enumerate(names, 1)] + [leave])
+        now = routers()     # afresh: an action may have added one ("Add another router")
+        k = menu.choose(tty_line, "Which router?", [(str(i), n) for i, n in enumerate(now, 1)] + [leave])
         if k == leave[0]:
             return False
-        chosen[0] = names[int(k) - 1]
+        chosen[0] = now[int(k) - 1]
         return True
 
     if len(names) > 1 and not pick_router(("q", "quit")):
@@ -120,5 +119,5 @@ def run(main: Callable[[List[str]], int]) -> int:
         ssh = read_settings(conf).get("SSH", "") if os.path.exists(conf) else ""
         return f"{PROG}: {chosen[0]}" + (f" ({ssh})" if ssh else "")
 
-    letters = [("r", "another router", pick_router)] if len(names) > 1 else []
+    letters = [("r", "another router", pick_router)]   # always: one added from here can then be picked
     return menu.run(title, lambda: sections(chosen[0]), main, PROG, tty_line, letters)

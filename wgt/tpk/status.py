@@ -163,45 +163,55 @@ class Status(GatewayCmds):
         if not re.fullmatch(r"[0-9]+", every) or int(every) == 0:
             die("status --watch|--alert [seconds]: a whole number of seconds")
 
-        def leave(*_):
+        def leave(*_):   # SIGTERM: gone at once, the terminal's own screen back
             # To the terminal itself: during a round, sys.stdout is the round's buffer.
             os.write(1, b"\033[?1049l")
             os._exit(0)
-        signal.signal(signal.SIGINT, leave)
-        signal.signal(signal.SIGTERM, leave)
+        # Ctrl-C ends the watch, not the program: a menu that ran it comes back.
+        was_int = signal.signal(signal.SIGINT, signal.default_int_handler)
+        was_term = signal.signal(signal.SIGTERM, leave)
         sys.stdout.write("\033[?1049h")
         was: List[str] = []
         first, events = True, []  # type: bool, List[str]
-        while True:
-            import io
-            buf, real = io.StringIO(), sys.stdout
-            sys.stdout = buf
-            err, sys.stderr = sys.stderr, buf
-            try:
-                self.cmd_status()
-            except Exception as e:                  # a round that fails still draws what it said
-                print(str(e), file=buf)
-            finally:
-                sys.stdout, sys.stderr = real, err
-            text, ring = buf.getvalue().rstrip("\n"), False
-            if bell:
-                now = active_names(text)
-                if not first:
-                    stamp = time.strftime("%H:%M:%S")
-                    for n in now:
-                        if n not in was:
-                            ring = True
-                            events.insert(0, f"{stamp} {n} connected")
-                            notify(f"{n} connected ({self.puck_name})")
-                    for n in was:
-                        if n not in now:
-                            events.insert(0, f"{stamp} {n} went idle")
-                    events = events[:5]           # the newest five
-                was, first = now, False
-            name = self.puck_name + (f".{self.gateway_pick}" if self.gateway_pick else "")
-            shown_events = "\n".join(f"  {e}" for e in events)
-            sys.stdout.write(f"\033[H\033[2J{text}\n{shown_events}\n\033[2mtpk-ctl {name} status, "
-                             f"{time.strftime('%H:%M:%S')}: every {every}s{', bell on' if bell else ''}  Ctrl-C quits"
-                             f"\033[0m\n{chr(7) if ring else ''}")
+        try:
+            while True:
+                import io
+                buf, real = io.StringIO(), sys.stdout
+                sys.stdout = buf
+                err, sys.stderr = sys.stderr, buf
+                try:
+                    self.cmd_status()
+                except Exception as e:                  # a round that fails still draws what it said
+                    print(str(e), file=buf)
+                finally:
+                    sys.stdout, sys.stderr = real, err
+                text, ring = buf.getvalue().rstrip("\n"), False
+                if bell:
+                    now = active_names(text)
+                    if not first:
+                        stamp = time.strftime("%H:%M:%S")
+                        for n in now:
+                            if n not in was:
+                                ring = True
+                                events.insert(0, f"{stamp} {n} connected")
+                                notify(f"{n} connected ({self.puck_name})")
+                        for n in was:
+                            if n not in now:
+                                events.insert(0, f"{stamp} {n} went idle")
+                        events = events[:5]           # the newest five
+                    was, first = now, False
+                name = self.puck_name + (f".{self.gateway_pick}" if self.gateway_pick else "")
+                shown_events = "\n".join(f"  {e}" for e in events)
+                bell_on = ", bell on" if bell else ""
+                sys.stdout.write(f"\033[H\033[2J{text}\n{shown_events}\n\033[2mtpk-ctl {name} status, "
+                                 f"{time.strftime('%H:%M:%S')}: every {every}s{bell_on}  Ctrl-C quits"
+                                 f"\033[0m\n{chr(7) if ring else ''}")
+                sys.stdout.flush()
+                time.sleep(int(every))
+        except KeyboardInterrupt:   # Ctrl-C: back to whoever ran it (a menu comes back)
+            pass
+        finally:
+            signal.signal(signal.SIGINT, was_int or signal.SIG_DFL)
+            signal.signal(signal.SIGTERM, was_term or signal.SIG_DFL)
             sys.stdout.flush()
-            time.sleep(int(every))
+            os.write(1, b"\033[?1049l")

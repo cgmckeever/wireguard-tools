@@ -86,13 +86,14 @@ def sections(puck: str) -> List[menu.Section]:
         ]),
         ("Set up, take down — set up, remove, ssh config, add a puck", [
             A("Set up this puck", lambda: p + ["init"]),
-            A("Remove tunnel-puck from it (settings stay)", lambda: p + ["undo"]),
-            A("Remove tunnel-puck and cloudflared", lambda: p + ["undo", "all"]),
+            A("Remove tunnel-puck from it (settings stay)", lambda: p + ["undo"],
+              confirm=f"Remove tunnel-puck from {puck}? Its links and jumps stop until it's set up again."),
+            A("Remove tunnel-puck and cloudflared", lambda: p + ["undo", "all"],
+              confirm=f"Remove tunnel-puck and cloudflared from {puck}? Its links, jumps and emergency door stop."),
             A("Show its ssh config entry", lambda: p + ["ssh-config"]),
             A("Add all pucks to your ssh config", lambda: ["ssh-config", "install"]),
-            A("Add another puck", lambda n, w: ["new", n] + w.split(),
-              [P("The new puck's name (a-z, 0-9 and -; over 10 characters, it asks for a short one)"),
-               P("Make a wifi.conf for it too?", _of("--wifi", "yes", "", "no"))]),
+            A("Add another puck", lambda n: ["new", n],     # new asks about a Wi-Fi list itself
+              [P("The new puck's name (a-z, 0-9 and -; over 10 characters, it asks for a short one)")]),
         ]),
     ]
 
@@ -105,10 +106,11 @@ def run(main: Callable[[List[str]], int]) -> int:
     chosen = [names[0]]
 
     def pick_puck(leave: Tuple[str, str] = ("b", "back")) -> bool:
-        k = menu.choose(tty_line, "Which puck?", [(str(i), n) for i, n in enumerate(names, 1)] + [leave])
+        now = pucks()     # afresh: an action may have added one ("Add another puck")
+        k = menu.choose(tty_line, "Which puck?", [(str(i), n) for i, n in enumerate(now, 1)] + [leave])
         if k == leave[0]:
             return False
-        chosen[0] = names[int(k) - 1]
+        chosen[0] = now[int(k) - 1]
         return True
 
     if len(names) > 1 and not pick_puck(("q", "quit")):
@@ -120,5 +122,5 @@ def run(main: Callable[[List[str]], int]) -> int:
         gws = ", ".join(gateways_of(chosen[0])) or "none yet"
         return f"{PROG}: {chosen[0]}" + (f" ({ssh})" if ssh else "") + f", serving: {gws}"
 
-    letters = [("p", "another puck", pick_puck)] if len(names) > 1 else []
+    letters = [("p", "another puck", pick_puck)]   # always: one added from here can then be picked
     return menu.run(title, lambda: sections(chosen[0]), main, PROG, tty_line, letters)

@@ -20,6 +20,7 @@ from ..ctl.applctl import (
     read_settings,
     shown,
     step_failed,
+    tty_line,
 )
 from ..errors import WgtError
 from .core import (
@@ -91,6 +92,29 @@ class Wrt:
                 if f[1] != "-":
                     have[f"fp:{f[1]}"] = f[0]
         return have
+
+    def pick_tunnel(self) -> str:
+        """use with no tunnel, at a terminal: one of the router's own tunnels by the names it
+        has (router.sh names: a renamed config keeps its old one, a clash gets a digit, so
+        they're never worked out here), or none."""
+        rc, text = self.run("names", capture=True)
+        self.must(rc)
+        rows = [(f[0], f[2][len("wrt: "):]) for f in (line.split(" ", 2) for line in text.splitlines())
+                if len(f) == 3 and f[2].startswith("wrt: ")]
+        if not rows:
+            die(f"{self.name} has no tunnels of wrt's ({PROG} {self.name} sync puts them there)")
+        rows.append(("none", "no tunnel"))
+        print("Which tunnel?", file=sys.stderr)
+        for i, (t, desc) in enumerate(rows, 1):
+            print(f"  {i}) {t}  ({desc})", file=sys.stderr)
+        answer = tty_line("[number or name]: ")
+        names = [t for t, _ in rows]
+        if answer.isdigit() and 0 < int(answer) <= len(rows):
+            return names[int(answer) - 1]
+        if answer in names:
+            return answer
+        die(f"no tunnel '{answer}' (one of: {' '.join(names)})" if answer else "no tunnel chosen")
+        return ""   # not reached: die stops
 
     # --- reaching it ---
 

@@ -99,26 +99,35 @@ def sections(server: str) -> List[menu.Section]:
 
 
 def run(main: Callable[[List[str]], int]) -> int:
-    ss = remote.servers()
-    if not ss:
+    if not remote.servers():
         menu.out(remote.NO_SERVERS)
         return 0
-    names = [x.name for x in ss]
-    chosen = [names[0]]
+    chosen = [""]
 
     def pick_server(leave: Tuple[str, str] = ("b", "back")) -> bool:
+        ss = remote.servers()     # afresh: an action may have added (init) or forgotten one
         options = [(str(i), f"{x.name}  ({x.target})") for i, x in enumerate(ss, 1)]
         options += [("a", "all: every server, in turn"), leave]
         k = menu.choose(tty_line, "Which server?", options)
         if k == leave[0]:
             return False
-        chosen[0] = "all" if k == "a" else names[int(k) - 1]
+        chosen[0] = "all" if k == "a" else ss[int(k) - 1].name
         return True
 
     if not pick_server(("q", "quit")):
         return 0
 
+    def gone() -> bool:
+        """The chosen server was forgotten or removed by an action: only what needs no server."""
+        return chosen[0] != "all" and chosen[0] not in [x.name for x in remote.servers()]
+
     def title() -> str:
+        if gone():
+            return f"{PROG}: {chosen[0]} is no longer listed (s: another server)"
         return f"{PROG}: " + ("every server, in turn" if chosen[0] == "all" else chosen[0])
 
-    return menu.run(title, lambda: sections(chosen[0]), main, PROG, tty_line, [("s", "another server", pick_server)])
+    def secs() -> List[menu.Section]:
+        found = sections(chosen[0])
+        return [s for s in found if s[0].startswith("Every server")] if gone() else found
+
+    return menu.run(title, secs, main, PROG, tty_line, [("s", "another server", pick_server)])

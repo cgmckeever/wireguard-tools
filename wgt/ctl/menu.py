@@ -68,8 +68,9 @@ def gather(ask: Ask, picks: Sequence[Pick]) -> Optional[List[str]]:
             values.append(v)
             continue
         found = p.choices()
-        if not found:
+        if not found:   # said and waited on, or the menu's clear wipes it (and why: a server didn't answer)
             out(f"{p.title}: there's nothing to choose from")
+            ask("Enter: back to the menu ")
             return None
         if p.only_one and len(found) == 1:
             values.append(found[0][0])
@@ -166,5 +167,7 @@ def can_ask() -> bool:
 
 
 def at_terminal() -> bool:
-    """A person to ask: stdin and stdout are a terminal (a script's run is never a menu)."""
-    return sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("WGT_NO_MENU")
+    """A person to ask: stdin and stdout are a terminal (a script's run is never a menu), and
+    /dev/tty opens (can_ask: with no controlling terminal every answer would be empty, and
+    the menu would ask for ever)."""
+    return sys.stdin.isatty() and sys.stdout.isatty() and not os.environ.get("WGT_NO_MENU") and can_ask()

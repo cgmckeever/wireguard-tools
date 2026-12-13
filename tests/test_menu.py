@@ -51,9 +51,12 @@ def test_nothing_to_pick_and_typed_values():
     ran = []
     sections = [("S", [menu.Action("None to pick", lambda v: ["x", v], [menu.Pick("Which?", list)]),
                        menu.Action("Typed", lambda v: ["y", v], [menu.Pick("Name")])])]
+    asked = []
+    said = iter(["1", "1", "", "2", "", "2", "phone", "", "q"])
     menu.run(lambda: "t", lambda: sections, lambda w: ran.append(w) or 0, "t",
-             answers("1", "1", "2", "", "2", "phone", "", "q"))
+             lambda prompt="": asked.append(prompt) or next(said))
     assert ran == [["y", "phone"]]
+    assert asked[2] == "Enter: back to the menu "      # "nothing to choose from" waits, not wiped by the clear
 
 
 @pytest.fixture
@@ -78,8 +81,7 @@ def test_wrt_menu_offers_the_routers_tunnels_and_configs_from_the_store(store, m
     ran = []
     monkeypatch.setattr(wrt_menu, "tty_line", answers(
         "1",                            # Everyday
-        "3", "1", "",                   # use a tunnel: the first
-        "3", "3", "",                   # use: none (after the two tunnels)
+        "3", "",                        # switch tunnel: use, which asks the router itself
         "4", "1", "",                   # kill switch on
         "b", "4",                       # back to the topics; Tunnels
         "3", "1", "",                   # remove a tunnel: its first config
@@ -87,10 +89,9 @@ def test_wrt_menu_offers_the_routers_tunnels_and_configs_from_the_store(store, m
         "q"))
     rc = wrt_menu.run(lambda w: ran.append(w) or 0)
     assert rc == 0
-    assert ran[0][:2] == ["r1", "use"] and ran[0][2].startswith("wg_")
-    assert ran[1] == ["r1", "use", "none"] and ran[2] == ["r1", "killswitch", "on"]
-    assert ran[3] in (["r1", "remove", "dengar", "r1"], ["r1", "remove", "dengar", "warp.r1"])
-    assert ran[4] == ["r1", "add", "dengar"]
+    assert ran[0] == ["r1", "use"] and ran[1] == ["r1", "killswitch", "on"]
+    assert ran[2] in (["r1", "remove", "dengar", "r1"], ["r1", "remove", "dengar", "warp.r1"])
+    assert ran[3] == ["r1", "add", "dengar"]
 
 
 def test_wrt_ctl_opens_its_menu_only_for_a_person(store, monkeypatch, capsys):
@@ -236,3 +237,113 @@ def test_a_box_cant_be_named_menu(tmp_path, monkeypatch, capsys):
         assert tpk.main(["new", name]) != 0
     err = capsys.readouterr().err
     assert "'menu' is one of wrt-ctl's commands" in err and "'menu' is a command word" in err
+
+
+def _ctrl_c_soon():
+    import signal
+    import threading
+    threading.Timer(0.3, lambda: os.kill(os.getpid(), signal.SIGINT)).start()
+
+
+def test_ctrl_c_ends_a_status_watch_and_the_menu_comes_back(monkeypatch, capsys):
+    """Watch status live (Ctrl-C to stop): Ctrl-C ends the watch, not the program, so the
+    menu runs on (it was os._exit). Both watches: wrt-ctl's (applctl.watch) and tpk-ctl's."""
+    import types
+
+    from wgt.ctl import applctl
+    from wgt.tpk import status as tpk_status
+    monkeypatch.setattr(menu, "clear", lambda: None)
+    watches = {
+        "wrt": lambda: applctl.watch(lambda: "drawn", "t", ["1"]),
+        "tpk": lambda: tpk_status.Status.status_watch(
+            types.SimpleNamespace(cmd_status=lambda: print("drawn"), puck_name="p", gateway_pick=""), False, ["1"]),
+    }
+    for kind, watch in watches.items():
+        assert _watch_through_the_menu(kind, watch), kind
+
+
+def _watch_through_the_menu(kind, watch) -> bool:
+    """Pick the watch in a menu, Ctrl-C it; True if the menu then asked again."""
+    ran, back = [], []
+    said = iter(["1", "1", ""])
+
+    def main(words):
+        _ctrl_c_soon()
+        watch()
+        ran.append(words)
+        return 0
+
+    def secs():
+        return [("Everyday — status", [menu.Action("Watch status live", lambda: ["status", "--watch"])])]
+
+    def ask(prompt=""):
+        try:
+            return next(said)
+        except StopIteration:
+            back.append(prompt)
+            return "q"
+    return menu.run(lambda: kind, secs, main, kind, ask) == 0 and ran == [["status", "--watch"]] and bool(back)
+
+
+def test_use_with_no_tunnel_asks_from_the_routers_own_names(monkeypatch):
+    """The router keeps a renamed config's old name and gives a clash a digit, so the
+    choices are its names (router.sh names), never worked out from the store."""
+    import types
+
+    from wgt.ctl.applctl import Stop
+    from wgt.wrt import session
+    # dengar.r1 renamed to home.r1 kept wg_dengar; a new r1 got wg_dengar2; wg_mine isn't wrt's
+    names = "wg_dengar 1a2b wrt: home.r1 on dengar\nwg_dengar2 3c4d wrt: r1 on dengar\nwg_mine - mine\n"
+    box = types.SimpleNamespace(name="r1", run=lambda *a, **k: (0, names), must=lambda rc: None)
+    for said, want in (("2", "wg_dengar2"), ("3", "none"), ("wg_dengar", "wg_dengar")):
+        monkeypatch.setattr(session, "tty_line", lambda prompt="", said=said: said)
+        assert session.Wrt.pick_tunnel(box) == want
+    monkeypatch.setattr(session, "tty_line", lambda prompt="": "wg_mine")    # not wrt's: not offered
+    with pytest.raises(Stop, match="no tunnel 'wg_mine'"):
+        session.Wrt.pick_tunnel(box)
+
+
+def test_no_controlling_terminal_is_no_menu_even_with_a_pty_on_stdin(monkeypatch):
+    """stdin and stdout a pty but /dev/tty won't open (setsid, some IDE runners): every answer
+    would read empty and the menu would spin, so the bare run prints help instead."""
+    import sys
+
+    monkeypatch.delenv("WGT_NO_MENU", raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(menu, "can_ask", lambda: True)
+    assert menu.at_terminal()
+    monkeypatch.setattr(menu, "can_ask", lambda: False)
+    assert not menu.at_terminal()
+
+
+def test_a_server_forgotten_from_the_menu_leaves_only_what_needs_no_server(store, monkeypatch):
+    """The server list is read afresh: once an action forgets the chosen server, its topics
+    go (every one would fail) and the title says so; s picks from the servers left."""
+    import shutil
+
+    from wgt.ctl import ctlmenu
+    from wgt.ctl import menu as ctl_menu
+    titles = []
+    monkeypatch.setattr(ctl_menu, "choose", lambda ask, title, options: titles.append((title, options)) or
+                        ask("choose: "))
+
+    def main(words):
+        shutil.rmtree(store / "fleet" / "servers" / "dengar")   # as forget would
+        return 0
+    monkeypatch.setattr(ctlmenu, "tty_line", answers("1", "1", "1", "", "q"))
+    assert ctlmenu.run(main) == 0
+    title, options = titles[-1]
+    assert "dengar is no longer listed" in title
+    assert [text.split()[0] for k, text in options if k.isdigit()] == ["Every"]
+
+
+def test_wrt_remove_offers_only_the_configs_wireguard_tools_made(store):
+    """The sweep's warp.<device>.conf and a hand-placed file aren't a server's: remove would
+    ask wgt-ctl about a server named warp."""
+    from wgt.wrt import menu as wrt_menu
+    c = store / "devices" / "r1" / "config"
+    (c / "warp.r1.conf").write_text("[Interface]\nPrivateKey = K\n")
+    (c / "nord.conf").write_text("[Interface]\nPrivateKey = K\n")
+    keys = [k for k, _ in wrt_menu._configs("r1")()]
+    assert sorted(keys) == ["dengar r1", "dengar warp.r1"]
