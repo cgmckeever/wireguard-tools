@@ -62,9 +62,8 @@ def sections(puck: str) -> List[menu.Section]:
             A("Redo a gateway's exit", lambda g: on(g) + ["exit"], [gw]),
             A("Redo everything", lambda: p + ["all"]),
         ]),
-        ("The puck — settings, check, network, shell, reboot", [
+        ("Settings — DNS, HTTPS, ethernet port, LAN address, hotspot", [
             A("Show settings", lambda: p + ["config"]),
-            A("Check (changes nothing)", lambda: p + ["check"]),
             A("Puck DNS on or off", lambda v: p + _show_or("dns", v),
               [P("Puck DNS", _of("on", "on (the puck answers DNS)", "off", "off", "", "show it"))]),
             A("HTTPS on or off (OpenWrt)", lambda v: p + _show_or("https", v),
@@ -77,6 +76,9 @@ def sections(puck: str) -> List[menu.Section]:
               [P("New address, like 192.168.8.1/24")]),
             A("Show hotspot Wi-Fi (OpenWrt)", lambda: p + ["ap"]),
             A("Push ap.conf (OpenWrt)", lambda: p + ["ap", "sync"]),
+        ]),
+        ("Maintenance — check, shell, reboot, power off", [
+            A("Check (changes nothing)", lambda: p + ["check"]),
             A("Open a shell (exit to come back)", lambda: p + ["ssh"]),
             A("Reboot", lambda: p + ["reboot"],
               confirm=f"Reboot {puck}? Everything through it drops for a minute or two."),

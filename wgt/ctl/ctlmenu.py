@@ -65,7 +65,7 @@ def sections(server: str) -> List[menu.Section]:
             A("Show jumps", lambda: s + ["jump", "list"]),
             A("Test jumps", lambda: s + ["jump", "test"]),
         ] + ([A("Push a jump file from wg-tunnels", lambda: s + ["jump-add"])] if one else [])),
-        ("The server — backup, update" + (", log, shell" if one else ""), [
+        ("Maintenance — backup, update" + (", log, shell" if one else ""), [
             A("Back up (saved to wg-tunnels)", lambda: s + ["backup"]),
             A("Update wireguard-tools (git pull)", lambda: s + ["pull"],
               confirm=f"Pull on {server}? Run its setup afterwards to apply it."),

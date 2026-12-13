@@ -69,10 +69,7 @@ def sections(name: str) -> List[menu.Section]:
               [P("Which config?", _configs(name))]),
             A("Sync tunnels from wg-tunnels", lambda: r + ["sync"]),
         ]),
-        ("The router — check, log, settings, network, shell, reboot", [
-            A("Check (changes nothing)", lambda: r + ["check"]),
-            A("Fetch log", lambda: r + ["log"]),
-            A("Follow log live (Ctrl-C to stop)", lambda: r + ["log", "tail"]),
+        ("Settings — router.conf, HTTPS, ethernet port, LAN address", [
             A("Apply router.conf", lambda: r + ["settings"]),
             A("HTTPS on or off", lambda v: r + ["https"] + ([v] if v else []),
               [P("HTTPS", _of("on", "on", "off", "off (plain HTTP, faster)", "", "show it"))]),
@@ -82,6 +79,11 @@ def sections(name: str) -> List[menu.Section]:
             A("Show LAN address", lambda: r + ["lan"]),
             A("Change LAN address", lambda a: r + ["lan", a],
               [P("New address, like 192.168.8.1/24")]),
+        ]),
+        ("Maintenance — check, log, shell, reboot", [
+            A("Check (changes nothing)", lambda: r + ["check"]),
+            A("Fetch log", lambda: r + ["log"]),
+            A("Follow log live (Ctrl-C to stop)", lambda: r + ["log", "tail"]),
             A("Open a shell (exit to come back)", lambda: r + ["ssh"]),
             A("Reboot", lambda: r + ["reboot"], confirm=f"Reboot {name}? Its LAN drops for a minute or two."),
         ]),
