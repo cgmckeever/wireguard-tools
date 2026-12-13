@@ -298,12 +298,12 @@ def test_wifi_on_and_off_mark_the_line_then_sync(store):
 
 
 def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list(capsys):
-    """wifi edit's menu (edit_menu): wifi.conf's networks in order, then the router's own (from
-    wifi-export) joining the list; two columns: what the router has now, and what wifi.conf
-    says (a push makes the router that). Every choice numbered or lettered: a number, then
-    1) enable 2) disable 3) delete 4) new password b) back; a) add (1) a password, 2) open);
-    p) push, s) save only, q) quit. Comments and captive= stay; new networks go after the
-    last. What changes: wifi.conf's, then (a push) the router's."""
+    """wifi edit's menu (edit_menu): wifi.conf is the list, in its order, with two columns:
+    wifi.conf's on/off and the router's now (on, off, - for not there). One only the router has
+    follows, "-" in wifi.conf: a push removes it unless it's kept. A number: 1) turn it on/off
+    2) new password 3) delete b) back (a router-only one: 1) keep it b) back); a) add (1) a
+    password, 2) open); p) push, s) save only, q) quit. Comments and captive= stay; new
+    networks go after the last. What changes: wifi.conf's, then (a push) the router's."""
     from wgt.ctl.applwifi import box_networks, edit_menu
 
     def answers(*said):
@@ -315,31 +315,33 @@ def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list(capsys):
     assert sorted(have) == ["home", "ritz"] and not have["ritz"].off and notes == ["x: no station"]
     have, _ = box_networks("WIFI\t1\t1\thome::12345678\nWIFI\t0\t0\tritz::hotelpass\n")
     text = "# mine\nhome::12345678\ncaptive=off\n!cafe::\n"
-    new, said, end = edit_menu(text, have, answers("2", "1", "3", "3", "zz", "a", "dagobah", "1", "p"),
+    # cafe on; ritz (the router's only) looked at, not kept; nonsense; add dagobah; push
+    new, said, end = edit_menu(text, have, answers("2", "1", "3", "b", "zz", "a", "dagobah", "1", "p"),
                                answers("swamp-planet"), "fruit")
     assert end == "push"
     assert new == "# mine\nhome::12345678\ncaptive=off\ncafe::\ndagobah::swamp-planet\n"
-    assert said == ["wifi.conf: 'cafe': enabled", "wifi.conf: 'ritz': deleted", "wifi.conf: 'dagobah': added, enabled",
-                    "fruit: 'cafe': added, enabled", "fruit: 'dagobah': added, enabled", "fruit: 'ritz': removed"]
-    new, said, end = edit_menu(text, have, answers("s"), answers())
+    assert said == ["wifi.conf: 'cafe': off → on", "wifi.conf: 'dagobah': added, on",
+                    "fruit: 'cafe': added, on", "fruit: 'dagobah': added, on", "fruit: 'ritz': removed"]
+    assert edit_menu(text, have, answers("s"), answers()) == (text, [], "save")
+    new, said, end = edit_menu(text, have, answers("3", "1", "s"), answers())          # ritz kept
     assert end == "save" and new == "# mine\nhome::12345678\ncaptive=off\n!cafe::\n!ritz::hotelpass\n"
-    assert said == ["wifi.conf: 'ritz': added from the box, disabled"]
-    assert edit_menu(text, have, answers("1", "2", "q"), answers()) == (text, [], "quit")
-    new, said, _ = edit_menu(text, {}, answers("1", "4", "2", "1", "b", "s"), answers())
+    assert said == ["wifi.conf: 'ritz': added, off"]
+    assert edit_menu(text, have, answers("1", "1", "q"), answers()) == (text, [], "quit")
+    new, said, _ = edit_menu(text, {}, answers("1", "2", "2", "s"), answers())
     assert new == "# mine\nhome::\ncaptive=off\n!cafe::\n" and said == ["wifi.conf: 'home': new password"]
     assert edit_menu("", {}, answers("a", "x", "1", "s"), answers("short"))[1] == []      # won't do: not added
-    # the router has it on, wifi.conf off: shown as the router has it, the push turns it off
+    # the router has it on, wifi.conf off: both shown, the push turns it off
     have, _ = box_networks("WIFI\t1\t0\tbespin::12345678\n")
     capsys.readouterr()
     new, said, _ = edit_menu("!bespin::12345678\n", have, answers("p"), answers(), "fruit")
     shown = capsys.readouterr().out
-    assert "               fruit    wifi.conf\n  1) bespin      enabled  disabled\n" in shown
-    assert said == ["fruit: 'bespin': enabled → disabled"] and new == "!bespin::12345678\n"
+    assert "                 wifi.conf  router now\n  1) bespin      off        on\n" in shown
+    assert said == ["fruit: 'bespin': on → off"] and new == "!bespin::12345678\n"
 
 
 def test_wifi_edit_push_saves_then_makes_the_box_exactly_the_list(store, monkeypatch):
     """p: changes shown, 1) yes, then wifi.conf written and wifi-sync sent with WIFI_EXACT=1
-    (no takeover question: the router's own are in the list now); s: written, nothing sent;
+    (no takeover question: the list is the whole of it); s: written, nothing sent;
     2) no: nothing; a push with no networks left is refused."""
     import getpass
 
@@ -368,11 +370,11 @@ def test_wifi_edit_push_saves_then_makes_the_box_exactly_the_list(store, monkeyp
     monkeypatch.setattr(applwifi, "have_tty", lambda: True)
     monkeypatch.setattr(getpass, "getpass", answers())
     box = FakeBox()
-    monkeypatch.setattr(applwifi, "tty_line", answers("s", "2"))
+    monkeypatch.setattr(applwifi, "tty_line", answers("2", "1", "s", "2"))     # ritz kept; save; no
     with pytest.raises(Stop):
         applwifi.cmd_wifi(box, ["edit"])
     assert f.read_text() == "home::12345678\n" and box.sent == []
-    monkeypatch.setattr(applwifi, "tty_line", answers("s", "1"))
+    monkeypatch.setattr(applwifi, "tty_line", answers("2", "1", "s", "1"))
     applwifi.cmd_wifi(box, ["edit"])
     assert f.read_text() == "home::12345678\n!ritz::hotelpass\n" and box.sent == []
     monkeypatch.setattr(applwifi, "tty_line", answers("p", "1"))

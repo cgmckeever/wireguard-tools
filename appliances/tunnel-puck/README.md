@@ -193,8 +193,8 @@ with these differences:
 - **Wi-Fi through Travelmate,** from the box's one `wifi.conf`: a station the router
   already has for a listed network is used as it is, Travelmate's own entries for
   anything else are switched off while the list is in charge, and `wifi remove all`
-  puts the router's own as they were (not after a `wifi edit` push: that brings them into
-  `wifi.conf` and deletes the router's entries, notes and all; the rules:
+  puts the router's own as they were (not after a `wifi edit` push: that keeps in
+  `wifi.conf` the ones you chose and deletes the router's entries, notes and all; the rules:
   [Appliances](../README.md#in-the-store)). While the router has stations of its own,
   `wifi add`, `wifi sync` and `wifi on`/`off` ask first.
 - **A page in LuCI,** Services > **Tunnel Puck**: status and on/off switches for the puck
@@ -1153,7 +1153,7 @@ asks):
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
 | `status [--watch\|--alert [<seconds>]]` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs; `--watch`: redrawn every 5 seconds (or `<seconds>`), `--alert`: the same with a bell when a client connects |
 | `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only). `add` puts it first in `wifi.conf` (asks for the password, `--open` for none), then syncs; `on`/`off` take away or add the `!` before its line, then sync; `remove <name>`: off the puck and out of `wifi.conf`, `remove all`: the puck only (the list stays for `wifi sync`); `remove` refuses the uplink, `all` too |
-| `wifi edit` | one numbered list, `wifi.conf` and what the puck has (its own networks join it): enable, disable, delete, a new password, add; then push (saves `wifi.conf` and makes the puck exactly that list; asks first, `TPK_YES` doesn't answer it), save only, or quit |
+| `wifi edit` | `wifi.conf`'s networks, numbered, beside what the puck has now (one only the puck has is removed at a push, unless kept): on/off, a new password, delete, add; then push (saves `wifi.conf` and makes the puck exactly that list; asks first, `TPK_YES` doesn't answer it), save only, or quit |
 | `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
 | `dns [on\|off]` | OpenWrt: **Puck DNS**, for devices using the puck's internet (egress and egress + LAN jumps). **on** (the default): the puck answers their DNS itself (its resolver, dnsmasq, from the network's DNS), so they work on a network that blocks outside DNS (hotels, some guest Wi-Fi); the network then sees which names are looked up, as it would for any device there. **off**: their DNS goes out as the device asked (its config's `DNS`, 1.1.1.1). Kept through reboots; the jumps that are up move at once. LAN-only jumps get the gateway's internet, and DNS, either way. A Pi puck: always off. No argument shows which |
