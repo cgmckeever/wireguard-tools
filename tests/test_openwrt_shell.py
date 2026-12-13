@@ -98,6 +98,16 @@ def test_no_choice_saved_yet_keeps_the_rules_state(tmp_path):
     assert ks(b) == "block=1 bypass=0"
 
 
+def test_use_takes_a_tunnel_name_as_it_is_never_a_pattern(tmp_path):
+    """use 'wg_.*' (the CLI, or LuCI's wrt use *) matched every tunnel, took them all down,
+    and left the LAN with no internet under the kill switch."""
+    b = router_with(tmp_path, tunnels=2, killswitch="1")
+    b.wrt("use", "wg_t1")
+    rc, _, err = b.wrt("use", "wg_.*")
+    assert rc != 0 and "no tunnel wg_.*" in err, err
+    assert (b.file("etc/wrt/active") or "").strip() == "wg_t1"
+
+
 def test_a_split_tunnel_in_use_holds_the_kill_switch_off_and_a_full_one_brings_it_back(tmp_path):
     """The kill switch follows the tunnel in use: a split one (AllowedIPs short of the whole
     internet) holds it off, since the rest is meant to go straight out; a full one, or none
@@ -819,6 +829,21 @@ def test_the_port_is_the_boxs_moved_by_routers_step_and_kept_by_undo(tmp_path):
     assert not (b.root / "usr/local/sbin/owrt-port").exists()
 
 
+def test_the_one_port_isnt_put_back_in_the_lan_while_its_the_uplink(tmp_path):
+    """A one-port box: port lan refused while its port is the uplink (as a two-port box's
+    wan port is), the settings untouched; once Wi-Fi is the uplink, it goes back."""
+    b = port_router(tmp_path)
+    b.router("port", "wan")
+    b.state(route="default via 192.168.1.1 dev eth0\n")
+    rc, _, err = b.router("port", "lan")
+    assert rc != 0 and "the uplink right now" in err, err
+    assert b.get("network.owrt_wan.device") == "eth0"
+    b.state(route="default via 192.168.3.1 dev phy0-sta0\n")
+    rc, _, err = b.router("port", "lan")
+    assert rc == 0, err
+    assert b.get("network.owrt_wan") is None
+
+
 def test_check_says_where_the_port_is(tmp_path):
     b = port_router(tmp_path)
     b.write("etc/openwrt_release", "DISTRIB_RELEASE='25.12.6'\nDISTRIB_TARGET='ramips/mt76x8'\n")
@@ -1035,6 +1060,39 @@ def test_an_ssid_with_a_backslash_that_is_the_uplink_is_kept_and_offered(tmp_pat
     rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse", WIFI_EXACT="1")
     assert rc == 0, err
     assert b.get("wireless.joe.ssid") == "Joe\\Net" and "kept, it's the uplink right now" in err
+
+
+def test_a_network_marked_off_while_its_the_uplink_is_left_on(tmp_path):
+    """wifi off <uplink> (a ! line): its station and entry were made off at once, and the
+    remote box dropped off its only uplink. Left on, said; off at a sync once it isn't."""
+    b = wifi_box(tmp_path, connected_to="Bespin")
+    (b.root / "etc/init.d/travelmate").chmod(0o755)
+    b.uci("set network.wwan=interface")
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse")
+    assert rc == 0, err
+    rc, _, err = wifi(b, "sync", WIFI_LIST="!Bespin::correct-horse")
+    assert rc == 0, err
+    assert "marked off, but it's the router's uplink right now: left on" in err
+    assert {b.get(f"travelmate.owrt_up_1_{r}.enabled") for r in ("radio0", "radio1")} == {"1"}
+    b.state(iwinfo="", route="default via 192.168.1.1 dev eth0\n")          # off it now
+    rc, _, err = wifi(b, "sync", WIFI_LIST="!Bespin::correct-horse")
+    assert rc == 0 and "left on" not in err, err
+    assert {b.get(f"travelmate.owrt_up_1_{r}.enabled") for r in ("radio0", "radio1")} == {"0"}
+
+
+def test_an_exact_sync_deletes_every_one_of_many_router_entries(tmp_path):
+    """The router's own entries go as @uplink[i], highest first: a text sort put [10] below
+    [1], and after the deletes shifted the numbers, [10] and [11] were left behind."""
+    b = wifi_box(tmp_path)
+    (b.root / "etc/init.d/travelmate").chmod(0o755)
+    b.uci("set network.wwan=interface")
+    for i in range(12):
+        b.uci("add travelmate uplink", f"set travelmate.@uplink[{i}].device=radio0",
+              f"set travelmate.@uplink[{i}].ssid=Net{i}", f"set travelmate.@uplink[{i}].enabled=1")
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse", WIFI_EXACT="1")
+    assert rc == 0, err
+    left = [x.get("ssid") for x in b.committed("travelmate") if x["type"] == "uplink" and x["anon"]]
+    assert left == [], left
 
 
 def test_an_exact_sync_leaves_the_box_exactly_the_list(tmp_path):

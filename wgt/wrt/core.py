@@ -139,12 +139,19 @@ def tunnel_names(files: List[str], device: str, have: Optional[Dict[str, str]] =
     tunnel, the one in use say), then by its description, so a new config never renames one."""
     taken: Dict[str, str] = {}
     named: Dict[str, str] = {}
-    for f in sorted(files):
-        fp = fingerprint(f)
-        name = (have or {}).get(f"fp:{fp}", "") if fp else ""
-        name = name or (have or {}).get(description(f), "")
-        if name and name not in taken:
-            taken[name], named[f] = f, name
+    # Every key first, then descriptions: a new config that took a renamed one's old name
+    # (its description) never takes the tunnel the renamed one keeps by its key.
+    for by_key in (True, False):
+        for f in sorted(files):
+            if f in named:
+                continue
+            if by_key:
+                fp = fingerprint(f)
+                name = (have or {}).get(f"fp:{fp}", "") if fp else ""
+            else:
+                name = (have or {}).get(description(f), "")
+            if name and name not in taken:
+                taken[name], named[f] = f, name
     for name in set((have or {}).values()):  # a tunnel going away: its name isn't another's this time
         taken.setdefault(name, "")
     found = []
@@ -180,10 +187,10 @@ def config_problem(text: str) -> str:
     """Why a config can't be a router's tunnel ("" when it can): checked before it's sent,
     so a bad one never replaces a working tunnel (router.sh checks the same, conf_problem)."""
     got: Dict[str, List[str]] = {}
-    for line in text.splitlines():
-        k, eq, v = line.partition("=")
-        if eq and not line.lstrip().startswith("#"):
-            got.setdefault(k.strip(), []).append(v.strip())
+    for line in text.replace("\r", "").splitlines():     # as rules.val and router.sh's val read them
+        m = re.match(r"([A-Za-z]+) *= *(.*)$", line)
+        if m:
+            got.setdefault(m.group(1), []).append(m.group(2).strip())
     one = lambda k: (got.get(k) or [""])[0]  # noqa: E731
     # What reaches uci: the settings, and the header line (the tunnel's description); a comment
     # like "# exit: this server's IP" never does.

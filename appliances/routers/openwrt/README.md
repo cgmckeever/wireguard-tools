@@ -46,8 +46,8 @@ used as is with no terminal).
 Once the router is set up ([Steps](#steps) above), from the repository's top
 (`bin/wrt-ctl <router> …`, or without the name while there's one router):
 
-- **How is it?** `status`: each tunnel with its path (LAN → dengar → Proton Chicago, IL
-  (chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
+- **How is it?** `status`: each tunnel with its path (LAN → dengar → Chicago, IL
+  (Proton, chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
   uplink, the tunnel that's up, the web page (HTTPS or not), and the Wi-Fi uplink as
   Travelmate reports it (the network it's on and its status;
   `net cp` is a captive portal). LuCI's **Services > WireGuard Routing** page shows the same.
@@ -82,7 +82,7 @@ Once the router is set up ([Steps](#steps) above), from the repository's top
     [label](../../../README.md#jumps) is best its provider then its place; a provider's
     own config by its file's name; the config's name when you point at it:
     - LAN → bossk → WARP
-    - LAN → dengar → Proton Chicago, IL (chi-us) → WARP
+    - LAN → dengar → Chicago, IL (Proton, chi-us) → WARP
     - LAN → proton (chicago-US-IL-802)
   - **Start:** on each tunnel that isn't up. It comes up, and the one up goes down; a full
     one turns the kill switch on, a split one holds it off.

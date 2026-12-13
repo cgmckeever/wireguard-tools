@@ -234,6 +234,31 @@ def test_tunnel_names_kept(tmp_path):
     assert kept[str(same)] not in ("wg_proton_ch902", "") and len(kept[str(same)]) <= 15
 
 
+def test_a_renamed_config_keeps_its_tunnel_by_key_over_a_new_one_with_its_old_name(tmp_path):
+    """Keys first, then descriptions: a new config whose header is the renamed one's old,
+    sorting first, took the tunnel (the one in use, rebuilt from another key)."""
+    from wgt.wrt import tunnel_names
+    from wgt.wrt.core import fingerprint
+    key = "PrivateKey = " + "A" * 43 + "=\n"
+    renamed = tmp_path / "dengar.z.r1.conf"
+    renamed.write_text("# wireguard-tools client: z.r1 on dengar\n[Interface]\n" + key)
+    new = tmp_path / "dengar.a.r1.conf"
+    new.write_text("# wireguard-tools client: old.r1 on dengar\n[Interface]\nPrivateKey = " + "B" * 43 + "=\n")
+    have = {f"fp:{fingerprint(str(renamed))}": "wg_dengar_old", "old.r1 on dengar": "wg_dengar_old"}
+    got = {f: n for n, f in tunnel_names([str(new), str(renamed)], "r1", have)}
+    assert got[str(renamed)] == "wg_dengar_old" and got[str(new)] != "wg_dengar_old"
+
+
+def test_a_setting_router_sh_cant_read_is_refused_before_its_sent():
+    """config_problem reads settings as router.sh does (a key at the line's start): an
+    indented PrivateKey passed here, and router.sh stopped the sync part-way."""
+    from wgt.wrt.core import config_problem
+    good = ("[Interface]\nPrivateKey = " + "A" * 43 + "=\nAddress = 10.9.4.2/32\n[Peer]\nPublicKey = "
+            + "C" * 42 + "A=\nAllowedIPs = 0.0.0.0/0\nEndpoint = h:51820\n")
+    assert config_problem(good) == ""
+    assert "PrivateKey" in config_problem(good.replace("PrivateKey =", "  PrivateKey ="))
+
+
 def test_status_says_a_kill_switch_held_off():
     """Set on, but no tunnels: it's held off, and status says why (not a bare "off")."""
     from wgt.wrt import status_text

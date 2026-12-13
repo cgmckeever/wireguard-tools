@@ -70,7 +70,8 @@ fleet/appliances/glmini1/
     never joined: Travelmate's entry for it is off (a Pi: autoconnect off). `wifi off
     <name>` and `wifi on <name>` add or take away the mark in `wifi.conf`, then sync.
     A network whose name starts with `!` can't be listed. One that's the uplink when it's
-    marked off stays connected until that drops.
+    marked off stays connected: a Pi until that drops; an OpenWrt box leaves it on (said)
+    until a sync while it isn't the uplink.
   - **`wifi edit`** shows `wifi.conf`'s networks at the terminal, numbered, in the order
     they're tried: each one enabled or disabled in `wifi.conf`; enabled, disabled or not
     configured on the box now (and connected, for the uplink); and what a sync does there

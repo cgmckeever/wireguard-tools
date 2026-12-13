@@ -157,6 +157,7 @@ def dispatch(args: List[str], repo: str) -> int:
                 rc, text = w.run("status", capture=True)
                 return status_text(text) + (f"\n(router.sh status exit {rc})" if rc else "")
             watch(draw, f"{PROG} {w.name} status", rest[1:])
+            return 0
         if rest:
             die(f"{PROG} {w.name} status [--watch [seconds]]")
         rc, text = w.run("status", capture=True)

@@ -347,3 +347,13 @@ def test_wrt_remove_offers_only_the_configs_wireguard_tools_made(store):
     (c / "nord.conf").write_text("[Interface]\nPrivateKey = K\n")
     keys = [k for k, _ in wrt_menu._configs("r1")()]
     assert sorted(keys) == ["dengar r1", "dengar warp.r1"]
+
+
+def test_a_status_watch_ended_by_ctrl_c_is_a_clean_exit(monkeypatch):
+    """wrt-ctl <router> status --watch: after the watch (Ctrl-C), it went on to the usage
+    check and died with exit 1, the menu's Watch status live included."""
+    import wgt.wrt as wrt
+    monkeypatch.setattr(wrt.WrtCmds, "load", lambda self, name: setattr(self, "name", name))
+    monkeypatch.setattr(wrt, "watch", lambda draw, title, rest: None)
+    assert wrt.dispatch(["r1", "status", "--watch"], "/nonexistent") == 0
+    assert wrt.dispatch(["r1", "status", "--watch", "3"], "/nonexistent") == 0

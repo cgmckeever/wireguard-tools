@@ -368,7 +368,7 @@ wifi_exact() {
         [ -n "$u" ] || continue
         uci -q delete "travelmate.$u" || true; log "Travelmate's own entry for '$n' ($d): gone, the list has it now"
     done <<EOF
-$(trm_theirs | sort -r)
+$(trm_theirs | sort -t'[' -k2,2nr)
 EOF
     for x in $(owrt_wifi_foreign | cut -d' ' -f1); do
         sn=$(uci -q get "wireless.$x.ssid")
@@ -570,7 +570,7 @@ next_entry() {
 owrt_wifi_add() {
     need_trm; need WIFI_SSID
     wifi_base
-    n=$(uplinks | awk -F: -v x="$WIFI_SSID" -v own="${W}_up_" 'substr($0, length($1) + 2) == x {$1 = substr($1, length(own) + 1); sub(/_.*/, "", $1); print $1; exit}')
+    n=$(uplinks | X="$WIFI_SSID" awk -F: -v own="${W}_up_" 'substr($0, length($1) + 2) == ENVIRON["X"] {$1 = substr($1, length(own) + 1); sub(/_.*/, "", $1); print $1; exit}')
     [ -n "$n" ] || n=$(next_entry)
     wifi_entry "$n" "$WIFI_SSID" "$WIFI_PSK"
     WIFI_PSK=""
@@ -604,6 +604,10 @@ owrt_wifi_sync() {
     while IFS= read -r line; do
         [ -n "$line" ] || continue
         off=""; case "$line" in '!'*) off=off line=${line#!} ;; esac
+        # Marked off while it's the uplink right now: left on, or the box would drop off it.
+        if [ -n "$off" ] && [ -n "$(on_now "${line%%::*}")" ] && [ "$(on_now "${line%%::*}")" = "$up" ]; then
+            off=""; log "Wi-Fi '${line%%::*}': marked off, but it's the ${THING}'s uplink right now: left on (plug in ethernet, or join another, and sync again)"
+        fi
         while case "$held" in *" $n "*) true ;; *) false ;; esac; do n=$((n + 1)); done
         wifi_entry "$n" "${line%%::*}" "${line#*::}" $off
         keep="$keep

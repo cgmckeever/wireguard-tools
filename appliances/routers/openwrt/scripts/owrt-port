@@ -138,6 +138,7 @@ case "${1:-}" in
         fi
         if [ ! -f "$SAVED" ]; then say "the port is the LAN's already"; exit 0; fi
         read -r b ports < "$SAVED"
+        ! wan_live "$ports" || { say "the port ($ports) is the uplink right now: get a Wi-Fi uplink first (wifi add), then this again"; exit 1; }
         for p in $ports; do               # back as a list entry, as the router had it
             uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$p" || uci add_list "network.$b.ports=$p"
         done
