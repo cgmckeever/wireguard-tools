@@ -336,7 +336,19 @@ def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list(capsys):
     new, said, _ = edit_menu("!bespin::12345678\n", have, answers("p"), answers(), "fruit")
     shown = capsys.readouterr().out
     assert "                 wifi.conf  router now\n  1) bespin      off        on\n" in shown
+    assert "not saved yet" not in shown and "r) copy fruit's list into wifi.conf" in shown
     assert said == ["fruit: 'bespin': on → off"] and new == "!bespin::12345678\n"
+    # take the router's for one (4), or its whole list (r): marked "*" until saved
+    new, said, _ = edit_menu("!bespin::12345678\n", have, answers("1", "4", "s"), answers(), "fruit")
+    assert new == "bespin::12345678\n" and said == ["wifi.conf: 'bespin': off → on"]
+    have, _ = box_networks("WIFI\t1\t0\tbespin::12345678\nWIFI\t0\t0\tritz::hotelpass\n")
+    capsys.readouterr()
+    new, said, _ = edit_menu("!bespin::12345678\ncafe::\n", have, answers("r", "s"), answers(), "fruit")
+    shown = capsys.readouterr().out
+    assert "  1) bespin      on *       on\n  2) ritz        off *      off\n" in shown
+    assert "* = changed, not saved yet" in shown and "q) quit, unsaved changes lost" in shown
+    assert new == "bespin::12345678\nritz::hotelpass\n".replace("ritz", "!ritz")
+    assert said == ["wifi.conf: 'bespin': off → on", "wifi.conf: 'cafe': deleted", "wifi.conf: 'ritz': added, off"]
 
 
 def test_wifi_edit_push_saves_then_makes_the_box_exactly_the_list(store, monkeypatch):

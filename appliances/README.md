@@ -74,7 +74,9 @@ fleet/appliances/glmini1/
     that `wifi.conf` doesn't (a router's own, saved in LuCI) follow, `-` in `wifi.conf`: a
     push removes them, unless you pick one and keep it (it joins `wifi.conf`, with its
     password, on or off as the box has it). A network's number: turn it on or off, new
-    password, delete; then a) add, p) push, s) save `wifi.conf` only, q) quit. Push saves
+    password, delete, or take the box's setting; then a) add, r) copy the box's whole list
+    into `wifi.conf`, p) save and push, s) save only, q) quit. A change not saved yet is
+    marked `*`. Push saves
     `wifi.conf`, then makes the box exactly that list; the station it's on right now stays
     until it's off it. What changes, in `wifi.conf`
     and then on the box, is shown and confirmed first.

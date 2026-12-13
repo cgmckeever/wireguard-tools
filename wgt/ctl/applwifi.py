@@ -187,9 +187,10 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
     with two columns, wifi.conf's on/off and the box's now (<have>, from wifi-export: on, off,
     - for not there; connected). A network only the box has follows, "-" in wifi.conf: a push
     removes it, unless it's kept (it joins wifi.conf as the box has it). A number: turn it
-    on/off, new password, delete (a box-only one: keep it); a) add, p) push, s) save only, q)
-    quit. The new wifi.conf, what changes (wifi.conf's, then at a push the box's), and how it
-    ended: push, save or quit (quit: <text>)."""
+    on/off, new password, delete, take the box's (a box-only one: keep it); a) add, r) copy the
+    box's list in, p) save and push, s) save, q) quit. A change not saved yet is marked "*".
+    The new wifi.conf, what changes (wifi.conf's, then at a push the box's), and how it ended:
+    push, save or quit (quit: <text>)."""
     lines = text.split("\n")
     conf: List[Net] = []
     for line in lines:
@@ -215,10 +216,12 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
         return (onoff(got.off) if got else "-") + (", connected" if got and got.connected else "")
 
     def mine(n: Net) -> str:
+        """wifi.conf's: on or off, "*" when changed here and not saved yet."""
         if n not in conf:
             return "-"
-        got = have.get(n.name)
-        return onoff(n.off) + (", new password" if got and got.pw != n.pw else "")
+        was = start.get(n.name)
+        pw = ", new password" if was is not None and was.split("::", 1)[1] != n.pw else ""
+        return onoff(n.off) + pw + (" *" if was != n.line() else "")
 
     while True:
         names = {n.name for n in conf}
@@ -233,15 +236,23 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             note = "  (a push removes it)" if n.name not in names else ""
             options.append((str(i), f"{'':<{keys - len(str(i))}}{n.name:<{width}}  {mine(n):<{c1}}  "
                                     f"{router(n):<{c2}}{note}".rstrip()))
-        options += [("a", "add a network"), ("p", f"push: save wifi.conf, then {box} matches it"),
-                    ("s", "save wifi.conf only"), ("q", "quit without saving")]
+        dirty = [n.line() for n in conf] != list(start.values())
+        theirs = [Net(n.name, n.pw, n.off) for n in have.values()]
+        options += [("a", "add a network")]
+        if have and [n.line() for n in theirs] != [n.line() for n in conf]:
+            options += [("r", f"copy {box}'s list into wifi.conf")]
+        options += [("p", f"save, then push wifi.conf to {box}"), ("s", "save"),
+                    ("q", "quit, unsaved changes lost" if dirty else "quit")]
         head = f"{'':<{keys + 4}}{'':<{width}}  {'wifi.conf':<{c1}}  router now"
-        a = choose(ask, f"Wi-Fi for {box}, most preferred first. A push makes {box} match wifi.conf.\n{head}",
-                   options)
+        flag = "  * = changed, not saved yet" if dirty else ""
+        a = choose(ask, f"Wi-Fi for {box}, most preferred first.{flag}\n{head}", options)
         if a == "q":
             return text, [], "quit"
         if a in ("p", "s"):
             break
+        if a == "r":
+            conf[:] = theirs
+            continue
         if a == "a":
             name = ask("network name (blank: back): ").strip()
             if not name:
@@ -262,10 +273,16 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             if b == "1":
                 conf.append(Net(n.name, n.pw, n.off))
             continue
+        got = have.get(n.name)
+        differs = got is not None and (got.off != n.off or got.pw != n.pw)
         b = choose(ask, f"{n.name}: {onoff(n.off)} in wifi.conf",
                    [("1", "turn it off" if not n.off else "turn it on"), ("2", "new password"),
-                    ("3", "delete it from wifi.conf"), ("b", "back")])
-        if b == "1":
+                    ("3", "delete it from wifi.conf")]
+                   + ([("4", f"take {box}'s: {onoff(got.off)}" + (", its password" if got.pw != n.pw else ""))]
+                      if got is not None and differs else []) + [("b", "back")])
+        if b == "4" and got is not None:
+            n.off, n.pw = got.off, got.pw
+        elif b == "1":
             n.off = not n.off
         elif b == "2":
             typed = password(n.name)
