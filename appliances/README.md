@@ -57,8 +57,8 @@ fleet/appliances/glmini1/
     switched off while the list is in charge (how each was is noted in
     `/etc/owrt/`), and `wifi remove all` puts them back. The first time, while the router
     has stations of its own, `wifi sync`, `add` and `on`/`off` name them and ask first
-    (`WRT_YES=1`/`TPK_YES=1`: yes). A `wifi edit` push is different: the router's own
-    networks join `wifi.conf` and its own entries go, notes too, so after one there's
+    (`WRT_YES=1`/`TPK_YES=1`: yes). A `wifi edit` sync is different: the router's own
+    entries go, notes too (the ones you kept are in `wifi.conf` now), so after one there's
     nothing for `wifi remove all` to put back.
   - **Refused:** a list with no networks (an unedited example would take every network
     off the box: `wifi remove all` is how to mean that), and removing the network
@@ -69,17 +69,17 @@ fleet/appliances/glmini1/
     <name>` and `wifi on <name>` add or take away the mark in `wifi.conf`, then sync.
     A network whose name starts with `!` can't be listed. One that's the uplink when it's
     marked off stays connected until that drops.
-  - **`wifi edit`** shows `wifi.conf`'s networks at the terminal, numbered, in two columns:
-    on or off in `wifi.conf`, and on, off or `-` (not there) on the box now. Any the box has
-    that `wifi.conf` doesn't (a router's own, saved in LuCI) follow, `-` in `wifi.conf`: a
-    push removes them, unless you pick one and keep it (it joins `wifi.conf`, with its
-    password, on or off as the box has it). A network's number: turn it on or off, new
-    password, delete, or take the box's setting; then a) add, r) copy the box's whole list
-    into `wifi.conf`, p) save and push, s) save only, q) quit. A change not saved yet is
-    marked `*`. Push saves
-    `wifi.conf`, then makes the box exactly that list; the station it's on right now stays
-    until it's off it. What changes, in `wifi.conf`
-    and then on the box, is shown and confirmed first.
+  - **`wifi edit`** shows `wifi.conf`'s networks at the terminal, numbered, in the order
+    they're tried: each one enabled or disabled in `wifi.conf`; enabled, disabled or not
+    configured on the box now; and what a sync does there (add it, remove it, enable it,
+    disable it, new password; blank when it matches). Any the box has that `wifi.conf`
+    doesn't (a router's own, saved in LuCI) follow as "not listed": a sync removes them,
+    unless you pick one and keep it (it joins `wifi.conf` with its password, as the box has
+    it). A network's number: enable or disable it, remove it, a new password, or use the
+    router's setting; then a) add, r) start over from the box's list, s) sync, q) quit. Sync
+    saves `wifi.conf`, then makes the box exactly that list, in its order; the station it's
+    on right now stays until it's off it. What changes, in `wifi.conf` and then on the box,
+    is shown and confirmed first.
   - **Removing:** `wifi remove <name>` takes the network off the box and its line out of
     `wifi.conf`, so a later sync doesn't bring it back (refused while it's the uplink: then
     neither changes). Deleting it in `wifi edit`, or the line by hand, and syncing does the

@@ -355,8 +355,8 @@ wifi_base() {
     [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # the box's own, not needed now
 }
 
-# wifi_exact (wifi sync with WIFI_EXACT=1, wifi edit's push, after it brought the router's own
-# networks into the list): the router's own Travelmate entries and stations go, so what the
+# wifi_exact (wifi sync with WIFI_EXACT=1, wifi edit's sync, after the person kept any of the
+# router's own networks in the list): the router's own Travelmate entries and stations go, so what the
 # box has is the list, made afresh as the box's own. The station it's on right now stays (the
 # uplink would drop): its network is used through it, as wifi_entry uses a router's own. With
 # nothing of the router's left to put back, the notes of how they were go too.

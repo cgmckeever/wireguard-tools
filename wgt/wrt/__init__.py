@@ -37,7 +37,7 @@ Everyday
   {PROG} <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
 
 Wi-Fi uplink, the networks it connects to (fleet/appliances/<router>/wifi.conf)
-  {PROG} <router> wifi edit           the list: add, enable, disable, delete, then push to the router
+  {PROG} <router> wifi edit           the list: add, enable, disable, remove, then sync to the router
   {PROG} <router> wifi                its saved networks, and the uplink now
   {PROG} <router> wifi sync           push wifi.conf to the router as it is
   {PROG} <router> wifi add <name>     put one first in wifi.conf (asks for the password; --open:
