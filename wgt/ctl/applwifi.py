@@ -117,9 +117,10 @@ def add_network(file: str, name: str, pw: str) -> None:
     write_private(file, "\n".join(lines) + "\n")
 
 
-def mark_network(file: str, name: str, on: bool) -> bool:
+def mark_network(file: str, name: str, on: bool, write: bool = True) -> bool:
     """wifi.conf's line for <name> marked on (no leading !) or off (!: saved on the box, never
-    joined). The file's other lines stay as they are. True when it changed."""
+    joined). The file's other lines stay as they are. True when it changed (<write> False:
+    would change; nothing written, a name not listed still stops)."""
     try:
         with open(file, encoding="utf-8") as f:
             lines = f.read().split("\n")
@@ -134,7 +135,7 @@ def mark_network(file: str, name: str, on: bool) -> bool:
         want = want if on else OFF_MARK + want
         changed = changed or want != lines[i]
         lines[i] = want
-    if changed:
+    if changed and write:
         replace_file(file, "\n".join(lines))
     return changed
 
@@ -420,6 +421,16 @@ def cmd_wifi_edit(box: Box) -> None:
     log(f"{box.box_name()}'s Wi-Fi is {shown(file)}'s list now")
 
 
+def sync_wifi(box: Box, asked: bool = False) -> None:
+    """wifi sync: wifi.conf's list onto the box (<asked>: confirm_takeover already was)."""
+    box.extra["WIFI_LIST"] = wifi_list_or_stop(wifi_list(box), home.appliance_wifi(box.box_name()), prog())
+    box.extra["WIFI_CAPTIVE"] = wifi_captive(home.appliance_wifi(box.box_name()))   # Travelmate's
+    if not asked:
+        confirm_takeover(box)
+    box.must(box.box_step("wifi-sync")[0])
+    box.extra["WIFI_LIST"] = box.extra["WIFI_CAPTIVE"] = ""
+
+
 def cmd_wifi(box: Box, args: List[str]) -> None:
     sub = args[0] if args else "list"
     if sub == "list" and len(args) <= 1:
@@ -431,17 +442,15 @@ def cmd_wifi(box: Box, args: List[str]) -> None:
         if box.dry:
             log(f"[dry-run] would mark '{args[1]}' {sub} in {shown(file)}, then wifi sync")
             return
+        mark_network(file, args[1], sub == "on", write=False)   # a name not listed stops before asking
+        confirm_takeover(box)                 # before wifi.conf changes: a no leaves both as they were
         if mark_network(file, args[1], sub == "on"):
             log(f"{shown(file)}: '{args[1]}' {sub}" + ("" if sub == "on" else " (saved on the box, never joined)"))
         else:
             log(f"'{args[1]}' was {sub} in {shown(file)} already")
-        cmd_wifi(box, ["sync"])
+        sync_wifi(box, asked=True)
     elif sub == "sync" and len(args) == 1:
-        box.extra["WIFI_LIST"] = wifi_list_or_stop(wifi_list(box), home.appliance_wifi(box.box_name()), prog())
-        box.extra["WIFI_CAPTIVE"] = wifi_captive(home.appliance_wifi(box.box_name()))   # Travelmate's
-        confirm_takeover(box)
-        box.must(box.box_step("wifi-sync")[0])
-        box.extra["WIFI_LIST"] = box.extra["WIFI_CAPTIVE"] = ""
+        sync_wifi(box)
     elif sub == "add":
         # Into wifi.conf first (the most preferred), then pushed: the box and the list stay
         # the same, so a later sync doesn't take it off again.
@@ -452,9 +461,11 @@ def cmd_wifi(box: Box, args: List[str]) -> None:
         if box.dry:
             log(f"[dry-run] would put '{names[0]}' first in {shown(file)}, then wifi sync")
             return
-        add_network(file, names[0], wifi_password(names[0], OPEN_FLAG in args))
+        pw = wifi_password(names[0], OPEN_FLAG in args)
+        confirm_takeover(box)                 # before wifi.conf changes: a no leaves both as they were
+        add_network(file, names[0], pw)
         log(f"{shown(file)}: '{names[0]}' first in the list")
-        cmd_wifi(box, ["sync"])
+        sync_wifi(box, asked=True)
     elif sub == "remove" and len(args) == 2:
         # One network: off the box, then out of wifi.conf, so a later sync doesn't bring it
         # back (the box refusing, its uplink right now: the file is left). all: the box only

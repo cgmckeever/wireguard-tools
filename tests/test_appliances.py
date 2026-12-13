@@ -250,6 +250,45 @@ def test_wifi_add_puts_the_network_first_in_wifi_conf_then_pushes_the_list(store
     assert g.read_text() == "# only comments\nx::\n"
 
 
+def test_wifi_add_and_on_off_ask_about_travelmate_before_wifi_conf_changes(store, monkeypatch):
+    """A no to Travelmate's takeover leaves wifi.conf as it was (it used to be written first,
+    and the next sync pushed it unasked); a yes asks once. wifi add --open checks the name."""
+    from wgt.ctl import applwifi
+    from wgt.tpk.core import Stop
+
+    class FakeBox:
+        extra, dry, sent = {}, False, []
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False):
+            self.sent.append(step)
+            return 0, "LuCI-net\n" if step == "wifi-foreign" else ""
+        def box_takes_over(self): return True
+        def must(self, rc): assert rc == 0
+        def example(self, name): return name
+
+    f = store / "fleet" / "appliances" / "b1" / "wifi.conf"
+    put(f, "home::12345678\n")
+    monkeypatch.delenv("WRT_YES", raising=False)
+    monkeypatch.delenv("TPK_YES", raising=False)
+    said = []
+    monkeypatch.setattr(applwifi, "ask_yes", lambda q: said.append(q) or False)
+    for args in (["add", "cafe", "--open"], ["off", "home"]):
+        with pytest.raises(Stop, match="as it was"):
+            applwifi.cmd_wifi(FakeBox(), args)
+        assert f.read_text() == "home::12345678\n", args
+    monkeypatch.setattr(applwifi, "ask_yes", lambda q: said.append(q) or True)
+    said.clear()
+    box = FakeBox()
+    box.sent = []
+    applwifi.cmd_wifi(box, ["add", "cafe", "--open"])
+    assert len(said) == 1 and box.sent == ["wifi-foreign", "wifi-sync"]
+    for bad in ("a::b", "#guest", "!guest"):
+        with pytest.raises(Stop, match="can't be in a list"):
+            applwifi.cmd_wifi(FakeBox(), ["add", bad, "--open"])
+    assert f.read_text() == "cafe::\nhome::12345678\n"
+
+
 def test_a_network_marked_off_is_read_and_sent_as_it_is(tmp_path):
     """wifi.conf: a line starting with ! is a network kept on the box, never joined; its name
     and password are checked as any line's, and it's sent with its mark."""

@@ -289,6 +289,9 @@ def wifi_password(name: str, open_net: bool) -> str:
     taken for an open network: that's said with --open, and then nothing is read. End of
     input with nothing (a closed pipe, < /dev/null, cron) stops."""
     if open_net:
+        problem = network_problem(name, "")   # the name's rules, as a password's are checked below
+        if problem:
+            die(problem)
         return ""
     if sys.stdin.isatty():
         import getpass
