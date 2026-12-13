@@ -53,7 +53,7 @@ def cmd_new(session, args: List[str]) -> None:
                         "it's asked for a shorter one too): ")
     if not home.box_name_ok(name):
         die(f"a box's name is up to 32 of a-z, 0-9 and -, starting with a letter (got: {name})")
-    if is_command(name):
+    if is_command(name) or name in ("help", "list", "menu"):
         die(f"'{name}' is a command word: pick another name")
     f, w = puck_file(name), wifi_file(name)
     if os.path.exists(f):

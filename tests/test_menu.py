@@ -223,3 +223,16 @@ def test_the_first_question_can_quit_and_switching_box_can_go_back(tmp_path, mon
     monkeypatch.setattr(tpk_menu, "tty_line", answers("2", "p", "b", "1", "1", "", "q"))   # p2; switch, back; status
     assert tpk_menu.run(lambda w: ran.append(w) or 0) == 0
     assert ran == [["p2", "status"]]
+
+
+def test_a_box_cant_be_named_menu(tmp_path, monkeypatch, capsys):
+    """`<tool> menu` opens the menu, so a puck or router named menu (or help, list) couldn't be
+    reached: new refuses it."""
+    import wgt.tpk as tpk
+    import wgt.wrt as wrt
+    monkeypatch.setenv("WG_CONFIG_HOME", str(tmp_path / "wg-tunnels"))
+    for name in ("menu", "help", "list"):
+        assert wrt.main(["new", name, "192.168.8.1"]) != 0
+        assert tpk.main(["new", name]) != 0
+    err = capsys.readouterr().err
+    assert "'menu' is one of wrt-ctl's commands" in err and "'menu' is a command word" in err

@@ -160,7 +160,7 @@ def cmd_new(args: List[str], repo: str) -> None:
     name, address = rest[0], (rest[1] if len(rest) > 1 else "<address>")
     if not home.box_name_ok(name):
         die(f"a router's name is its device name: a-z, 0-9 and -, starting with a letter (got: {name})")
-    if name in COMMANDS or name in ("help", "list"):
+    if name in COMMANDS or name in ("help", "list", "menu"):
         die(f"'{name}' is one of {PROG}'s commands: name the router something else")
     d = store(home.router_dir, name)
     f = os.path.join(d, "router.conf")
