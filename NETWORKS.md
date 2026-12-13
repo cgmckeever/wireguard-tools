@@ -9,7 +9,7 @@ aren't the tools': they're listed only where something maps onto them.
 
 | Range | What it is | Where | Set by |
 |---|---|---|---|
-| `WG_SUBNET`, a /24 | a server's clients' tunnel addresses | each server's `wg0`, the server `.1` | `wgt setup`: random in `10.200–255.x.0/24`, or `--subnet` |
+| `WG_SUBNET` (a /24 unless `--subnet` sets /16–/30) | a server's clients' tunnel addresses | each server's `wg0`, the server `.1` | `wgt setup`: random in `10.200–255.x.0/24`, or `--subnet` |
 | `WG_SUBNET6`, a /64 | the same for IPv6 | each server's `wg0` | `wgt setup`: random in `fd00::/8`, or `--subnet6` |
 | `10.9.0.0/16`, a /24 per server: `10.9.S.0/24` | the devices' static addresses: server S's device network, one number per device, the same on every server | server S's `wg0` too, the server `10.9.S.1` | wgt (`DEVICE_NETS`; S is the server's number, `SERVER_NUMBER`) |
 | `10.98.n.0/28` | a tunnel-puck link's jumps (the reverse tunnels `wgt` reaches the puck through) | the gateway and the puck | tunnel-puck (`ids.sh`: `JUMP_NET`) |
@@ -95,6 +95,7 @@ replies to its jumps back over them, ahead of wrt's.
   tunnel-puck's ranges, a puck's `JUMP_PUCKLAN_MAP`, or the box's uplink network.
 - `wgt jump routes` refuses routes that overlap the server's own subnet or the
   devices' networks (`10.9.0.0/16`).
-- tunnel-puck refuses a `JUMP_PUCKLAN_MAP` in `10.9.0.0/16`.
+- tunnel-puck refuses a `JUMP_PUCKLAN_MAP` anywhere in the ranges above, or outside the
+  private ranges.
 - A new range goes here first, and in the code that owns it (wgt's `const.py`,
   tunnel-puck's `ids.sh`), with a check that keeps it clear of the others.

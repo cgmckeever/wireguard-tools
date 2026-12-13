@@ -10,7 +10,7 @@ keeping it clear of the others.
 
 ```
 wgt/                      the package (Python 3.8+, standard library only)
-  cli.py                  wgt: usage, dispatch, log, the hidden `debug` render
+  cli.py                  wgt: usage, dispatch, log, history, the hidden `debug` render
   ctx.py                  the command line (Args) and what every command gets (Ctx)
   ctl/                    wgt-ctl, from your own machine: main and per-server dispatch (__init__.py),
                           ~/wg-tunnels' layout (home.py, and its one-time move to fleet/appliances/: migrate_appliances),
@@ -50,7 +50,8 @@ wgt/                      the package (Python 3.8+, standard library only)
   const.py, errors.py     paths (Paths, one helper per file) and constants; WgtError
   config.py               settings: flag > env > saved > default, validation
   store.py                the server files: state, clients.db, exits.db (jumps), exits.routes, devices.db, disabled,
-                          backup record; config names
+                          clients.resend, clients.handshakes, clients.disabled-all, backup record; config
+                          names; jump labels (split_label, jump_display)
   net.py, host.py         address maths; host facts and preflight
   rules.py                routing, NAT and firewall lines (wg0 PostUp/PostDown, WARP, jumps, static addresses)
   render.py               wg0.conf, warp.conf, px/wx, client configs, templates
@@ -93,8 +94,10 @@ test.sh, pyproject.toml   tests and lint (sets up .venv on first use); lint sett
 User-facing, a second hop is a **jump** (`wgt jump`, `--exit <code>`); the
 code still says exit (`exits.py`, `store.Exit`, `exits.db`), and files and
 interfaces keep their names (`exits/<code>.proton.conf`, `px-`/`wx-<code>`),
-so running servers need no migration. Nothing in the code is Proton-specific:
-any single-peer WireGuard config with an IPv4 address is a jump.
+so running servers need no migration. Nothing in the routing is Proton-specific:
+any single-peer WireGuard config with an IPv4 address is a jump. Only the provider
+guess (`render.detect_provider`, and `store.KNOWN_PROVIDERS` for labels from before
+providers) knows Proton's and nord.sh's files.
 
 A **client** is a device; each of its **configs** is one clients.db entry
 (one peer, key and address) named `[warp.][<jump>.]<device>`

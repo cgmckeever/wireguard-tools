@@ -78,8 +78,8 @@ WGT_SERVER="dengar"
 # name, shortened to fit (grandma: grandm, LAN jumps gran-a, gran-l); tpk-ctl config shows
 # them. A code the gateway already uses for something else is refused. The same
 # code can be used on each gateway: codes are per server.
-JUMP_CODE=""                        # the puck's jump on the gateway; empty: the puck's name (6 at most)
-JUMP_LABEL=""                       # a label for it, e.g. "Friend's house"; empty: the puck's name
+JUMP_CODE=""                        # the puck's jump on the gateway; empty: PUCK_NAME, else the box's name (6 at most)
+JUMP_LABEL=""                       # a label for it (the place), e.g. "Friend's house", shown as "Friend's house (puck)"; empty: PUCK_NAME, else the box's name
 JUMP_LAN=""                         # yes: a jump with the internet and the friend's LAN (2.3: client <device> --egress --lan), its code the jump's with -a (mom: mom-a)
 JUMP_LAN_CODE=""                    # or name that jump yourself (this also turns it on)
 JUMP_LAN_LABEL=""                   # empty: the jump's label with ", egress + LAN"

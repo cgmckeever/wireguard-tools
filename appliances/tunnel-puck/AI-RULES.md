@@ -24,7 +24,8 @@ before running anything.
 - **Name the puck** on every command (`bin/tpk-ctl home all`) once
   there's more than one, and the gateway too (`home.dengar`) once a puck serves
   more than one: with no terminal, `tpk-ctl` can't ask.
-- **Dry run first:** `TPK_DRY_RUN=1 bin/tpk-ctl all`.
+- **Dry run first:** `TPK_DRY_RUN=1 bin/tpk-ctl all`, once the puck serves a gateway (before
+  that, `TPK_DRY_RUN=1 bin/tpk-ctl <puck> gateway add <gateway>` after its settings file exists).
 - **Secrets stay put.** Never print a `*.key` file, a `PrivateKey` line, a jump
   file, the Cloudflare token or a Wi-Fi password. The scripts never do.
 - **A FAIL means stop.** Report the command, its output and the matching

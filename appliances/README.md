@@ -25,11 +25,11 @@ From the repository's top, by role (each tool's README has more):
 - **Its Wi-Fi, either role:** edit `wifi.conf` (what it joins) or `ap.conf` (what it
   broadcasts, OpenWrt) below, then `wifi sync` or `ap sync` with either tool.
 - **What's on it:** `check` with either tool (reads only), which also notes the box in
-  its README here.
+  the box's `README.md` in the store (below).
 
 ## In the Store
 
-Each box has one folder in `~/wg-tunnels/fleet/appliances/` (`$WG_CONFIG_HOME`),
+Each box has one folder in `~/wg-tunnels/fleet/appliances/` (`$WG_CONFIG_HOME/fleet/appliances/` when set),
 named for it, and a folder in it for each role it has:
 
 ```

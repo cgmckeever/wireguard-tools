@@ -30,11 +30,12 @@ From the checkout's top folder:
 ```sh
 bin/wrt-ctl new fruitsalad-tm 10.20.30.1       # settings: fleet/appliances/fruitsalad-tm/router/router.conf
 bin/wrt-ctl fruitsalad-tm check                # reads only: what's there, and anything that clashes
-bin/wrt-ctl fruitsalad-tm init                 # hostname (its folder's name), packages; the network restarts once for WireGuard
+bin/wrt-ctl fruitsalad-tm init                 # hostname (its folder's name), packages, HTTPS off unless router.conf says on;
+                                               # the network restarts once for WireGuard: wait ~30 s before the next step
 bin/wrt-ctl fruitsalad-tm add dengar --exit chi-us   # two configs on dengar, WARP off and on (--warp on: one); it syncs:
                                                # the device's configs become its tunnels (sync again after a server changes them)
 bin/wrt-ctl fruitsalad-tm use wg_dengar_wpchi  # the LAN goes out through it
-bin/wrt-ctl fruitsalad-tm killswitch on        # and only through a tunnel
+bin/wrt-ctl fruitsalad-tm killswitch           # on now: use of a full tunnel turns it on (killswitch off: not required)
 ```
 
 The router's name is its device name in the store. With only one router set up,
@@ -50,7 +51,8 @@ Once the router is set up ([Steps](#steps) above), from the repository's top
   (Proton, chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
   uplink, the tunnel that's up, the web page (HTTPS or not), and the Wi-Fi uplink as
   Travelmate reports it (the network it's on and its status;
-  `net cp` is a captive portal). LuCI's **Services > WireGuard Routing** page shows the same.
+  `net cp` is a captive portal). LuCI's **Services > WireGuard Routing** page shows the tunnels, the kill switch, the
+  ethernet port (with its button), the uplink and the Wi-Fi uplink.
 - **Switch tunnels:** `use <tunnel>`, or `use none`. On that page it's **Start** on a tunnel
   (`use <tunnel>`) and **Stop** on the one that's up (`use none`; how that differs from
   Startup's Stop: [In LuCI](#in-luci)). Do it here or there, not under Network > Interfaces.
@@ -74,13 +76,13 @@ Once the router is set up ([Steps](#steps) above), from the repository's top
 
 ## In LuCI
 
-- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch, the uplink, and
-  the Wi-Fi uplink Travelmate reports (Services > Tunnel Puck shows the same two).
+- **Services > WireGuard Routing:** one row per tunnel, plus the kill switch, the ethernet
+  port (and its button), the uplink, and the Wi-Fi uplink Travelmate reports (Services > Tunnel Puck shows the same two).
   - **Each tunnel's row:** its path, state, last handshake and traffic (received, sent,
     how long it's been up, its address, as Network > Interfaces shows them).
-  - **The path:** the server, its jump by its label and code, WARP, so a jump's
-    [label](../../../README.md#jumps) is best its provider then its place; a provider's
-    own config by its file's name; the config's name when you point at it:
+  - **The path:** the server; its jump as its place, with the provider and code in
+    brackets ([label](../../../README.md#jumps)); WARP. A provider's own config shows by
+    its file's name, and the config's full name shows when you point at the path:
     - LAN → bossk → WARP
     - LAN → dengar → Chicago, IL (Proton, chi-us) → WARP
     - LAN → proton (chicago-US-IL-802)
@@ -165,6 +167,11 @@ LAN device ──▶ router br-lan ──[rule: from the LAN, table 2600]──�
 - **The device networks.** A config's `# device-network:` line (wgt's static
   addresses on its server, `10.9.S.0/24`) lets ssh and ping reach the router through
   its tunnel; with configs from several servers, each one's network is let in.
+- **Reaching the router through its tunnel** (router.conf's `SSH` at a `10.9.S` address)?
+  Anything that takes that tunnel down cuts you off until someone on its LAN starts one:
+  `use none` or the page's Stop (it stays down after a reboot), `use` of another server's
+  tunnel, `undo`, `sync --allow-empty`, or removing the tunnel in use. Use Startup's Stop
+  instead (a reboot brings it back), or keep a LAN or Wi-Fi way in.
 
 ## Split Tunnels
 
@@ -272,9 +279,10 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
   kill switch is off). The router's other traffic (its clock, packages) always uses the
   uplink.
 - **One ethernet port:** it starts in the LAN bridge; `port wan` makes it the uplink (a
-  hotel's wired jack, say), `port lan` puts it back.
+  hotel's wired jack, say), `port lan` puts it back: refused while that port is the
+  uplink (its route comes ahead of Wi-Fi's, so unplug its cable first).
 - **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
-  config's tunnel would take (`sync` refuses it; `check` says CLASH), and set any other
+  config's tunnel would take (`sync` refuses it; `check` says CLASH if it takes the default route, else INFO), and set any other
   that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down
   anyway); keep a copy
   first: `sysupgrade -b` on the router makes an archive of every setting; keep it
@@ -311,7 +319,7 @@ first. Piped or in a script, nothing changes.
 | Command | Does |
 |---|---|
 | `new <router> [<address>] [--wifi]` | its settings, `fleet/appliances/<router>/router/router.conf` (and `wifi.conf`) |
-| `config` | the settings, and the tunnels the device's configs make |
+| `config` | the settings, and the tunnels the device's configs would make on a first sync (a router keeps the names it has: `status`, or `use` with no tunnel, shows those) |
 | `check` | reads only, on the router: release, fw4, the clock, flash, packages, netifd's WireGuard, the LAN and wan zones, other WireGuard interfaces (a clash if one takes the default route under a `wg_` name; `sync` never replaces one that isn't wrt's), Wi-Fi; then notes what it found in the box's `README.md` block |
 | `settings` | the box's own settings from `router.conf` ([The Box's Own Settings](#the-boxs-own-settings)), only those; `init` sets them too |
 | `log [fetch\|tail]` | `fetch` (the default): the box's log (the one kept on flash, its older half first; else the one in memory) into `fleet/appliances/<router>/log/<router>.<YYYYmmdd-HHMMSS>.log`, mode 600, the newest `LOG_KEEP` kept; `tail`: follow it live (`logread -f`) until Ctrl-C |
@@ -322,11 +330,11 @@ first. Piped or in a script, nothing changes.
 | `use [<tunnel>\|none]` | (no tunnel given, at a terminal: asks, from the router's own tunnels) the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
 | `status [--watch [<seconds>]]` | the tunnels, the one in use, the kill switch, the uplink, the tunnel that's up, the web page, the Wi-Fi uplink Travelmate reports; `--watch`: redrawn every 5 seconds (or `<seconds>`) until Ctrl-C |
-| `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>`, `wifi edit`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` puts it first in `wifi.conf` (asking for the password, or reading one line of stdin; an open network takes `--open`), then syncs. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `on`/`off` take away or add a `!` before its line (off: saved, never joined), then sync; `edit` shows `wifi.conf`'s networks, numbered, beside what the router has now and what a sync does there (one only the router has is removed, unless you keep it); its sync saves `wifi.conf` and makes the router exactly that list: the router's own entries and stations go (stations are shown as networks to keep; entries with no station are named before it asks), the station it's on right now stays until it's off it, and `wifi remove all` has nothing left to put back. It needs a terminal. `remove <name>` takes it off the router and out of `wifi.conf`; `remove all`, the router only (the list stays for `sync`). `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too). While the router has Wi-Fi stations of its own (until a `wifi edit` sync removes them), `sync`, `add` and `on`/`off` name them and ask first, each time (`WRT_YES=1`: yes) |
+| `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>`, `wifi edit`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` puts it first in `wifi.conf` (asking for the password, or reading one line of stdin; an open network takes `--open`), then syncs. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `on`/`off` take away or add a `!` before its line (off: saved, never joined), then sync (off on the uplink right now: left on, said, until a sync while it isn't); `edit` shows `wifi.conf`'s networks, numbered, beside what the router has now and what a sync does there (one only the router has is removed, unless you keep it); its sync saves `wifi.conf` and makes the router exactly that list: the router's own entries and stations go (stations are shown as networks to keep; entries with no station are named before it asks), the station it's on right now stays until it's off it, and `wifi remove all` has nothing left to put back. It needs a terminal. `remove <name>` takes it off the router and out of `wifi.conf`; `remove all`, the router only (the list stays for `sync`). `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too). While the router has Wi-Fi stations of its own (until a `wifi edit` sync removes them), `sync`, `add` and `on`/`off` name them and ask first, each time (`WRT_YES=1`: yes) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
-| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`) wrt changes only when asked (`lan` is the other; `init` also sets the hostname, each time); no argument shows which it is |
+| `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`), changed by `https`, and at `init`/`settings` as router.conf's `HTTPS` says (default off: a stock router's HTTPS goes at the first `init`); no argument shows which it is |
 | `lan [<address>/<bits>]` | the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`router.conf`'s `SSH`, and `puck.conf`'s `SSH_LAN` on a box that's a puck too); one naming it by hostname is left. So does ssh's key for it (`~/.ssh/known_hosts`: the key known at the old address, known at the new one too; a different key already there is left, with a warning). tunnel-puck's `lan` is the same |
-| `port [wan\|lan]` | the box's ethernet port (tunnel-puck's `port` is the same): one port, in the LAN or the uplink (`wan` asks first: a session over that cable ends); two, the wan port the uplink or a second LAN port; no argument: which it is. The page has the button, and System > Startup `owrt-port` (Start: the uplink, Stop: the LAN) |
+| `port [wan\|lan]` | the box's ethernet port (tunnel-puck's `port` is the same): one port, in the LAN or the uplink (`wan` asks first: a session over that cable ends); two, the wan port the uplink or a second LAN port; no argument: which it is. `lan` is refused while that port carries the uplink (unplug its cable first; a two-port router needs a Wi-Fi uplink).  The page has the button, and System > Startup `owrt-port` (Start: the uplink, Stop: the LAN) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | asks first, then takes off its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi, the port as it's set, the hostname and the settings stay |
 
@@ -343,7 +351,11 @@ Only what's its own, by name: its tunnels (interfaces `wg_*` whose peer it
 described, `wrt: …`, so a `wg_` interface made by hand is never taken for one), uci
 sections named `wr_*`, `/etc/wrt`, the box's Wi-Fi (`owrt_*` and `/etc/owrt/`, shared
 with tunnel-puck), and its Wi-Fi uplink's entry in the wan zone; and the box's hostname, at `init`,
-and its own settings that `router.conf` names, at `init` and `settings`. Starting a tunnel (the
+and its own settings that `router.conf` names, at `init` and `settings`. The router's own
+Wi-Fi settings change too: Travelmate's global switches, its own entries and stations
+(off while the list is in charge; a `wifi edit` sync deletes them), its own access points
+with a listed name (on/off only, how they were noted in `/etc/owrt/aps-was`), and at a
+first Wi-Fi with no uplink, a radio turned on and open access points off. Starting a tunnel (the
 page's Start, or `use`) also takes down,
 for now, another WireGuard interface that takes the default route
 ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)).
@@ -359,6 +371,7 @@ for now, another WireGuard interface that takes the default route
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |
+| uci `wireless.owrt_ap_*`, `/etc/owrt/aps-was` | `ap sync`, `ap use` | the box's access points, and how the router's own of the same name were (on/off) |
 | uci `network.owrt_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
 | `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port` | `sync` (tunnel-puck's `link` too) | the box's port helper and its Startup switch; `undo` leaves them while the port is moved, or the other tool is there |
 | uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
@@ -375,8 +388,8 @@ Every uplink is in the router's **wan zone**: the router's own, and any network 
 makes for one (the box's Wi-Fi uplink `owrt_wwan`, its port `owrt_wan`), as Travelmate
 puts its own. So whatever forwards to wan (a puck's jumps, wrt's way out) reaches the
 uplink in use, and a puck and a wrt router can share a box. Adding that entry, and
-taking it out again, is one of two changes the tools make to a section that isn't theirs; the other is
-`init` setting the box's hostname (`system.@system[0].hostname`) to its folder's name, each time.
+taking it out again, is one of the changes the tools make to sections that aren't theirs
+(the others are above: the hostname, the box's own settings, the router's own Wi-Fi).
 An older install's own uplink zone (`wr_up`, `tpk_up`) is moved into wan.
 
 `scripts/openwrt-lib.sh` is what OpenWrt targets share, streamed ahead of each

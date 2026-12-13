@@ -311,7 +311,7 @@ newest in `/etc/wireguard/clients.handshakes`; `never` means no handshake since
 that file began.
 
 `list` shows each config's EXIT (`host:Atlanta`, the server's
-[location](docs/reference.md#settings), or `jump:Paris, France`) and WARP (on/off). In a
+[location](docs/reference.md#settings), or `jump:Paris, France (Proton)`) and WARP (on/off). In a
 terminal it then asks for a config number and shows its actions as a numbered
 menu (show, QR, share, rotate, disable/enable, rename, remove). It runs the one
 you choose and exits; Enter at either prompt exits without doing anything. With
@@ -403,7 +403,8 @@ your servers its own.
   and every config's `# device-network:` line is rewritten. The configs keep their
   keys and addresses, but re-send them (`wgt client share`, `show --qr`, or
   `wgt-ctl SERVER sync`) so devices and routers learn the new network: `wgt test`
-  and `wgt summary` list the ones still to re-send. Setup never changes a number.
+  and `wgt summary` list the ones still to re-send (handed one out another way, such
+  as scp? `wgt client sent <config>` takes it off the list). Setup never changes a number.
 - **No number:** the server works as before, but with no static addresses (no
   `10.9.S.1`, nothing forwarded by device number). Groups still apply. `wgt test`
   warns, naming how to give it one.
@@ -808,6 +809,7 @@ and nothing in your clone:
       ap.conf      OpenWrt: the Wi-Fi it broadcasts (its access points)
       puck/        tunnel-puck's settings: it's a puck (puck.conf, gateways/)
       router/      wrt-ctl's settings: it routes its LAN through WireGuard (router.conf, backups/)
+      log/         wrt-ctl log: its log as fetched, the newest LOG_KEEP (10)
     device-list.json each device's static number, across servers
     server-list.json each server's number (its device network), never given twice
 ```
@@ -835,9 +837,11 @@ to setup. The server is added to the list only once setup finishes; if it
 stops part-way, fix the cause and run the same `init` again. A server where setup
 already finished is adopted under its saved name instead.
 
-Its subnet question offers the next free subnet in order (`10.200.200.0/24`,
-`10.200.201.0/24`, ...) that none of your other servers uses, instead of a random
-one, so your servers' subnets don't overlap as long as all of them are reachable.
+When you already have servers, its subnet question offers the next free subnet in
+order (`10.200.200.0/24`, `10.200.201.0/24`, ...) that none of the reachable ones
+uses, so your servers' subnets don't overlap as long as all of them are reachable.
+Your first server (or one added while none answers) gets a random one, as `wgt setup`
+alone does.
 
 ### Commands
 
@@ -995,8 +999,10 @@ jump files are still in it (those stay), and leaves its client configs in
 **Client configs follow the server.** `wgt-ctl` copies a server's client configs
 into `devices/<device>/config/` after any command through it that can change them:
 `client add`, `rotate`, `rename` and `remove`; the `client` list and its action
-menu; `device rename` (on one server or `all`); `jump add` and `jump-add` (a
-jump's label is in its configs); `jump routes <code> <cidrs>` (their `# exit:` line);
+menu; `device rename` (on one server or `all`); `jump add`, `jump label` and
+`jump-add` (a jump's place and provider are in its configs); `jump routes <code>
+<cidrs>` (their `# exit:` line); `jump remove` (on a server from before providers,
+the first jump command rewrites every jump's `# exit:` line);
 `number` (their `# device-network:` line); and `setup`, `restore`, `init` and `move`, which
 rewrite every config. `wgt-ctl <server> sync` (or `all sync`) does it on demand:
 after a copy that failed or was interrupted, or after `wgt setup` run on the server

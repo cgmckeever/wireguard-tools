@@ -40,7 +40,7 @@ Gateways (the servers whose clients go out through the puck)
   tpk-ctl <puck>.<gateway> mode [--egress [--lan]] [<interface>]   what its clients reach: the
                                         internet only, or the friend's LAN too; no flags: show it
   tpk-ctl <puck>.<gateway> link         redo the link (keys exchanged for you)
-  tpk-ctl <puck>.<gateway> exit         redo the way out (the puck's DNS, or the jumps)
+  tpk-ctl <puck>.<gateway> exit         redo the way out (the puck's DNS, or the jumps; relabels a jump whose label changed)
   tpk-ctl <puck> all                    redo everything: each gateway's link and exit, Wi-Fi, test
 
 The puck
