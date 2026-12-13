@@ -36,7 +36,7 @@ Everyday
   {PROG} <router> use <tunnel>        send the LAN through that tunnel (none: no tunnel)
   {PROG} <router> killswitch on|off   on: the LAN only gets out through a tunnel; no word: which it is
 
-Wi-Fi it joins (fleet/appliances/<router>/wifi.conf)
+Wi-Fi uplink, the networks it connects to (fleet/appliances/<router>/wifi.conf)
   {PROG} <router> wifi edit           the list: add, enable, disable, delete, then push to the router
   {PROG} <router> wifi                its saved networks, and the uplink now
   {PROG} <router> wifi sync           push wifi.conf to the router as it is
@@ -46,7 +46,7 @@ Wi-Fi it joins (fleet/appliances/<router>/wifi.conf)
   {PROG} <router> wifi remove <name>  off the router and out of wifi.conf (all: the router goes to
                                     ethernet only; wifi.conf keeps the list)
 
-Wi-Fi it broadcasts (fleet/appliances/<router>/ap.conf)
+Wi-Fi hotspot, the network your devices join (fleet/appliances/<router>/ap.conf)
   {PROG} <router> ap                  its access points
   {PROG} <router> ap sync             push ap.conf to the router
   {PROG} <router> ap use <name>       switch to another of them

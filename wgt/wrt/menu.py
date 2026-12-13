@@ -15,7 +15,7 @@ from .core import PROG, device_configs, routers, store, tunnel_names
 def _tunnels(name: str) -> Callable[[], List[Tuple[str, str]]]:
     def found() -> List[Tuple[str, str]]:
         return [(t, f"{t}  ({os.path.basename(f)})") for t, f in tunnel_names(device_configs(name), name)] + [
-            ("none", "none: no tunnel (the kill switch decides whether the LAN gets out)")]
+            ("none", "none")]
     return found
 
 
@@ -42,59 +42,56 @@ def sections(name: str) -> List[menu.Section]:
     A, P = menu.Action, menu.Pick
     r = [name]
     return [
-        ("Everyday — status, use a tunnel, kill switch", [
-            A("Status: the tunnels, the one in use, the kill switch, the uplink", lambda: r + ["status"]),
-            A("Watch the status live (Ctrl-C stops)", lambda: r + ["status", "--watch"]),
-            A("Use a tunnel (the LAN goes out through it)", lambda t: r + ["use", t],
+        ("Everyday — status, switch tunnel, kill switch", [
+            A("Show status", lambda: r + ["status"]),
+            A("Watch status live (Ctrl-C to stop)", lambda: r + ["status", "--watch"]),
+            A("Switch tunnel", lambda t: r + ["use", t],
               [P("Which tunnel?", _tunnels(name))]),
-            A("Kill switch", lambda v: r + ["killswitch"] + ([v] if v else []),
-              [P("Kill switch:", _of("on", "on: the LAN only gets out through a tunnel",
-                                     "off", "off: the LAN gets out without one too",
-                                     "", "show which it is"))]),
+            A("Kill switch on or off", lambda v: r + ["killswitch"] + ([v] if v else []),
+              [P("Kill switch", _of("on", "on (internet only through a tunnel)", "off", "off", "", "show it"))]),
         ]),
-        ("Wi-Fi it joins — the networks it uses for internet", [
-            A("Edit the list: add, enable, disable, delete, then push to the router", lambda: r + ["wifi", "edit"]),
-            A("Show its saved networks and the uplink now", lambda: r + ["wifi", "list"]),
-            A("Push wifi.conf to the router as it is", lambda: r + ["wifi", "sync"]),
+        ("Wi-Fi uplink — networks it connects to for internet", [
+            A("Edit networks", lambda: r + ["wifi", "edit"]),
+            A("Show networks", lambda: r + ["wifi", "list"]),
+            A("Push wifi.conf", lambda: r + ["wifi", "sync"]),
         ]),
-        ("Wi-Fi it broadcasts — its own network, for your devices", [
-            A("Show its access points", lambda: r + ["ap", "list"]),
-            A("Push ap.conf to the router", lambda: r + ["ap", "sync"]),
-            A("Switch to another of its access points", lambda n: r + ["ap", "use", n],
-              [P("The access point's name (as ap.conf has it)")]),
+        ("Wi-Fi hotspot — the network your devices join", [
+            A("Show hotspots", lambda: r + ["ap", "list"]),
+            A("Push ap.conf", lambda: r + ["ap", "sync"]),
+            A("Switch hotspot", lambda n: r + ["ap", "use", n],
+              [P("Hotspot name, as in ap.conf")]),
         ]),
-        ("Tunnels — add, remove, show its WireGuard tunnels", [
-            A("Show its tunnels: which of the device's configs makes each", lambda: r + ["config"]),
-            A("Add a tunnel: a new config for it on a server", lambda s: r + ["add", s],
-              [P("On which server?", _servers)]),
-            A("Remove a tunnel: its config on the server", lambda c: r + ["remove"] + c.split(" ", 1),
+        ("Tunnels — show, add, remove, sync", [
+            A("Show tunnels", lambda: r + ["config"]),
+            A("Add a tunnel", lambda s: r + ["add", s],
+              [P("Which server?", _servers)]),
+            A("Remove a tunnel", lambda c: r + ["remove"] + c.split(" ", 1),
               [P("Which config?", _configs(name))]),
-            A("Sync: the router's tunnels become the device's configs", lambda: r + ["sync"]),
+            A("Sync tunnels from wg-tunnels", lambda: r + ["sync"]),
         ]),
-        ("The router — check, log, settings, HTTPS, port, LAN, shell, reboot", [
-            A("Check it (reads only): what's there, what would clash", lambda: r + ["check"]),
-            A("Fetch its log into wg-tunnels", lambda: r + ["log"]),
-            A("Follow its log live (Ctrl-C stops)", lambda: r + ["log", "tail"]),
-            A("Apply router.conf's settings (web page, scanning, watchdog, log)", lambda: r + ["settings"]),
-            A("Web page over HTTPS", lambda v: r + ["https"] + ([v] if v else []),
-              [P("HTTPS:", _of("off", "off: plain HTTP only (quicker on a small box)",
-                               "on", "on: HTTPS, plain HTTP sent there", "", "show which it is"))]),
-            A("Ethernet port", lambda v: r + ["port"] + ([v] if v else []),
-              [P("The ethernet port:", _of("", "show what it is", "lan", "the LAN",
-                                           "wan", "the uplink (a session over that cable ends)"))]),
-            A("Show its LAN address", lambda: r + ["lan"]),
-            A("Change its LAN address (asks first)", lambda a: r + ["lan", a],
-              [P("The new address and size, like 192.168.8.1/24")]),
-            A("A shell on it (exit to come back)", lambda: r + ["ssh"]),
-            A("Reboot it", lambda: r + ["reboot"], confirm=f"Reboot {name}? Its LAN drops for a minute or two."),
+        ("The router — check, log, settings, network, shell, reboot", [
+            A("Check (changes nothing)", lambda: r + ["check"]),
+            A("Fetch log", lambda: r + ["log"]),
+            A("Follow log live (Ctrl-C to stop)", lambda: r + ["log", "tail"]),
+            A("Apply router.conf", lambda: r + ["settings"]),
+            A("HTTPS on or off", lambda v: r + ["https"] + ([v] if v else []),
+              [P("HTTPS", _of("on", "on", "off", "off (plain HTTP, faster)", "", "show it"))]),
+            A("Ethernet port: LAN or uplink", lambda v: r + ["port"] + ([v] if v else []),
+              [P("Ethernet port", _of("lan", "LAN", "wan", "uplink (drops a connection over that cable)",
+                                       "", "show it"))]),
+            A("Show LAN address", lambda: r + ["lan"]),
+            A("Change LAN address", lambda a: r + ["lan", a],
+              [P("New address, like 192.168.8.1/24")]),
+            A("Open a shell (exit to come back)", lambda: r + ["ssh"]),
+            A("Reboot", lambda: r + ["reboot"], confirm=f"Reboot {name}? Its LAN drops for a minute or two."),
         ]),
-        ("Set up, take down — first setup, undo, add another router", [
-            A("Set it up: hostname, packages, router.conf's settings", lambda: r + ["init"]),
-            A("Take wrt off it (tunnels, kill switch, page; the settings stay)", lambda: r + ["undo"]),
-            A("Add another router: a settings file to fill in", lambda n, a, w: ["new", n, a] + w.split(),
-              [P("The new router's name (its device name, like travel-1)"),
-               P("Its LAN address, like 192.168.8.1"),
-               P("A Wi-Fi list for it too?", _of("--wifi", "yes: a wifi.conf to fill in", "", "no"))]),
+        ("Set up, take down — set up, remove, add a router", [
+            A("Set up this router", lambda: r + ["init"]),
+            A("Remove wrt from this router (settings stay)", lambda: r + ["undo"]),
+            A("Add another router", lambda n, a, w: ["new", n, a] + w.split(),
+              [P("Name, like travel-1"),
+               P("LAN address, like 192.168.8.1"),
+               P("Make a wifi.conf for it too?", _of("--wifi", "yes", "", "no"))]),
         ]),
     ]
 

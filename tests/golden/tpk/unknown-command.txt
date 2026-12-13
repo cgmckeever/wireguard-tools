@@ -23,7 +23,7 @@ Everyday
                                         keys and configs stay
   tpk-ctl <puck> enable [<device>]      let back in what disable turned off
 
-Wi-Fi it joins (fleet/appliances/<puck>/wifi.conf)
+Wi-Fi uplink, the networks it connects to (fleet/appliances/<puck>/wifi.conf)
   tpk-ctl <puck> wifi edit              the list: add, enable, disable, delete, then push to the puck
   tpk-ctl <puck> wifi                   its saved networks, and the uplink now
   tpk-ctl <puck> wifi sync              push wifi.conf to the puck as it is
