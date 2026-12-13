@@ -634,3 +634,42 @@ def test_undo_takes_its_keep_list_away(puck):
     assert puck.step("undo")[0] == 0
     assert not (puck.root / "lib/upgrade/keep.d/tunnel-puck").exists()
     assert puck.file("etc/tunnel-puck/dns") is None
+
+
+# --- a Pi's Wi-Fi (puck-debian.sh): keyfiles and what NetworkManager says, with a fake nmcli ---
+
+NMCLI = r'''#!/bin/sh
+# connection show [--active]: as nmcli -t -e no prints the fields asked for, from files the
+# test writes (TYPE:DEVICE:NAME rows; DEVICE:NAME for the active ones); reload: nothing.
+case "$*" in
+    *"--active"*) cat "$OWRT_ROOT/nm-active" 2>/dev/null ;;
+    *"connection show"*) cat "$OWRT_ROOT/nm-all" 2>/dev/null ;;
+esac
+exit 0
+'''
+
+
+def pi_wifi(puck: Puck, commands: str, **settings: str):
+    (puck.bin / "nmcli").write_text(NMCLI)
+    (puck.bin / "nmcli").chmod(0o755)
+    text = puck.script({**SETTINGS, **settings}, TPK / "ids.sh", TPK / "puck-lib.sh", TPK / "puck-debian.sh")
+    return puck._run([*SHELL, "-s"], stdin=text + rooted(commands, puck.root))
+
+
+def test_a_pis_wifi_keeps_odd_names_and_passwords_as_typed(puck):
+    """NetworkManager's keyfiles read a backslash as an escape and strip a leading space: both
+    are written escaped and read back as typed. A name with a colon ("Cafe: Guest") is seen as
+    connected (nmcli -t would write it "Cafe\\: Guest"). Two names that clean to one file name
+    ("Cafe 1", "Cafe!1") get a file each."""
+    puck.write("nm-active", "phy0-sta0:Cafe: Guest\n")
+    wifi_list = "Cafe: Guest::pass\\word12\n Lead::  spaced-pw\nCafe 1::password-one\n!Cafe!1::password-two"
+    rc, out, err = pi_wifi(puck, "target_wifi_sync\ntarget_wifi_export\n", WIFI_LIST=wifi_list)
+    assert rc == 0, err
+    rows = out.splitlines()
+    assert "WIFI\t1\t1\tCafe: Guest::pass\\word12" in rows, out
+    assert "WIFI\t1\t0\t Lead::  spaced-pw" in rows, out
+    assert "WIFI\t1\t0\tCafe 1::password-one" in rows and "WIFI\t0\t0\tCafe!1::password-two" in rows, out
+    files = sorted(p.name for p in (puck.root / "etc/NetworkManager/system-connections").iterdir())
+    assert len(files) == 4 and all(p.startswith("tunnel-puck-") for p in files), files
+    lead = next(p for p in (puck.root / "etc/NetworkManager/system-connections").iterdir() if "_Lead" in p.name)
+    assert "id=\\sLead\n" in lead.read_text() and "psk=\\s spaced-pw\n" in lead.read_text()

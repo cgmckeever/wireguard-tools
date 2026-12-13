@@ -210,7 +210,11 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
         kind = choose(ask, f"'{name}':", [("1", "it has a password"), ("2", "open, no password"), ("b", "back")])
         if kind == "b":
             return None
-        pw = secret(f"password for '{name}' (not shown as you type): ") if kind == "1" else ""
+        try:
+            pw = secret(f"password for '{name}' (not shown as you type): ") if kind == "1" else ""
+        except EOFError:        # Ctrl-D: back, not a traceback
+            out("")
+            return None
         problem = network_problem(name, pw)
         if problem:
             out(f"  {problem}: unchanged")
@@ -225,7 +229,17 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
         return onoff(n.off) if n in conf else "not listed"
 
     def on_sync(n: Net) -> str:
-        return push_change(n, have.get(n.name)) if n in conf else "remove it"
+        if n in conf:
+            return push_change(n, have.get(n.name))
+        return "remove it, once it's off it" if n.connected else "remove it"
+
+    def listable(n: Net) -> bool:
+        """The box's network can go in wifi.conf as it is (list rules: a key the box took that
+        the list refuses, a name a line would misread); said when it can't."""
+        problem = network_problem(n.name, n.pw)
+        if problem:
+            out(f"  '{n.name}' stays off the list: {problem}")
+        return not problem
 
     while True:
         names = {n.name for n in conf}
@@ -251,11 +265,14 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
                "  disabled: kept with its password, never joined.  remove: gone from both.")
         a = choose(ask, f"Wi-Fi for {box}, tried in this order. {key}{below}\n{head}", options)
         if a == "q":
+            if dirty and choose(ask, "Quit? Your changes here are lost (nothing was saved).",
+                                [("1", "yes, quit"), ("2", "no, back to the list")]) != "1":
+                continue
             return text, [], "quit"
         if a == "s":
             break
         if a == "r":
-            conf[:] = theirs
+            conf[:] = [n for n in theirs if listable(n)]
             continue
         if a == "a":
             name = ask("network name (blank: back): ").strip()
@@ -275,7 +292,7 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
         if n not in conf:
             b = choose(ask, f"{n.name}: not listed in wifi.conf, {onoff(n.off)} on {box} (sync removes it)",
                        [("1", f"keep it: add it to wifi.conf, {onoff(n.off)} as on the {kind}"), ("b", "back")])
-            if b == "1":
+            if b == "1" and listable(n):
                 conf.append(Net(n.name, n.pw, n.off))
             continue
         there = onoff(got.off) if got else "not configured"
@@ -293,7 +310,7 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             typed = password(n.name)
             if typed is not None:
                 n.pw = typed
-        elif b == "4" and got is not None:
+        elif b == "4" and got is not None and listable(got):
             n.off, n.pw = got.off, got.pw
     now = {n.name: n for n in conf}
     said = []
@@ -309,15 +326,19 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
     if kept != [name for name in start if name in now]:
         said.append("the order")
     said = [f"wifi.conf: {x}" for x in said]
+    uplink = f"it's the {kind}'s uplink now"
     for n in conf:
         got = have.get(n.name)
         if got is None:
             said.append(f"{box}: '{n.name}': added, {onoff(n.off)}")
         elif got.off != n.off:
-            said.append(f"{box}: '{n.name}': {onoff(got.off)} → {onoff(n.off)}")
+            said.append(f"{box}: '{n.name}': {onoff(got.off)} → {onoff(n.off)}"
+                        + (f" (careful: {uplink}; disabled, it can drop it)" if got.connected and n.off else ""))
         elif got.pw != n.pw:
-            said.append(f"{box}: '{n.name}': new password")
-    said += [f"{box}: '{name}': removed" for name in have if name not in now]
+            said.append(f"{box}: '{n.name}': new password"
+                        + (f" (careful: {uplink}; a wrong one cuts it off)" if got.connected else ""))
+    said += [f"{box}: '{name}': " + (f"removed once it's off it ({uplink})" if got.connected else "removed")
+             for name, got in have.items() if name not in now]
     both = [n.name for n in conf if n.name in have]
     if both != [name for name in have if name in now]:
         said.append(f"{box}: the order, to wifi.conf's")
@@ -350,6 +371,8 @@ def cmd_wifi_edit(box: Box) -> None:
         text = ""
     rc, said = box.box_step("wifi-export", capture=True)
     box.must(rc)
+    if box.dry:
+        log(f"[dry-run] {box.box_name()} isn't asked: its column shows nothing, and nothing is saved or pushed")
     have, notes = box_networks(said)
     gone = box_gone(said)
     for note in notes:
@@ -368,6 +391,11 @@ def cmd_wifi_edit(box: Box) -> None:
     if not changes:
         log(f"nothing to sync: {shown(file)} and {box.box_name()} match")
         return
+    for line in new.split("\n"):              # the list's rules, before anything is asked or written
+        name = network_name(line)
+        problem = name and network_problem(name, line[line.startswith(OFF_MARK):].split("::", 1)[1])
+        if problem:
+            die(f"{problem} (nothing was saved)")
     out("what changes:")
     for x in changes:
         out(f"  {x}")

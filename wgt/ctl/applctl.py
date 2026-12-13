@@ -264,6 +264,11 @@ def network_problem(name: str, pw: str) -> str:
         return f"a network name is at most 32 bytes ('{name}' is {len(name.encode())})"
     if any(c in name + pw for c in "\t\r\n"):
         return "a tab or line break can't be part of a network's name or password"
+    # As a list line it would read as something else: a comment, a disabled network, another
+    # split, or a name the box strips.
+    if name[0] in "#!" or "::" in name or name != name.strip():
+        return (f"'{name}' can't be in a list: a network name can't start with # or !, hold ::, "
+                "or start or end with a space")
     if not valid_psk(pw):
         return "a Wi-Fi password is 8 to 63 characters (an open network: none)"
     return ""

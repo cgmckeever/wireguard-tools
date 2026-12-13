@@ -7,7 +7,8 @@
 #
 # One network per line, name::password, most preferred first. Only the first ::
 # splits, so a password (8 to 63 characters) may hold anything else; spaces count,
-# at the ends too. An empty password is an open network. Among networks in range,
+# at the ends too. A name can't start with # or !, hold ::, or start or end with a
+# space. An empty password is an open network. Among networks in range,
 # the box joins the highest on the list; ethernet still wins when plugged in. On an
 # OpenWrt box, Travelmate runs the list, and with no uplink yet, init joins the first
 # network by itself. On a Pi, sync removes networks it saved that aren't on the list

@@ -1001,9 +1001,9 @@ def test_wifi_export_gives_every_network_with_its_state_and_password(tmp_path):
 
 
 def test_wifi_export_names_what_an_exact_sync_deletes_that_isnt_a_network(tmp_path):
-    """A router's own Travelmate entry with no station, and a station of its own no entry
-    names, aren't networks wifi edit can show (no password, no entry): export says GONE for
-    each, since an exact sync deletes them; the station that's the uplink now isn't."""
+    """A router's own Travelmate entry with no station isn't a network wifi edit can show (no
+    password): export says GONE, since an exact sync deletes it. A station of the router's own
+    no entry names is a network (its key, on or off), offered like any: kept or not."""
     b = fruit_like(tmp_path)
     b.uci("add travelmate uplink", "set travelmate.@uplink[3].device=radio0", "set travelmate.@uplink[3].ssid=Lounge",
           "set travelmate.@uplink[3].enabled=1",
@@ -1012,13 +1012,29 @@ def test_wifi_export_names_what_an_exact_sync_deletes_that_isnt_a_network(tmp_pa
     rc, out, err = wifi(b, "export")
     assert rc == 0, err
     gone = [line for line in out.splitlines() if line.startswith("GONE\t")]
-    assert gone == ["GONE\tTravelmate's own entry for 'Lounge' (radio0, no saved station)",
-                    "GONE\tthe router's own station cafe ('Cafe')"], out
+    assert gone == ["GONE\tTravelmate's own entry for 'Lounge' (radio0, no saved station)"], out
+    assert "WIFI\t0\t0\tCafe::" in out.splitlines(), out
     rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nMarriott::", WIFI_EXACT="1")
     assert rc == 0, err
     assert b.get("wireless.cafe") is None
     rc, out, err = wifi(b, "export")
     assert "GONE" not in out and "Lounge" not in out, out
+
+
+def test_an_ssid_with_a_backslash_that_is_the_uplink_is_kept_and_offered(tmp_path):
+    """awk -v takes backslash escapes: an uplink on "Joe\\Net" never matched iwinfo's line,
+    so export called it gone and an exact sync deleted it, the remote box's way in."""
+    b = wifi_box(tmp_path, connected_to="Joe\\Net")
+    (b.root / "etc/init.d/travelmate").chmod(0o755)
+    b.uci("set network.wwan=interface", "set wireless.joe=wifi-iface", "set wireless.joe.device=radio0",
+          "set wireless.joe.mode=sta", "set wireless.joe.ssid='Joe\\Net'", "set wireless.joe.network=wwan",
+          "set wireless.joe.encryption=psk2", "set wireless.joe.key=joes-password")
+    rc, out, err = wifi(b, "export")
+    assert rc == 0, err
+    assert "WIFI\t1\t1\tJoe\\Net::joes-password" in out.splitlines() and "GONE" not in out, out
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse", WIFI_EXACT="1")
+    assert rc == 0, err
+    assert b.get("wireless.joe.ssid") == "Joe\\Net" and "kept, it's the uplink right now" in err
 
 
 def test_an_exact_sync_leaves_the_box_exactly_the_list(tmp_path):

@@ -189,7 +189,9 @@ connected() {
     iwinfo 2>/dev/null | awk '/ESSID:/ {d = $1; s = $0; sub(/.*ESSID: "/, "", s); sub(/"[^"]*$/, "", s)}
         /Mode: Client/ {print d ":" s}'
 }
-on_now() { printf '%s\n' "$now" | awk -F: -v v="$1" 'substr($0, length($1) + 2) == v {print $1; exit}'; }
+# An SSID goes to awk through the environment, never -v (that takes backslash escapes: "Joe\Net"
+# would never match, and the uplink would look like a station to delete).
+on_now() { printf '%s\n' "$now" | V="$1" awk -F: 'substr($0, length($1) + 2) == ENVIRON["V"] {print $1; exit}'; }
 # station_on <radio> <ssid>: the station for that network on that radio, if any: the
 # router's own first, then the box's.
 station_on() {
@@ -380,10 +382,10 @@ EOF
 
 # owrt_wifi_export: every network the box has, "WIFI<tab><enabled 1|0><tab><connected 1|0>
 # <tab><ssid>::<password>", from each Travelmate entry (the box's and the router's own) and
-# its station's key (none: open); a box's entry with no station has no password to give:
-# "NOTE<tab>..." instead. What wifi_exact would delete that isn't a network here (a router's
-# own entry with no station, a router's own station no entry names, but not the uplink now):
-# "GONE<tab><what>". wifi edit reads it (over ssh's stdout, never a command line) to show the
+# its station's key (none: open), and from each station of the router's own no entry names (a
+# network joined through LuCI, the uplink maybe); a box's entry with no station has no password
+# to give: "NOTE<tab>..." instead. What wifi_exact would delete that isn't a network here (a
+# router's own entry with no station): "GONE<tab><what>". wifi edit reads it (over ssh's stdout, never a command line) to show the
 # router's own networks and name everything its sync removes.
 owrt_wifi_export() {
     need_trm
@@ -403,8 +405,11 @@ owrt_wifi_export() {
     for x in $(owrt_wifi_foreign | cut -d' ' -f1); do
         sn=$(uci -q get "wireless.$x.ssid"); d=$(uci -q get "wireless.$x.device")
         printf '%s\n' "$theirs" | while read -r u td tn; do [ "$td $tn" != "$d $sn" ] || echo y; done | grep -q y && continue
-        if [ "$(on_now "$sn")" = "$up" ] && [ "$(uci -q get "wireless.$x.disabled")" != 1 ]; then continue; fi
-        printf "GONE\tthe router's own station %s ('%s')\n" "$x" "$sn"
+        # A network of the router's own (LuCI's station, say, the uplink maybe): offered like any.
+        en=1; [ "$(uci -q get "wireless.$x.disabled")" != 1 ] || en=0
+        c=0; [ "$en" = 0 ] || [ -z "$(on_now "$sn")" ] || [ "$(on_now "$sn")" != "$up" ] || c=1
+        pw=""; [ "$(uci -q get "wireless.$x.encryption" || echo none)" = none ] || pw=$(uci -q get "wireless.$x.key" || true)
+        printf 'WIFI\t%s\t%s\t%s::%s\n' "$en" "$c" "$sn" "$pw"
     done
 }
 
@@ -424,7 +429,7 @@ wifi_entry() {
         case "$x" in
             ''|${W}_sta_*)
                 # One station of the box's per network and radio: another number's goes.
-                for dup in $(stations | awk -F: -v w="${W}_sta_" -v s="$2" 'index($1, w) == 1 && substr($0, length($1) + 2) == s {print $1}'); do
+                for dup in $(stations | S="$2" awk -F: -v w="${W}_sta_" 'index($1, w) == 1 && substr($0, length($1) + 2) == ENVIRON["S"] {print $1}'); do
                     [ "$dup" = "${W}_sta_$1_$r" ] || [ "$(uci -q get "wireless.$dup.device")" != "$r" ] || uci delete "wireless.$dup"
                 done
                 x="${W}_sta_$1_$r"
@@ -445,7 +450,7 @@ wifi_entry() {
         # The router's own Travelmate entry for this network on this radio is used as it is,
         # switched on (wifi_base had it off): Travelmate pairs a station with the first entry
         # for it, so a second one of the box's beside it would never be used.
-        theirs=$(trm_theirs | awk -v r="$r" -v n="$2" '$2 == r && substr($0, length($1) + length($2) + 3) == n {print $1; exit}')
+        theirs=$(trm_theirs | N="$2" awk -v r="$r" '$2 == r && substr($0, length($1) + length($2) + 3) == ENVIRON["N"] {print $1; exit}')
         if [ -n "$theirs" ]; then
             [ "${4:-}" = off ] || uci set "travelmate.$theirs.enabled=1"
             log "Wi-Fi '$2' on $r: Travelmate's own entry for it, as it is"
@@ -492,7 +497,7 @@ wifi_off() {
     if [ -f "$UPLINKS_WAS" ]; then
         trm_theirs > "$UPLINKS_WAS.now"
         while read -r was d n; do
-            u=$(awk -v d="$d" -v n="$n" '$2 == d && substr($0, length($1) + length($2) + 3) == n {print $1; exit}' "$UPLINKS_WAS.now")
+            u=$(N="$n" awk -v d="$d" '$2 == d && substr($0, length($1) + length($2) + 3) == ENVIRON["N"] {print $1; exit}' "$UPLINKS_WAS.now")
             [ -n "$u" ] || continue
             if [ "$was" = - ]; then uci -q delete "travelmate.$u.enabled" || true; else uci set "travelmate.$u.enabled=$was"; fi
             log "Travelmate's own entry for '$n' ($d) as it was"
@@ -643,7 +648,7 @@ $(uplinks)
 EOF
     # A listed network can be joined through the router's own Travelmate entry (wifi_entry):
     # removing it switches that entry off.
-    mine=$(trm_theirs | awk -v n="$WIFI_SSID" -v all="$WIFI_SSID" 'all == "all" || substr($0, length($1) + length($2) + 3) == n {print $1}')
+    mine=$(trm_theirs | N="$WIFI_SSID" awk 'ENVIRON["N"] == "all" || substr($0, length($1) + length($2) + 3) == ENVIRON["N"] {print $1}')
     for t in $mine; do
         [ "$(uci -q get "travelmate.$t.enabled")" = 0 ] && continue
         uci set "travelmate.$t.enabled=0"; log "Wi-Fi '$(uci -q get "travelmate.$t.ssid")': Travelmate's own entry off"

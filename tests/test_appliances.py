@@ -297,6 +297,43 @@ def test_wifi_on_and_off_mark_the_line_then_sync(store):
         applwifi.cmd_wifi(box, ["off", "nowhere"])
 
 
+def test_wifi_edit_says_what_a_sync_does_to_the_uplink_and_keeps_off_what_the_list_refuses(capsys):
+    """The network the box is on now: removing it says "once it's off it" (the sync keeps
+    the station till then), disabling it or a new password says careful. A box network the
+    list refuses (a short key, a name a line would misread) can't be kept. Quitting with
+    changes asks; Ctrl-D at a password goes back."""
+    from wgt.ctl.applwifi import box_networks, edit_menu
+
+    def answers(*said):
+        it = iter(said)
+        return lambda prompt: next(it)
+
+    have, _ = box_networks("WIFI\t1\t1\tlobby::12345678\nWIFI\t1\t0\tweak::1234\nWIFI\t1\t0\t#free::\n")
+    text = "lobby::12345678\n"
+    _, said, _ = edit_menu(text, have, answers("1", "2", "s"), answers(), "fruit")              # remove lobby
+    assert "fruit: 'lobby': removed once it's off it (it's the router's uplink now)" in said
+    _, said, _ = edit_menu(text, have, answers("1", "1", "s"), answers(), "fruit")              # disable lobby
+    assert any("careful: it's the router's uplink now; disabled" in x for x in said)
+    _, said, _ = edit_menu(text, have, answers("1", "3", "1", "s"), answers("87654321"), "fruit")
+    assert any("new password (careful: it's the router's uplink now; a wrong one cuts it off)" in x for x in said)
+    capsys.readouterr()
+    new, said, _ = edit_menu(text, have, answers("2", "1", "3", "1", "s"), answers(), "fruit")   # keep weak, #free
+    assert new == text and "stays off the list" in capsys.readouterr().out
+    assert edit_menu(text, have, answers("1", "1", "q", "2", "q", "1"), answers())[2] == "quit"  # asked, back, quit
+
+    def ctrl_d(prompt):
+        raise EOFError
+    _, said, _ = edit_menu(text, have, answers("1", "3", "1", "s"), ctrl_d, "fruit")   # back, no traceback
+    assert not any("new password" in x for x in said)
+
+
+def test_a_list_line_that_would_read_as_something_else_is_refused():
+    from wgt.ctl.applctl import network_problem
+    for name in ("#cafe", "!guest", "a::b", " lead", "trail "):
+        assert "can't be in a list" in network_problem(name, ""), name
+    assert network_problem("Cafe: Guest", "") == ""
+
+
 def test_wifi_edit_shows_wifi_conf_the_router_and_what_a_sync_does(capsys):
     """wifi edit's menu (edit_menu): wifi.conf is the list, in its order: each network with
     wifi.conf's state (enabled, disabled), the router's now (enabled, disabled, not configured;
@@ -328,7 +365,7 @@ def test_wifi_edit_shows_wifi_conf_the_router_and_what_a_sync_does(capsys):
     new, said, end = edit_menu(text, have, answers("3", "1", "s"), answers(), "fruit")          # ritz kept
     assert new == "# mine\nhome::12345678\ncaptive=off\n!cafe::\n!ritz::hotelpass\n"
     assert said == ["wifi.conf: 'ritz': added, disabled", "fruit: 'cafe': added, disabled"]
-    assert edit_menu(text, have, answers("1", "1", "q"), answers()) == (text, [], "quit")
+    assert edit_menu(text, have, answers("1", "1", "q", "1"), answers()) == (text, [], "quit")   # quit asks
     new, said, _ = edit_menu(text, {}, answers("1", "3", "2", "s"), answers())
     assert new == "# mine\nhome::\ncaptive=off\n!cafe::\n" and said[0] == "wifi.conf: 'home': new password"
     assert edit_menu("", {}, answers("a", "x", "1", "s"), answers("short"))[1] == []      # won't do: not added

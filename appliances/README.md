@@ -76,15 +76,18 @@ fleet/appliances/glmini1/
     configured on the box now (and connected, for the uplink); and what a sync does there
     (add it, remove it, enable it, disable it, new password; blank when it matches; when
     only the order differs, a line under the list says so). Any the box has that `wifi.conf`
-    doesn't (a router's own, saved in LuCI) follow as "not listed": a sync removes them,
-    unless you pick one and keep it (it joins `wifi.conf` with its password, as the box has
-    it). A network's number: enable or disable it, remove it, a new password, or use the
+    doesn't (a router's own, saved in LuCI, the uplink maybe) follow as "not listed": a sync
+    removes them (the uplink once the box is off it), unless you pick one and keep it (it
+    joins `wifi.conf` with its password, as the box has it; one the list's rules refuse, a
+    key under 8 characters or a name starting with `#` or `!`, holding `::` or with a space
+    at either end, stays off it, said). A network's number: enable or disable it, remove it, a new password, or use the
     router's setting; then a) add (a name already listed gets the new password, enabled),
     r) start over from the box's list (shown when the two differ), s) sync, q) quit. Sync
     saves `wifi.conf`, then makes the box exactly that list, in its order; the station it's
     on right now stays until it's off it. What changes, in `wifi.conf` and then on the box,
-    is shown and confirmed first, including a router's own entries and stations that aren't
-    networks in the list (each also named as a note above it). It needs a terminal;
+    is shown and confirmed first, including a router's own Travelmate entries with no station
+    (each also named as a note above it), and a careful note when the uplink is disabled or
+    given a new password. Quitting with changes asks. It needs a terminal;
     `WRT_YES`/`TPK_YES` don't answer it.
   - **Removing:** `wifi remove <name>` takes the network off the box and its line out of
     `wifi.conf`, so a later sync doesn't bring it back (refused while it's the uplink: then

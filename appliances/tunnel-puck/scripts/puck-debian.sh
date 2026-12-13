@@ -135,9 +135,13 @@ EOF
 target_has_wifi() { command -v nmcli >/dev/null; }
 need_nm() { target_has_wifi || die "Wi-Fi needs NetworkManager (Debian Bookworm or later, e.g. Raspberry Pi OS)"; }
 
-# Saved Wi-Fi connections, one per line: <name>:<device it's on, or empty>
-wifi_conns() { nmcli -t -f NAME,TYPE,DEVICE connection show | awk -F: '$2 == "802-11-wireless" {print $1 ":" $3}'; }
-target_wifi_names() { wifi_conns | cut -d: -f1 | paste -sd, - | sed 's/,/, /g'; }    # on one line
+# Saved Wi-Fi connections, one per line: <device it's on, or empty>:<name>. Unescaped (-e no),
+# the name last: it may hold a colon ("Cafe: Guest"), which -t would write as "\:".
+wifi_conns() {
+    nmcli -t -e no -f TYPE,DEVICE,NAME connection show |
+        awk -F: '$1 == "802-11-wireless" {print substr($0, length($1) + 2)}'
+}
+target_wifi_names() { wifi_conns | cut -d: -f2- | paste -sd, - | sed 's/,/, /g'; }    # on one line
 
 target_wifi_list() {
     need_nm
@@ -146,7 +150,7 @@ target_wifi_list() {
     list=$(wifi_conns)
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the puck uses ethernet only)"; return 0; fi
     echo "saved Wi-Fi (the puck joins any of these in range; ethernet wins when both work):"
-    printf '%s\n' "$list" | while IFS=: read -r n d; do
+    printf '%s\n' "$list" | while IFS=: read -r d n; do
         if [ -z "$d" ]; then echo "  $n"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)"; else echo "  $n  (connected)"; fi
     done
 }
@@ -155,14 +159,30 @@ target_wifi_list() {
 # network (root-only, mode 600: the password never goes on a command line) and
 # print its path. route-metric 600 keeps ethernet (100) first when both work; among
 # networks in range, NetworkManager joins the highest autoconnect-priority (false: autoconnect off).
+# kf_escape / kf_unescape: a keyfile value as NetworkManager reads it (a backslash is an escape,
+# "\s" a leading space it would otherwise strip), and back.
+kf_escape() { printf '%s\n' "$1" | awk '{gsub(/\\/, "\\\\"); if (substr($0, 1, 1) == " ") $0 = "\\s" substr($0, 2); print}'; }
+kf_unescape() {
+    awk '{o = ""; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
+          if (c == "\\" && i < length($0)) { i++; c = substr($0, i, 1); if (c == "s") c = " " }
+          o = o c }; print o}'
+}
+# kf_id <file>: the network a keyfile is for (its id=, unescaped).
+kf_id() { sed -n 's/^id=//p' "$1" | head -n 1 | kf_unescape; }
+
 wifi_keyfile() {
     case "$1" in *"
 "*|'') die "a network name can't be empty or hold a line break" ;; esac
     file="$NM_CONNS/tunnel-puck-$(printf '%s' "$1" | tr -c 'A-Za-z0-9_-' _).nmconnection"
+    # Two names can clean to one file ("Cafe 1", "Cafe!1"): the second gets its own, by checksum.
+    if [ -e "$file" ] && [ "$(kf_id "$file")" != "$1" ]; then
+        file="${file%.nmconnection}-$(printf '%s' "$1" | cksum | cut -d' ' -f1).nmconnection"
+    fi
+    id=$(kf_escape "$1") pk=$(kf_escape "$2")
     kf=$({
-        printf '[connection]\nid=%s\ntype=wifi\nautoconnect=%s\nautoconnect-priority=%s\n\n' "$1" "${4:-true}" "$3"
-        printf '[wifi]\nmode=infrastructure\nssid=%s\n\n' "$1"
-        [ -z "$2" ] || printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$2"
+        printf '[connection]\nid=%s\ntype=wifi\nautoconnect=%s\nautoconnect-priority=%s\n\n' "$id" "${4:-true}" "$3"
+        printf '[wifi]\nmode=infrastructure\nssid=%s\n\n' "$id"
+        [ -z "$2" ] || printf '[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n\n' "$pk"
         printf '[ipv4]\nmethod=auto\nroute-metric=600\n\n[ipv6]\nmethod=auto\n'
     })
     put 600 "$file" <<EOF    # never piped into put (its CHANGED); the password stays off any command line
@@ -170,6 +190,10 @@ $kf
 EOF
     echo "$file"
 }
+
+# active_dev <connection name>: the device it's up on, if any. Unescaped (-e no) and the device
+# first: a name may hold a colon ("Cafe: Guest"), which -t would write as "\:".
+active_dev() { nmcli -t -e no -f DEVICE,NAME connection show --active | N="$1" awk -F: 'substr($0, length($1) + 2) == ENVIRON["N"] {print $1; exit}'; }
 
 target_wifi_foreign() { :; }    # NetworkManager keeps the others: nothing is switched off
 
@@ -180,9 +204,9 @@ target_wifi_export() {
     up=$(uplink)
     for f in "$NM_CONNS"/tunnel-puck-*.nmconnection; do
         [ -e "$f" ] || continue
-        id=$(sed -n 's/^id=//p' "$f" | head -n 1); psk=$(sed -n 's/^psk=//p' "$f" | head -n 1)
+        id=$(kf_id "$f"); psk=$(sed -n 's/^psk=//p' "$f" | head -n 1 | kf_unescape)
         en=1; [ "$(sed -n 's/^autoconnect=//p' "$f" | head -n 1)" != false ] || en=0
-        dev=$(nmcli -t -f NAME,DEVICE connection show --active | awk -F: -v n="$id" '$1 == n {print $2}')
+        dev=$(active_dev "$id")
         c=0; [ -z "$dev" ] || [ "$dev" != "$up" ] || c=1
         printf 'WIFI\t%s\t%s\t%s::%s\n' "$en" "$c" "$id" "$psk"
     done
@@ -221,8 +245,8 @@ EOF
     for f in "$NM_CONNS"/tunnel-puck-*.nmconnection; do
         [ -e "$f" ] || continue
         printf '%s\n' "$keep" | grep -qxF -- "$f" && continue
-        id=$(sed -n 's/^id=//p' "$f" | head -n 1)
-        dev=$(nmcli -t -f NAME,DEVICE connection show --active | awk -F: -v n="$id" '$1 == n {print $2}')
+        id=$(kf_id "$f")
+        dev=$(active_dev "$id")
         if [ -n "$dev" ] && [ "$dev" = "$up" ]; then
             log "kept Wi-Fi '$id', not in the list, because it's the puck's uplink right now: plug in ethernet and sync again"
             continue
@@ -236,7 +260,7 @@ target_wifi_remove() {
     need_nm; need WIFI_SSID
     up=$(uplink) list=$(wifi_conns) found=""
     # First make sure none of them is the connection the puck is using right now.
-    while IFS=: read -r n d; do
+    while IFS=: read -r d n; do
         [ -n "$n" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$n" = "$WIFI_SSID" ] || continue
         found=1
@@ -245,7 +269,7 @@ target_wifi_remove() {
 $list
 EOF
     [ -n "$found" ] || { log "no saved Wi-Fi named '$WIFI_SSID' (tpk-ctl wifi lists them)"; return 0; }
-    while IFS=: read -r n d; do
+    while IFS=: read -r d n; do
         [ -n "$n" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$n" = "$WIFI_SSID" ] || continue
         nmcli connection delete id "$n" >/dev/null
