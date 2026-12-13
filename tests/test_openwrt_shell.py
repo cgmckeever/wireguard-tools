@@ -978,6 +978,27 @@ def test_wifi_export_gives_every_network_with_its_state_and_password(tmp_path):
                    "WIFI\t1\t1\tMarriott::\n")
 
 
+def test_wifi_export_names_what_an_exact_sync_deletes_that_isnt_a_network(tmp_path):
+    """A router's own Travelmate entry with no station, and a station of its own no entry
+    names, aren't networks wifi edit can show (no password, no entry): export says GONE for
+    each, since an exact sync deletes them; the station that's the uplink now isn't."""
+    b = fruit_like(tmp_path)
+    b.uci("add travelmate uplink", "set travelmate.@uplink[3].device=radio0", "set travelmate.@uplink[3].ssid=Lounge",
+          "set travelmate.@uplink[3].enabled=1",
+          "set wireless.cafe=wifi-iface", "set wireless.cafe.device=radio0", "set wireless.cafe.mode=sta",
+          "set wireless.cafe.ssid=Cafe", "set wireless.cafe.network=wwan", "set wireless.cafe.disabled=1")
+    rc, out, err = wifi(b, "export")
+    assert rc == 0, err
+    gone = [line for line in out.splitlines() if line.startswith("GONE\t")]
+    assert gone == ["GONE\tTravelmate's own entry for 'Lounge' (radio0, no saved station)",
+                    "GONE\tthe router's own station cafe ('Cafe')"], out
+    rc, _, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nMarriott::", WIFI_EXACT="1")
+    assert rc == 0, err
+    assert b.get("wireless.cafe") is None
+    rc, out, err = wifi(b, "export")
+    assert "GONE" not in out and "Lounge" not in out, out
+
+
 def test_an_exact_sync_leaves_the_box_exactly_the_list(tmp_path):
     """WIFI_EXACT=1 (wifi edit's push): the router's own entries and stations go, the list is
     made as the box's own; the station that's the uplink now stays, used for its network;

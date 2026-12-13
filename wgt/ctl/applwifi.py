@@ -181,6 +181,12 @@ def push_change(n: Net, got: Optional[Net]) -> str:
     return "new password" if got.pw != n.pw else ""
 
 
+def box_gone(said: str) -> List[str]:
+    """wifi-export's GONE lines: what a wifi edit sync deletes on the box that isn't one of its
+    networks (a router's own Travelmate entry with no station, a station no entry names)."""
+    return [row.split("\t", 1)[1] for row in said.splitlines() if row.startswith("GONE\t")]
+
+
 def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret: Callable[[str], str],
               box: str = "the box", kind: str = "router") -> Tuple[str, List[str], str]:
     """wifi edit's menu, in <kind>'s words (router or puck). wifi.conf is the list (<text>, in
@@ -345,10 +351,14 @@ def cmd_wifi_edit(box: Box) -> None:
     rc, said = box.box_step("wifi-export", capture=True)
     box.must(rc)
     have, notes = box_networks(said)
+    gone = box_gone(said)
     for note in notes:
         out(f"note: {note}")
+    for g in gone:
+        out(f"note: on {box.box_name()}, not a network in the list: {g} (a sync removes it)")
     import getpass
     new, changes, end = edit_menu(text, have, tty_line, getpass.getpass, box.box_name(), box.box_kind())
+    changes += [f"{box.box_name()}: {g}: removed" for g in gone]
     if end == "quit":
         log(f"nothing saved; {shown(file)} and {box.box_name()} are as they were")
         return

@@ -411,6 +411,35 @@ def test_wifi_edit_sync_saves_then_makes_the_box_exactly_the_list(store, monkeyp
         applwifi.cmd_wifi(box, ["edit"])
 
 
+def test_wifi_edit_names_what_the_export_says_a_sync_deletes_besides(store, monkeypatch, capsys):
+    """GONE lines (a router's own entry with no station, a station no entry names): shown as a
+    note, and in what changes; with nothing else to change, the sync still has that to do."""
+    from wgt.ctl import applwifi
+
+    class FakeBox:
+        extra, dry, sent = {}, False, []
+        def box_name(self): return "b1"
+        def box_kind(self): return "router"
+        def box_step(self, step, capture=False):
+            if step == "wifi-export":
+                return 0, "WIFI\t1\t0\thome::12345678\nGONE\tthe router's own station cafe ('Cafe')\n"
+            self.sent.append(step)
+            return 0, ""
+        def box_takes_over(self): return True
+        def must(self, rc): assert rc == 0
+        def example(self, name): return name
+
+    put(store / "fleet" / "appliances" / "b1" / "wifi.conf", "home::12345678\n")
+    monkeypatch.setattr(applwifi, "have_tty", lambda: True)
+    replies = iter(["s", "1"])
+    monkeypatch.setattr(applwifi, "tty_line", lambda *a: next(replies))
+    box = FakeBox()
+    applwifi.cmd_wifi(box, ["edit"])
+    shown = capsys.readouterr().out
+    assert "note: on b1, not a network in the list: the router's own station cafe ('Cafe') (a sync removes it)" in shown
+    assert "  b1: the router's own station cafe ('Cafe'): removed" in shown and box.sent == ["wifi-sync"]
+
+
 def test_wifi_remove_takes_one_out_of_the_list_too_but_all_only_off_the_box(store):
     """wifi remove <name>: off the box, then its line out of wifi.conf (a later sync can't bring
     it back); the box refusing leaves the file. all: the box only, the list kept."""

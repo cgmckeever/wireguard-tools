@@ -380,21 +380,31 @@ EOF
 
 # owrt_wifi_export: every network the box has, "WIFI<tab><enabled 1|0><tab><connected 1|0>
 # <tab><ssid>::<password>", from each Travelmate entry (the box's and the router's own) and
-# its station's key (none: open); an entry with no station has no password to give:
-# "NOTE<tab>..." instead. wifi edit reads it (over ssh's stdout, never a command line) to
-# bring the router's own networks into wifi.conf.
+# its station's key (none: open); a box's entry with no station has no password to give:
+# "NOTE<tab>..." instead. What wifi_exact would delete that isn't a network here (a router's
+# own entry with no station, a router's own station no entry names, but not the uplink now):
+# "GONE<tab><what>". wifi edit reads it (over ssh's stdout, never a command line) to show the
+# router's own networks and name everything its sync removes.
 owrt_wifi_export() {
     need_trm
     up=$(uplink) now=$(connected)
-    { uplinks | while IFS=: read -r u n; do printf '%s %s %s\n' "$u" "$(uci -q get "travelmate.$u.device")" "$n"; done
-      trm_theirs; } | while read -r u d n; do
+    theirs=$(trm_theirs)
+    { uplinks | while IFS=: read -r u n; do printf 'box %s %s %s\n' "$u" "$(uci -q get "travelmate.$u.device")" "$n"; done
+      printf '%s\n' "$theirs" | sed '/^$/d; s/^/router /'; } | while read -r who u d n; do
         [ -n "$u" ] || continue
         x=$(station_on "$d" "$n")
+        if [ -z "$x" ] && [ "$who" = router ]; then printf "GONE\tTravelmate's own entry for '%s' (%s, no saved station)\n" "$n" "$d"; continue; fi
         if [ -z "$x" ]; then printf 'NOTE\t%s: no saved station on %s, so no password to bring over\n' "$n" "$d"; continue; fi
         en=1; [ "$(uci -q get "travelmate.$u.enabled")" != 0 ] || en=0
         c=0; [ -z "$(on_now "$n")" ] || [ "$(on_now "$n")" != "$up" ] || c=1
         pw=""; [ "$(uci -q get "wireless.$x.encryption" || echo none)" = none ] || pw=$(uci -q get "wireless.$x.key" || true)
         printf 'WIFI\t%s\t%s\t%s::%s\n' "$en" "$c" "$n" "$pw"
+    done
+    for x in $(owrt_wifi_foreign | cut -d' ' -f1); do
+        sn=$(uci -q get "wireless.$x.ssid"); d=$(uci -q get "wireless.$x.device")
+        printf '%s\n' "$theirs" | while read -r u td tn; do [ "$td $tn" != "$d $sn" ] || echo y; done | grep -q y && continue
+        if [ "$(on_now "$sn")" = "$up" ] && [ "$(uci -q get "wireless.$x.disabled")" != 1 ]; then continue; fi
+        printf "GONE\tthe router's own station %s ('%s')\n" "$x" "$sn"
     done
 }
 
