@@ -175,3 +175,13 @@ def test_the_puck_name_is_asked_for_and_saved(tmp_path, monkeypatch):
         t.load_puck()
         assert t.var("PUCK_NAME") == want
         assert f'PUCK_NAME="{want}"' in c.read_text()
+
+
+def test_a_puck_jumps_label_is_compared_whole():
+    """tpk-ctl exit relabels a jump whose NAME isn't the settings' label: compared whole, so
+    "Pat's home (puck)" (a longer label ending the same) still gets "home (puck)"."""
+    from wgt.tpk.gateway_cmds import jump_name
+    assert jump_name("fruit   Pat's home (puck)   up (1 active)   3   10.99.0.2:51822") == "Pat's home (puck)"
+    assert jump_name("frui-p  fruit, puck's LAN (puck) (routes 192.168.101.0/24) idle   1   10.99.0.2:52014") \
+        == "fruit, puck's LAN (puck)"
+    assert jump_name("x  up and idle (puck)  partly up  0  1.2.3.4:5") == "up and idle (puck)"

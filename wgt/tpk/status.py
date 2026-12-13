@@ -13,11 +13,7 @@ import time
 from typing import List
 
 from .core import Stop, ago, die, lan_as, out, size
-from .gateway_cmds import GatewayCmds
-
-# A jump's state in wgt's jump list: the column before CLIENTS and ENDPOINT, the row's last
-# two (a label may hold any words, "up" among them).
-STATE_WORDS = re.compile(r"(up, no WARP|partly up|idle|up)( \([0-9]+ active\))?(?=\s+[0-9]+\s+\S+\s*$)")
+from .gateway_cmds import STATE_WORDS, GatewayCmds
 
 
 def config_rows(head: str, rows: str, none: str) -> str:

@@ -673,3 +673,16 @@ def test_a_pis_wifi_keeps_odd_names_and_passwords_as_typed(puck):
     assert len(files) == 4 and all(p.startswith("tunnel-puck-") for p in files), files
     lead = next(p for p in (puck.root / "etc/NetworkManager/system-connections").iterdir() if "_Lead" in p.name)
     assert "id=\\sLead\n" in lead.read_text() and "psk=\\s spaced-pw\n" in lead.read_text()
+    guest = next(p for p in (puck.root / "etc/NetworkManager/system-connections").iterdir() if "Guest" in p.name)
+    assert "psk=pass\\\\word12\n" in guest.read_text()     # doubled on disk, in any awk (not only BSD's)
+
+
+def test_a_pis_saved_wifi_whose_name_ends_in_a_colon_is_listed_and_removed_by_it(puck):
+    """read's IFS=: split dropped a name's trailing ":": "Cafe:" listed as "Cafe", and wifi
+    remove Cafe: found nothing (nor guarded it while it was the uplink)."""
+    puck.write("nm-all", "802-11-wireless::Cafe:\n802-11-wireless:phy0-sta0:Home\n")
+    rc, out, err = pi_wifi(puck, "target_wifi_list\n")
+    assert rc == 0, err
+    assert "  Cafe:\n" in out, out
+    rc, _, err = pi_wifi(puck, "target_wifi_remove\n", WIFI_SSID="Cafe:")
+    assert rc == 0 and "removed Wi-Fi 'Cafe:'" in err, err

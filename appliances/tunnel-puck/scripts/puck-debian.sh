@@ -150,7 +150,8 @@ target_wifi_list() {
     list=$(wifi_conns)
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the puck uses ethernet only)"; return 0; fi
     echo "saved Wi-Fi (the puck joins any of these in range; ethernet wins when both work):"
-    printf '%s\n' "$list" | while IFS=: read -r d n; do
+    printf '%s\n' "$list" | while IFS= read -r line; do
+        d=${line%%:*} n=${line#*:}            # read splits drop a name's trailing ":"
         if [ -z "$d" ]; then echo "  $n"; elif [ "$d" = "$up" ]; then echo "  $n  (connected: the uplink)"; else echo "  $n  (connected)"; fi
     done
 }
@@ -161,7 +162,8 @@ target_wifi_list() {
 # networks in range, NetworkManager joins the highest autoconnect-priority (false: autoconnect off).
 # kf_escape / kf_unescape: a keyfile value as NetworkManager reads it (a backslash is an escape,
 # "\s" a leading space it would otherwise strip), and back.
-kf_escape() { printf '%s\n' "$1" | awk '{gsub(/\\/, "\\\\"); if (substr($0, 1, 1) == " ") $0 = "\\s" substr($0, 2); print}'; }
+# (& in gsub's replacement is the match: "&&" doubles a backslash in every awk; "\\\\" does only in BSD's.)
+kf_escape() { printf '%s\n' "$1" | awk '{gsub(/\\/, "&&"); if (substr($0, 1, 1) == " ") $0 = "\\s" substr($0, 2); print}'; }
 kf_unescape() {
     awk '{o = ""; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
           if (c == "\\" && i < length($0)) { i++; c = substr($0, i, 1); if (c == "s") c = " " }
@@ -260,7 +262,8 @@ target_wifi_remove() {
     need_nm; need WIFI_SSID
     up=$(uplink) list=$(wifi_conns) found=""
     # First make sure none of them is the connection the puck is using right now.
-    while IFS=: read -r d n; do
+    while IFS= read -r line; do
+        d=${line%%:*} n=${line#*:}
         [ -n "$n" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$n" = "$WIFI_SSID" ] || continue
         found=1
@@ -269,7 +272,8 @@ target_wifi_remove() {
 $list
 EOF
     [ -n "$found" ] || { log "no saved Wi-Fi named '$WIFI_SSID' (tpk-ctl wifi lists them)"; return 0; }
-    while IFS=: read -r d n; do
+    while IFS= read -r line; do
+        d=${line%%:*} n=${line#*:}
         [ -n "$n" ] || continue
         [ "$WIFI_SSID" = all ] || [ "$n" = "$WIFI_SSID" ] || continue
         nmcli connection delete id "$n" >/dev/null

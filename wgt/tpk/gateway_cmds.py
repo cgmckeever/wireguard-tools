@@ -14,6 +14,18 @@ from .. import store
 from .core import die, lan_as, log, out, result, words
 from .reach import AS_ROOT, TRACE_URL, Reach
 
+# A jump's state in wgt's jump list: the column before CLIENTS and ENDPOINT, the row's last
+# two (a label may hold any words, "up" among them).
+STATE_WORDS = re.compile(r"(up, no WARP|partly up|idle|up)( \([0-9]+ active\))?(?=\s+[0-9]+\s+\S+\s*$)")
+
+
+def jump_name(row: str) -> str:
+    """A jump list row's NAME, as wgt shows it (store.jump_display), without its routes."""
+    rest = row.split(None, 1)[1] if len(row.split(None, 1)) == 2 else ""
+    m = STATE_WORDS.search(rest)
+    name = rest[:m.start()].rstrip() if m else rest.strip()
+    return re.sub(r" \(routes [^)]*\)$", "", name)
+
 PROVIDER = "puck"   # whose network a puck's jumps are, for people: "Home (puck)"
 
 
@@ -179,7 +191,7 @@ class GatewayCmds(Reach):
             # Its label as the settings say now: one from before providers, or a JUMP_*_LABEL changed.
             row = next((r for r in listing.splitlines() if r.split()[:1] == [code]), "")
             want = store.jump_display(label, PROVIDER)
-            if f" {want} " not in f"{row} ":
+            if jump_name(row) != want:            # exact: "Pat's home (puck)" isn't "home (puck)"
                 self.confirm_gateway(f"wgt jump label {code} (now: {want})")
                 if self.wgt_gateway("jump", "label", code, label, "--provider", PROVIDER, "--yes")[0]:
                     die(f"wgt jump label {code} failed")
