@@ -47,7 +47,9 @@ Cloudflare WARP. The device picks one at a time.
          group [<device> <group,group>] | ungroup <device> [group,group]
                              who it can reach: devices sharing a group; "server" reaches the server
                              and not the others in it; no groups: isolated
-  jump   list | add <code> <wg.conf|-> [--label NAME] [--routes CIDR[,..]] | remove [code] | test [code]
+  jump   list | add <code> <wg.conf|-> [--label PLACE] [--provider WORD] [--routes CIDR[,..]] | remove [code]
+         test [code] | label <code> [PLACE] [--provider WORD|-]   PLACE where it leaves, WORD whose network
+                             (one word, e.g. Proton): shown as "Paris, France (Proton)"
          routes <code> [CIDR[,..]|none]   routes-only: its configs send just those subnets through it,
                              the rest out of here (no CIDRs: show them; none: a normal jump)   (old name: exit)
   tunnel test                every way out (each exit, with and without WARP), traced

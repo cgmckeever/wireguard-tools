@@ -1,46 +1,75 @@
 """Jumps from staged files: ~/wg-tunnels/fleet/servers/<server>/carriers/*.conf (tunnels.py),
-pushed to a server. Each file names its jump in a "# jump: <code> <label>" line,
-written the first time it's pushed."""
+pushed to a server. Each file names its jump in a "# jump: <code> <provider> <place>" line
+(provider one word, "-" for none), written the first time it's pushed; nord.sh writes it too."""
 
 from __future__ import annotations
 
 import os
 import re
 import tempfile
-from typing import List, Optional, Sequence, Tuple
+from typing import List, NamedTuple, Optional, Sequence
 
 from .. import render, store, ui
 from ..errors import WgtError
 from . import fleet_cmds, home, remote, tunnels
 from .remote import Server, out, q
 
-JUMP = re.compile(r"(?m)^# jump: (\S+) (.+?)[ \t]*$")
+JUMP = re.compile(r"(?m)^# jump: (\S+) (\S+) (.+?)[ \t]*$")
 
 
-def link_of(path: str) -> Optional[Tuple[str, str]]:
-    """(code, label) from a staged file's "# jump:" line, once it has been named."""
+class Link(NamedTuple):
+    """A staged file's jump: its code, provider (store.NO_PROVIDER: none) and place."""
+
+    code: str
+    provider: str
+    place: str
+
+    @property
+    def label(self) -> str:
+        return store.jump_display(self.place, self.provider)
+
+
+def link_of(path: str) -> Optional[Link]:
+    """The jump a staged file's "# jump:" line names, once it has been named. A line
+    whose second word isn't a provider is refused, naming the file."""
     m = JUMP.search(store.read_text(path) or "")
-    return (m.group(1), m.group(2)) if m else None
+    if not m:
+        return None
+    if not store.valid_provider(m.group(2)):
+        raise WgtError(f"{os.path.basename(path)}: '# jump: {m.group(1)} {m.group(2)} ...' wants a provider "
+                       f"after the code ({store.PROVIDER_RULE}, or -), then the place")
+    return Link(m.group(1), m.group(2), store.one_line(m.group(3)))
 
 
-def with_jump_line(text: str, code: str, label: str) -> str:
+def with_jump_line(text: str, link: Link) -> str:
     """The config with its "# jump:" line first (any earlier one replaced)."""
-    return render.with_first_line(text, "# jump: ", f"# jump: {code} {label}")
+    return render.with_first_line(text, "# jump: ", f"# jump: {link.code} {link.provider} {link.place}")
 
 
-def make_link(server: str, path: str, on_server: Sequence[str] = ()) -> Tuple[str, str]:
-    """First push of a staged config: ask what it is and pick its code (the name's
-    first 3 letters + a country tag like Proton's "FR#252", e.g. par-fr), then write
-    both into the file. A code another of this server's files already uses, or a
-    jump the server already has (<on_server>: the push would replace it), is refused."""
+def make_link(server: str, path: str, on_server: Sequence[str] = ()) -> Link:
+    """First push of a staged config: ask where it leaves and pick its code (the place's
+    first 3 letters + a country tag like Proton's "FR#252", e.g. par-fr), and whose
+    network it is when the file doesn't say (render.detect_provider), then write them
+    into the file. A code another of this server's files already uses, or a jump the
+    server already has (<on_server>: the push would replace it), is refused."""
     file = os.path.basename(path)
     text = store.read_text(path) or ""
     hint = render.peer_hint(text)
+    provider = render.detect_provider(text)
     if not ui.have_tty():
         raise WgtError(f"{file} isn't named yet; run jump-add in a terminal once to name it")
-    name = ui.ask(f"    What is {file} ({hint or 'no hint'})? e.g. Paris, France: ")
+    seen = ", ".join(w for w in (hint, provider if provider != store.NO_PROVIDER else "") if w)
+    name = store.one_line(ui.ask(f"    Where does {file} ({seen or 'no hint'}) leave? e.g. Paris, France: "))
     if not name:
         raise WgtError(f"no name for {file}")
+    while provider == store.NO_PROVIDER:
+        reply = ui.ask("    Whose network is it (one word, e.g. Proton; Enter: none)? ", gone="\0")
+        if reply == "\0":
+            raise WgtError("no provider given")
+        if not reply or store.valid_provider(reply):
+            provider = reply or store.NO_PROVIDER
+            break
+        out.info(f"the provider is {store.PROVIDER_RULE}")
     m = re.match(r"^([A-Za-z]{2})#", hint)
     city = re.sub(r"[^a-z]", "", name.lower())[:3]
     code = city + (f"-{m.group(1).lower()}" if m else "")
@@ -60,8 +89,9 @@ def make_link(server: str, path: str, on_server: Sequence[str] = ()) -> Tuple[st
             out.info(f"{whose}; pick another")
         else:
             break
-    remote.write_local(path, with_jump_line(text, code, name))
-    return code, name
+    link = Link(code, provider, name)
+    remote.write_local(path, with_jump_line(text, link))
+    return link
 
 
 def with_local_file_comment(text: str, file: str) -> str:
@@ -79,15 +109,15 @@ def add_one_exit(s: Server, path: str) -> None:
     os.chmod(path, 0o600)
     link = link_of(path)
     if link:
-        code, label = link
-        if not store.valid_exit_code(code):
-            raise WgtError(f"bad code '{code}' in {file}'s '# jump:' line")
-        confirm_replace(s, code, file)
+        if not store.valid_exit_code(link.code):
+            raise WgtError(f"bad code '{link.code}' in {file}'s '# jump:' line")
+        confirm_replace(s, link.code, file)
     else:
         # Without a terminal make_link refuses before asking anything: no need to ask the server.
         # A code it picks is never one the server has: nothing to replace.
-        code, label = make_link(s.name, path, remote_exit_codes(s) if ui.have_tty() else ())
-    out.log(f"{s.name}: {file} -> jump {code} ({label})")
+        link = make_link(s.name, path, remote_exit_codes(s) if ui.have_tty() else ())
+    code = link.code
+    out.log(f"{s.name}: {file} -> jump {code} ({link.label})")
     if remote.ssh(s.target, f"install -d -m 700 {remote.REMOTE.exit_dir} {remote.INBOX}")[0] != 0:
         raise WgtError(f"cannot reach {s.target}")
     uploaded = f"{remote.INBOX}/{code}.conf"
@@ -101,7 +131,8 @@ def add_one_exit(s: Server, path: str) -> None:
             raise WgtError("upload failed")
     finally:
         os.remove(tmp)
-    rc, _ = remote.ssh(s.target, f"{s.wgt} jump add {q(code, uploaded, '--label', label, '--yes')}; "
+    words = q(code, uploaded, "--label", link.place, "--provider", link.provider, "--yes")
+    rc, _ = remote.ssh(s.target, f"{s.wgt} jump add {words}; "
                                  f"rc=$?; rm -f {q(uploaded)}; exit $rc")
     if rc != 0:
         raise WgtError(f"jump add failed for {code}")
@@ -149,7 +180,8 @@ def print_exit_files(files: List[str], on_server: List[str]) -> None:
     print("")
     print(f"  {'#':>3}  {'FILE':<{w}}  {'CODE':<7} {'NAME':<20} ON SERVER")
     for i, f in enumerate(files, 1):
-        code, label = link_of(f) or ("-", "(not named yet)")
+        link = link_of(f)
+        code, label = (link.code, link.label) if link else ("-", "(not named yet)")
         print(f"  {i:>3}  {os.path.basename(f):<{w}}  {code:<7} {label:<20} {'yes' if code in on_server else 'no'}")
     print("")
 
@@ -168,7 +200,7 @@ def offer_staged_exits(s: Server, args: List[str]) -> None:
     if not files or not ui.have_tty():
         return
     on_server = remote_exit_codes(s)
-    staged = [f for f in files if (link_of(f) or ("", ""))[0] not in on_server]
+    staged = [f for f in files if (link_of(f) or Link("", "", "")).code not in on_server]
     if not staged:
         return
     out.log(f"Jump configs staged here but not on {s.name}")

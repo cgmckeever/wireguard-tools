@@ -15,6 +15,7 @@ import dataclasses
 import ipaddress
 import os
 import re
+import shlex
 import sys
 import time
 from typing import TYPE_CHECKING, Callable, Dict, Iterator, List, Optional, Tuple
@@ -315,6 +316,7 @@ def sync(ctx: Ctx) -> None:
     own config didn't change), and keep the watchdog on."""
     if not ctx.snap.exits:
         return
+    convert_db(ctx)
     ctx.out.log("Jumps: " + " ".join(e.code for e in ctx.snap.exits))
     for e in ctx.snap.exits:
         try:
@@ -372,7 +374,7 @@ def cmd_add(ctx: Ctx, words: List[str]) -> None:
     """jump add <code> <wg.conf|->: import (or replace) a WireGuard
     config as jump <code>, give it its own WARP registration, wire its
     routing into wg0 live, and check it end to end."""
-    usage = 'wgt jump add <code> <wg.conf|-> [--label "Paris, France"] [--routes CIDR[,CIDR...]]'
+    usage = 'wgt jump add <code> <wg.conf|-> [--label "Paris, France"] [--provider Proton] [--routes CIDR[,CIDR...]]'
     if len(words) < 2:
         raise WgtError(f"usage: {usage}")
     ops.no_more_words(words[2:], usage)
@@ -387,8 +389,10 @@ def cmd_add(ctx: Ctx, words: List[str]) -> None:
     if routes:
         refuse_warp_configs(ctx, code)
     only = f", carrying only {routes_text(routes)}" if routes else ""
-    label = (ctx.args.exit_label or (existing.label if existing else "") or render.peer_hint(raw) or code)
-    label = store.one_line(label)   # one line in exits.db, whatever the file's comment holds
+    place = (ctx.args.exit_label or (existing.place if existing else "") or render.peer_hint(raw) or code)
+    place = store.one_line(place)   # one line in exits.db, whatever the file's comment holds
+    provider = (ctx.args.exit_provider or (existing.provider if existing else "") or render.detect_provider(raw))
+    label = store.jump_display(place, provider)
     if existing is None:
         idx = free_idx(ctx)
         ctx.runner.step(f"Add jump '{code}' ({label}): {render.profile_endpoint(raw)} -> its own WARP{only}",
@@ -408,7 +412,7 @@ def cmd_add(ctx: Ctx, words: List[str]) -> None:
     # The stored copy carries its label as the first line, for whoever opens the file.
     ctx.files.write(ctx.paths.jump_source(code), 0o600,
                     render.with_first_line(raw, f"# exit {code}: ", f"# exit {code}: {label}"))
-    e = store.Exit(code, idx, label)
+    e = store.Exit(code, idx, place, provider)
     ops.save_exit(ctx, e)
     if routes is not None:
         set_routes(ctx, e, routes)
@@ -427,6 +431,47 @@ def cmd_add(ctx: Ctx, words: List[str]) -> None:
     if changed and any_up(ctx, e):
         down(ctx, e)
     _check_new(ctx, e)
+
+
+def cmd_label(ctx: Ctx, words: List[str]) -> None:
+    """jump label <code> <place> [--provider <word>]: what people see of a jump, changed
+    without importing it again; its configs' "# exit:" lines follow (wgt-ctl delivers)."""
+    usage = 'wgt jump label <code> ["Paris, France"] [--provider Proton|-]'
+    if not words:
+        raise WgtError(f"usage: {usage}")
+    code = words[0]
+    e = ctx.snap.exit(code)
+    if e is None:
+        raise WgtError(f"no jump '{code}'")
+    place = store.one_line(" ".join(words[1:])) or ctx.args.exit_label or e.place
+    provider = ctx.args.exit_provider or e.provider
+    if (place, provider) == (e.place, e.provider):
+        ctx.out.info(f"jump '{code}' is already {e.label}")
+        return
+    new = store.Exit(code, e.idx, place, provider)
+    ctx.runner.step(f"Jump '{code}': {e.label} -> {new.label}",
+                    f"wgt jump label {code} {shlex.quote(e.place)} --provider {e.provider}")
+    ops.confirm_then_lock(ctx, f"Rename jump {code}?", default_yes=True)
+    ops.save_exit(ctx, new)
+    src = ctx.paths.jump_source(code)
+    text = store.read_text(src)
+    if text:
+        ctx.files.write(src, 0o600, render.with_first_line(text, f"# exit {code}: ", f"# exit {code}: {new.label}"))
+    _refresh_exit_lines(ctx, code)
+
+
+def convert_db(ctx: Ctx) -> None:
+    """Setup: an exits.db under an earlier header (one label for place and provider)
+    rewritten in today's format, as parse_exits split it, and its configs' "# exit:"
+    lines with it."""
+    text = store.read_text(ctx.paths.exit_db)
+    if store.exits_current(text):
+        return
+    ctx.out.log("Jumps: exits.db in today's format (provider, place): "
+                + "; ".join(f"{e.code} = {e.label}" for e in ctx.snap.exits))
+    ops.rewrite_exits(ctx)
+    for e in ctx.snap.exits:
+        _refresh_exit_lines(ctx, e.code)
 
 
 def set_routes(ctx: Ctx, e: store.Exit, routes: Tuple[str, ...]) -> None:
@@ -762,4 +807,5 @@ def run_tests(ctx: Ctx, res: results.Results, bring_up: bool = False, only: str 
     res.check(watchdog(EXIT_WATCHDOG).check_text, live.timer_on(r, EXIT_WATCHDOG))
 
 
-EXIT_COMMANDS = {"list": cmd_list, "add": cmd_add, "routes": cmd_routes, "remove": cmd_remove, "test": cmd_test}
+EXIT_COMMANDS = {"list": cmd_list, "add": cmd_add, "label": cmd_label, "routes": cmd_routes, "remove": cmd_remove,
+                 "test": cmd_test}

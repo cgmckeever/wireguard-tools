@@ -735,7 +735,7 @@ def test_a_jumps_new_label_reaches_its_configs_and_an_old_bad_byte_goes(world):
     world.run(world.words(["jump", "add", "lon-gb", "JUMPFILE", "--label", "London"]))
     world.run(["client", "add", "tab", "--exit", "lon-gb"])
     conf = os.path.join(world.paths.client_dir, "boba.lon-gb.tab.conf")
-    assert "# exit: lon-gb = London (jump" in store.read_text(conf)
+    assert "# exit: lon-gb = London (Proton) (jump" in store.read_text(conf)   # the file is Proton's
     with open(world.paths.exit_db, encoding="utf-8", errors="surrogateescape") as f:
         db = f.read()
     with open(world.paths.exit_db, "w", encoding="utf-8", errors="surrogateescape") as f:
@@ -744,9 +744,46 @@ def test_a_jumps_new_label_reaches_its_configs_and_an_old_bad_byte_goes(world):
     with open(conf, "w", encoding="utf-8", errors="surrogateescape") as f:
         f.write(text.replace("London", "L\udce9ndon"))
     world.run(world.words(["jump", "add", "lon-gb", "JUMPFILE"]))
-    assert "# exit: lon-gb = L?ndon (jump" in store.read_text(conf) and store.is_utf8(store.read_text(conf))
+    assert "# exit: lon-gb = L?ndon (Proton) (jump" in store.read_text(conf) and store.is_utf8(store.read_text(conf))
     world.run(world.words(["jump", "add", "lon-gb", "JUMPFILE", "--label", "London, UK"]))
+    assert "# exit: lon-gb = London, UK (Proton) (jump" in store.read_text(conf)
+    assert world.problems() == []
+
+
+def test_jump_label_renames_a_jump_and_its_configs_follow(world):
+    """wgt jump label: the place and provider changed without importing the jump again;
+    exits.db, the stored copy's first line and each config's "# exit:" line follow."""
+    world.run(["setup"])
+    world.run(world.words(["jump", "add", "lon-gb", "JUMPFILE", "--label", "London"]))
+    world.run(["client", "add", "tab", "--exit", "lon-gb"])
+    conf = os.path.join(world.paths.client_dir, "boba.lon-gb.tab.conf")
+    world.run(["jump", "label", "lon-gb", "London, UK", "--provider", "Mullvad"])
+    assert "# exit: lon-gb = London, UK (Mullvad) (jump" in store.read_text(conf)
+    assert re.search(r"(?m)^lon-gb [0-9]+ Mullvad London, UK$", store.read_text(world.paths.exit_db))
+    assert store.read_text(world.paths.jump_source("lon-gb")).startswith("# exit lon-gb: London, UK (Mullvad)\n")
+    world.run(["jump", "label", "lon-gb", "--provider", "-"])     # the place kept, no provider
     assert "# exit: lon-gb = London, UK (jump" in store.read_text(conf)
+    assert world.problems() == []
+
+
+def test_setup_puts_an_earlier_exits_db_in_todays_format_and_its_configs_follow(world):
+    """A server's exits.db from before providers ("code idx label"): setup rewrites it
+    split into provider and place, and each jump config's "# exit:" line with it."""
+    world.run(["setup"])
+    world.run(world.words(["jump", "add", "chi-us", "JUMPFILE", "--label", "Chicago, IL", "--provider", "-"]))
+    world.run(["client", "add", "tab", "--exit", "chi-us"])
+    conf = os.path.join(world.paths.client_dir, "boba.chi-us.tab.conf")
+    now = store.read_text(world.paths.exit_db) or ""
+    old = re.sub(r"(?m)^(\S+ [0-9]+) - ", r"\1 ", now.replace(store.EXITS_HEADER, "# wireguard-tools jumps: code idx "
+                                                         "label (wgt jump add)"))
+    with open(world.paths.exit_db, "w") as f:
+        f.write(old.replace(" Chicago, IL", " Proton Chicago, IL"))   # as a server before providers has it
+    text = store.read_text(conf)
+    with open(conf, "w") as f:
+        f.write(text.replace("# exit: chi-us = Chicago, IL (jump", "# exit: chi-us = Proton Chicago, IL (jump"))
+    world.run(["setup"])
+    assert store.read_text(world.paths.exit_db) == now.replace(" - Chicago, IL", " Proton Chicago, IL")
+    assert "# exit: chi-us = Chicago, IL (Proton) (jump" in store.read_text(conf)
     assert world.problems() == []
 
 

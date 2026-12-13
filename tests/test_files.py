@@ -145,6 +145,12 @@ def test_bad_exits_db_lines_refused(line):
         store.parse_exits(line + "\n")
 
 
+@pytest.mark.parametrize("line", ["par-fr 1", "par-fr 1 Pro,ton Paris", "par-fr 1 Proton"])
+def test_bad_exits_db_lines_refused_in_todays_format(line):
+    with pytest.raises(WgtError, match="code index provider place"):
+        store.parse_exits(f"{store.EXITS_HEADER}\n{line}\n")
+
+
 @pytest.mark.parametrize("line", ["phone", "phone notanip KEY", "phone 10.0.0.2"])
 def test_bad_clients_db_lines_refused(line):
     with pytest.raises(WgtError, match="clients.db"):

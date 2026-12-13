@@ -12,7 +12,7 @@ from . import rules
 from .config import Config
 from .const import JUMP_MTU, MARKER, TEMPLATE_DIR, jump_source_name
 from .errors import WgtError
-from .store import Exit, Snapshot, client_exit, name_warp
+from .store import NO_PROVIDER, Exit, Snapshot, client_exit, name_warp
 
 _KEY = re.compile(r"\s*=.*")
 _VAL = re.compile(r"^[^=]*=\s*")
@@ -233,6 +233,16 @@ def peer_hint(raw: str) -> str:
         elif in_peer and re.match(r"^\s*#", line):
             return re.sub(r"^\s*#\s*", "", line)
     return ""
+
+
+def detect_provider(raw: str) -> str:
+    """Whose network a jump's config is, when the file says (NO_PROVIDER when it
+    doesn't): Proton's "FR#252" under [Peer], nord.sh's "# source: nord" line."""
+    if re.match(r"^[A-Z]{2}(-[A-Z]{2})?#[0-9]+\b", peer_hint(raw)):
+        return "Proton"
+    if re.search(r"(?m)^# source: nord\b", raw):
+        return "Nord"
+    return NO_PROVIDER
 
 
 # --- client configs ---

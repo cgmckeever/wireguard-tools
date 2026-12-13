@@ -63,7 +63,7 @@ def local(tmp_path, monkeypatch):
     (top / "nordonly").mkdir()   # a folder with no login (a removed server's backups): not listed
     carriers = top / "boba" / "carriers"
     carriers.mkdir(parents=True)
-    (carriers / "paris.france.conf").write_text("# jump: par-fr Paris, France\n[Interface]\nPrivateKey = K\n")
+    (carriers / "paris.france.conf").write_text("# jump: par-fr Proton Paris, France\n[Interface]\nPrivateKey = K\n")
     (carriers / "unnamed.conf").write_text("[Interface]\nPrivateKey = K2\n")
     return tmp_path
 
@@ -79,39 +79,60 @@ def test_servers_and_find(local):
 def test_link_of_reads_the_jump_line(local):
     carriers = local / "wg-tunnels" / "fleet" / "servers" / "boba" / "carriers"
     assert home.carriers_dir("boba") == str(carriers)
-    assert jumpfiles.link_of(str(carriers / "paris.france.conf")) == ("par-fr", "Paris, France")
+    link = jumpfiles.link_of(str(carriers / "paris.france.conf"))
+    assert link == ("par-fr", "Proton", "Paris, France") and link.label == "Paris, France (Proton)"
     assert jumpfiles.link_of(str(carriers / "unnamed.conf")) is None
 
 
+def test_a_jump_line_without_a_provider_is_refused_naming_the_file(tmp_path):
+    """An earlier "# jump: <code> <label>" line: its second word isn't a provider."""
+    path = tmp_path / "chicago.conf"
+    path.write_text("# jump: chi-us Chicago, IL\n[Interface]\n")
+    with pytest.raises(WgtError, match="chicago.conf: .* wants a provider"):
+        jumpfiles.link_of(str(path))
+
+
 def test_jump_line_replaces_old_one():
-    text = "# jump: old Old\n[Interface]\nPrivateKey = K\n"
-    out = jumpfiles.with_jump_line(text, "par-fr", "Paris, France")
-    assert out == "# jump: par-fr Paris, France\n[Interface]\nPrivateKey = K\n"
-    assert jumpfiles.with_jump_line(out, "par-fr", "Paris, France") == out
+    text = "# jump: old - Old\n[Interface]\nPrivateKey = K\n"
+    out = jumpfiles.with_jump_line(text, jumpfiles.Link("par-fr", "Proton", "Paris, France"))
+    assert out == "# jump: par-fr Proton Paris, France\n[Interface]\nPrivateKey = K\n"
+    assert jumpfiles.with_jump_line(out, jumpfiles.Link("par-fr", "Proton", "Paris, France")) == out
 
 
 def test_naming_a_jump_writes_it_into_the_file_and_refuses_a_taken_code(local, monkeypatch):
     path = local / "wg-tunnels" / "fleet" / "servers" / "boba" / "carriers" / "unnamed.conf"
-    replies = iter(["Paris, France", "par-fr", "par"])
+    replies = iter(["Paris, France", "Pro ton", "Proton", "par-fr", "par"])   # one word: asked again
     monkeypatch.setattr(ui, "have_tty", lambda: True)
     monkeypatch.setattr(ui, "ask", lambda prompt, gone="": next(replies))
-    assert jumpfiles.make_link("boba", str(path)) == ("par", "Paris, France")
-    assert path.read_text() == "# jump: par Paris, France\n[Interface]\nPrivateKey = K2\n"
+    assert jumpfiles.make_link("boba", str(path)) == ("par", "Proton", "Paris, France")
+    assert path.read_text() == "# jump: par Proton Paris, France\n[Interface]\nPrivateKey = K2\n"
     assert oct(path.stat().st_mode & 0o777) == "0o600"
 
 
 def test_naming_a_jump_refuses_a_code_the_server_already_has(local, monkeypatch):
     # the push runs `wgt jump add <code> --yes`, which would replace that jump
     path = local / "wg-tunnels" / "fleet" / "servers" / "boba" / "carriers" / "unnamed.conf"
-    replies = iter(["Paris, France", "", "pa2"])   # the default "par" is on the server
+    replies = iter(["Paris, France", "", "", "pa2"])   # no provider; the default "par" is on the server
     monkeypatch.setattr(ui, "have_tty", lambda: True)
     monkeypatch.setattr(ui, "ask", lambda prompt, gone="": next(replies))
-    assert jumpfiles.make_link("boba", str(path), ["par"]) == ("pa2", "Paris, France")
+    assert jumpfiles.make_link("boba", str(path), ["par"]) == ("pa2", "-", "Paris, France")
+
+
+def test_naming_a_proton_file_takes_its_provider_and_country_without_asking(local, monkeypatch):
+    path = local / "wg-tunnels" / "fleet" / "servers" / "boba" / "carriers" / "unnamed.conf"
+    path.write_text("[Interface]\nPrivateKey = K2\n[Peer]\n# FR#252\nPublicKey = P\n")
+    asked = []
+    replies = iter(["Paris, France", ""])
+    monkeypatch.setattr(ui, "have_tty", lambda: True)
+    monkeypatch.setattr(ui, "ask", lambda prompt, gone="": asked.append(prompt) or next(replies))
+    # dengar: none of its staged files is par-fr already (boba's paris.france.conf is)
+    assert jumpfiles.make_link("dengar", str(path)) == ("par-fr", "Proton", "Paris, France")
+    assert "(FR#252, Proton)" in asked[0] and len(asked) == 2
 
 
 def test_naming_a_jump_stops_at_end_of_input_instead_of_asking_forever(local, monkeypatch):
     path = local / "wg-tunnels" / "fleet" / "servers" / "boba" / "carriers" / "unnamed.conf"
-    replies = iter(["Paris, France", "par-fr"])   # taken by paris.france.conf
+    replies = iter(["Paris, France", "", "par-fr"])   # no provider; par-fr is taken by paris.france.conf
     monkeypatch.setattr(ui, "have_tty", lambda: True)
     monkeypatch.setattr(ui, "ask", lambda prompt, gone="": next(replies, gone))
     with pytest.raises(WgtError, match="no code given"):

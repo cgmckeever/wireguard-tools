@@ -70,7 +70,7 @@ DESC="wgt test passes"; ok W test >/root/trial-test.log 2>&1
 DESC="watchdog units run wgt"; ok grep -q 'ExecStart=/usr/local/sbin/wgt watchdog warp' /etc/systemd/system/wg-tools-warp-watchdog.service
 
 echo "=== jump and clients"
-DESC="jump add par-fr"; ok W jump add par-fr "$jump" --label "Paris, France" --yes >/root/trial-exit.log 2>&1
+DESC="jump add par-fr"; ok W jump add par-fr "$jump" --label "Paris, France" --provider Proton --yes >/root/trial-exit.log 2>&1
 DESC="client add test-phone (host + par-fr, plain + warp)"; ok W client add test-phone --exit host,par-fr --no-qr --yes >/dev/null 2>&1
 DESC="four configs"; ok test "$(ls /etc/wireguard/clients/"$NAME".*test-phone.conf | wc -l)" = 4
 device_up /etc/wireguard/clients/"$NAME".warp.par-fr.test-phone.conf

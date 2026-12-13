@@ -112,7 +112,7 @@ def test_jump_add_with_routes(make_ctx, tmp_path, monkeypatch):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
     src = tmp_path / "lan.conf"
     src.write_text(PROTON)
-    ctx = make_ctx(argv=["--label", "Pat's house", "--routes", LAN],
+    ctx = make_ctx(argv=["--label", "Pat's house", "--provider", "-", "--routes", LAN],   # a Proton file, said none
                    answers={"ip link show dev px-lan": (1, ""), "ip link show dev wx-lan": (1, ""),
                             "wg show px-lan latest-handshakes": (0, f"K\t{NOW - 5}\n")})
     Path(ctx.paths.wgcf_bin).write_text("#!/bin/sh\n")

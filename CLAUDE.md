@@ -39,8 +39,9 @@ everything private this machine keeps, and the checkout holds none of it (no
   the logins' presence, and nord.sh reads and writes servers' `carriers/`.
 - **Reads** `fleet/servers/<server>/carriers/*.conf` (jump-add). It also makes
   that folder (init, sync), deletes the server's folder when nothing is left in
-  it (remove: forget drops the login, and backups or jump files keep it), and writes a `# jump: <code> <label>` line into a
-  file on its first push. nord.sh writes the same line, with the same code rule
+  it (remove: forget drops the login, and backups or jump files keep it), and writes a
+  `# jump: <code> <provider> <place>` line into a file on its first push (provider one
+  word, `store.valid_provider`; `-` for none). nord.sh writes the same line, with the same code rule
   (`store.valid_exit_code`; a new code also isn't `all`, `store.new_exit_code`,
   which nord.sh's `xxx-cc`/`nd-cc` never are). Each push also makes the folder 0700 and the file
   0600 (they hold private keys).

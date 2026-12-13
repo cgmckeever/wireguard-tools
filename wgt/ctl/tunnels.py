@@ -405,8 +405,8 @@ def do_sync(s: Server, args: List[str]) -> int:
 
 # jump add and jump routes: a new label or routes is in its configs' "# exit:" line
 # (exits._refresh_exit_lines).
-CHANGES = {"client": ("add", "rotate", "rename", "remove"), "device": ("rename",), "jump": ("add", "routes"),
-           "exit": ("add", "routes")}
+CHANGES = {"client": ("add", "rotate", "rename", "remove"), "device": ("rename",), "jump": ("add", "label", "routes"),
+           "exit": ("add", "label", "routes")}
 REWRITES_ALL = SETTINGS_COMMANDS   # sync_client_configs: settings and, after --name, every header
 
 

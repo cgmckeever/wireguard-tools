@@ -158,6 +158,35 @@ def test_exits_db():
     text = store.put_exit(None, "par-fr", store.Exit("par-fr", 1, "Paris, France"))
     assert store.parse_exits(text) == [store.Exit("par-fr", 1, "Paris, France")]
     assert store.parse_exits(store.put_exit(text, "par-fr")) == []
+    text = store.put_exit(None, "par-fr", store.Exit("par-fr", 1, "Paris, France", "Proton"))
+    assert text == f"{store.EXITS_HEADER}\npar-fr 1 Proton Paris, France\n"
+    assert store.parse_exits(text)[0].label == "Paris, France (Proton)"
+
+
+@pytest.mark.parametrize("label, provider, place", [
+    ("Proton Paris, France", "Proton", "Paris, France"),
+    ("Nord Anchorage, AK", "Nord", "Anchorage, AK"),
+    ("Anchorage, United States (Nord us12511)", "Nord", "Anchorage, United States"),
+    ("nordvpn  Oslo", "Nord", "Oslo"),
+    ("Paris, France", "-", "Paris, France"),
+    ("puck1 (LAN only)", "-", "puck1 (LAN only)"),
+    ("fruit", "-", "fruit"),
+    ("Proton", "-", "Proton"),
+])
+def test_an_earlier_label_is_split_into_provider_and_place(label, provider, place):
+    assert store.split_label(label) == (provider, place)
+
+
+def test_an_exits_db_under_an_earlier_header_is_read_and_written_in_todays_format():
+    """Running servers and their archives have "code idx label": read as split_label
+    says, and the next write puts every line in today's format."""
+    old = "# wireguard-tools jumps: code idx label (wgt jump add)\nchi-us 1 Proton Chicago, IL\nfruit 2 fruit\n"
+    assert not store.exits_current(old) and store.exits_current(None) and store.exits_current(store.EXITS_HEADER)
+    assert [(e.code, e.provider, e.place) for e in store.parse_exits(old)] == \
+        [("chi-us", "Proton", "Chicago, IL"), ("fruit", "-", "fruit")]
+    assert store.put_exit(old, "", None) == f"{store.EXITS_HEADER}\nchi-us 1 Proton Chicago, IL\nfruit 2 - fruit\n"
+    older = "# wireguard-tools exit cities: code idx label (wg-setup.sh exit add)\npar-fr 1 Paris, France\n"
+    assert store.parse_exits(older)[0].label == "Paris, France"
 
 
 def test_exits_routes():
@@ -429,5 +458,5 @@ def test_a_jump_check_waits_out_two_lost_warp_handshakes_inside_the_hold():
 def test_a_label_is_made_utf8_where_it_comes_in_and_where_its_read():
     assert store.one_line("Z\udce9rich  \n x") == "Z?rich x"
     assert store.is_utf8("Zürich") and not store.is_utf8("Z\udce9rich")
-    e = store.parse_exits("par-fr 1 Z\udce9rich\n")[0]
-    assert e.label == "Z?rich" and e.raw == "par-fr 1 Z\udce9rich"   # the line itself kept as it was
+    e = store.parse_exits(f"{store.EXITS_HEADER}\npar-fr 1 - Z\udce9rich\n")[0]
+    assert e.label == "Z?rich" and e.raw == "par-fr 1 - Z\udce9rich"   # the line itself kept as it was

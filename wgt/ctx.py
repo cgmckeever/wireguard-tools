@@ -31,9 +31,17 @@ def _warp_choice(value: str) -> str:
     return choice
 
 
+def _provider(value: str) -> str:
+    """--provider's word: whose network a jump is (store.PROVIDER_RULE), "-" for none."""
+    if not store.valid_provider(value):
+        raise WgtError(f"--provider must be {store.PROVIDER_RULE}, or - for none: '{value}'")
+    return value
+
+
 # Flags that take a value but aren't settings: the Args field, and how to read it.
 ARG_FLAGS: Dict[str, Tuple[str, Callable[[str], str]]] = {
-    "--exit": ("exit_codes", str), "--label": ("exit_label", store.one_line), "--warp": ("warp", _warp_choice),
+    "--exit": ("exit_codes", str), "--label": ("exit_label", store.one_line),
+    "--provider": ("exit_provider", _provider), "--warp": ("warp", _warp_choice),
     "--location": ("location", store.one_line), "--device-number": ("device_number", str), "--group": ("groups", str),
     "--routes": ("routes", str), "--server-number": ("server_number", str),
 }
@@ -71,7 +79,8 @@ class Args:
     words: List[str] = field(default_factory=list)
     settings: Dict[str, str] = field(default_factory=dict)
     exit_codes: str = ""
-    exit_label: str = ""
+    exit_label: str = ""        # jump add/label --label: where it leaves, for people
+    exit_provider: str = ""     # jump add/label --provider: whose network that is
     warp: str = ""              # client add --warp on|off|on,off ("" = both)
     location: str = ""          # setup --location: where this server is, for people
     device_number: str = ""     # client add: the device's static number (wgt-ctl passes the fleet's)

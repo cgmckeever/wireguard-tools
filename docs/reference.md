@@ -271,7 +271,7 @@ address to every config; re-send them. `--subnet6 off` disables it.
 | `/etc/sysctl.d/99-wg.conf` | `net.ipv4.ip_forward = 1`, plus IPv6 forwarding (and `accept_ra = 2` on the public interface) when IPv6 is on |
 | `/etc/systemd/system/wg-quick@wg0.service.d/` | start `wg0` after `warp` |
 | `/etc/systemd/system/wg-tools-warp-watchdog.{service,timer}` | WARP watchdog (runs `wgt watchdog warp` every 30s) |
-| `/etc/wireguard/exits.db` | jumps: `code index label` (in file names such as this, "exit" means a jump, for historical reasons) |
+| `/etc/wireguard/exits.db` | jumps: `code index provider place` (provider one word, `-` for none; a file from before providers, `code index label`, is read as README's Jumps says and rewritten by setup) (in file names such as this, "exit" means a jump, for historical reasons) |
 | `/etc/wireguard/exits.routes` | [routes-only jumps](../README.md#jumps): `code cidr[,cidr]` (a jump not listed carries all its configs' traffic) |
 | `/etc/wireguard/exits/<code>.proton.conf`, `exits/<code>/` | a jump file as given (from anywhere; the file name is historical) and its own WARP account |
 | `/etc/wireguard/px-<code>.conf`, `wx-<code>.conf` | a jump's tunnel and the WARP tunnel inside it |

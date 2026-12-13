@@ -492,7 +492,7 @@ par-fr.phone:      phone -> wg0 (the WireGuard Server) -> px-par-fr (jump, Paris
 [How it works](#how-it-works).)
 
 **Adding a jump, in short:** 1. get a jump file (Proton VPN, below); 2. copy it to the
-server; 3. `wgt jump add <code> <file> --label "<provider> <place>"`; 4. give devices
+server; 3. `wgt jump add <code> <file> --label "<place>"`; 4. give devices
 configs through it: `wgt client add <device> --exit <code>`.
 
 **The jump file.** Any WireGuard file with one peer and an IPv4 address works:
@@ -506,23 +506,30 @@ NetShield off; Moderate NAT, NAT-PMP and VPN Accelerator off; pick a server in
 the city; Create; download (one per server per city).
 
 **Add the jump** on the server, giving it a code (2-6 of a-z, 0-9 and `-`,
-starting with a letter, not ending in `-`, and not `host`, `warp` or `all`) and a
-`--label`, its full name (a server can have up to 20 jumps):
+starting with a letter, not ending in `-`, and not `host`, `warp` or `all`), a
+`--label`, where it leaves (the place), and a `--provider`, whose network that is
+(a server can have up to 20 jumps):
 
 ```bash
 scp paris.conf root@<server>:                     # from your machine, first
-wgt jump add par-fr paris.conf --label "Proton Paris, France"
-wgt jump add par-fr - --label "Proton Paris, France" < paris.conf    # or read it from stdin
+wgt jump add par-fr paris.conf --label "Paris, France"
+wgt jump add par-fr - --label "Paris, France" < paris.conf    # or read it from stdin
 rm paris.conf                                     # it holds the jump's key
 ```
 
-**The label: the provider, then the place** (`Proton Paris, France`, `Nord
-Anchorage, AK`; a tunnel-puck jump is named for its puck). It's what people see of
-the jump: client lists and the exit menu, `wgt jump list`, each config's `# exit:`
-line (`# exit: par-fr = Proton Paris, France (jump -> Cloudflare WARP)`), and an
-OpenWrt router's path for that tunnel (`LAN → boba → Proton Paris, France (par-fr) →
-WARP`, in `wrt-ctl status` and LuCI's WireGuard Routing page). Naming the provider
-there says at a glance whose network the traffic leaves from.
+**Where and whose: the place and the provider**, kept apart and shown together as
+`Paris, France (Proton)`. The provider is one word (a letter or digit first, then
+letters, digits, `.`, `_` or `-`; `-` for none): `--provider` gives it, and without it
+`jump add` keeps the jump's own or reads the file (Proton's files say Proton,
+`nord.sh`'s say Nord); a tunnel-puck jump's is `puck` (`Home (puck)`, `Home, LAN only
+(puck)`). The code comes from the place (`par-fr`). What people see of the jump:
+client lists and the exit menu, `wgt jump list`, each config's `# exit:` line (`#
+exit: par-fr = Paris, France (Proton) (jump -> Cloudflare WARP)`), and an OpenWrt
+router's path for that tunnel (`LAN → boba → Paris, France (Proton, par-fr) → WARP`,
+in `wrt-ctl status` and LuCI's WireGuard Routing page). A server set up before
+providers reads its one-piece labels as provider and place (`Proton Paris, France`
+or `… (Nord us12)`: that word is the provider; any other label is the place), and
+its next `setup` writes `exits.db` and the configs' `# exit:` lines that way.
 
 `jump add` registers a separate WARP account for the jump, wires its routing
 into `wg0` live (devices stay connected), and checks the result:
@@ -531,13 +538,14 @@ Cloudflare's data centre: CDG is Paris). Adding the same code again replaces
 its jump file. `jump add` makes no device configs: add those with
 `wgt client add <device> --exit par-fr`.
 
-**To change a label** later, add the jump again from its stored copy with the new
-one: the same keys and WARP account, no restart (the tunnel's settings don't
-change), and its configs' `# exit:` lines are rewritten. Then `wgt-ctl <server>
-sync` brings those configs to your machine, and `wrt-ctl <router> sync` to a router:
+**To change a label** later, `wgt jump label`: the place, the provider or both. The
+jump itself doesn't change (no restart), and its configs' `# exit:` lines are
+rewritten; through `wgt-ctl` they're delivered to your machine, and `wrt-ctl <router>
+sync` takes them to a router:
 
 ```bash
-wgt jump add par-fr /etc/wireguard/exits/par-fr.proton.conf --label "Proton Paris, France"
+wgt jump label par-fr "Paris, France" --provider Proton
+wgt jump label par-fr --provider -                # no provider: the place alone
 ```
 
 The other jump commands:
@@ -1022,10 +1030,12 @@ wgt-ctl boba jump-add                  # pick it by number (or: all)
 ```
 
 `jump-add` uploads the file and runs [`wgt jump add`](#jumps) there. The first
-time it sees a file it asks what it is ("Paris, France") and suggests a code
-from that name and the file's country tag if it has one (Proton's `FR#252` gives
-`par-fr`); the answer is written into the file as a `# jump: par-fr Paris, France`
-line (edit it to rename the jump before pushing). Pushing a file again updates its
+time it sees a file it asks where it leaves ("Paris, France"), and whose network it
+is when the file doesn't say (Proton's and `nord.sh`'s do; Enter: none), and suggests
+a code from the place and the file's country tag if it has one (Proton's `FR#252`
+gives `par-fr`); the answers are written into the file as a `# jump: par-fr Proton
+Paris, France` line: code, provider (`-`: none), place (edit it to rename the jump
+before pushing). Pushing a file again updates its
 jump. Pushing one whose code the server already has from another file (or from a
 `wgt jump add` on the server) asks first, since that jump's clients move to the new
 tunnel. `wgt-ctl boba client add` also offers to push staged jump files that

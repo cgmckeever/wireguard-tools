@@ -55,7 +55,7 @@ Set up, move, take down
 Notes
   Everything private lives in ~/wg-tunnels ($WG_CONFIG_HOME, shared with wireguard-tunnels),
   none of it in this checkout: fleet/servers/<server>/login is the list ("user@host
-  [/checkout/dir]"), with its backups/ and carriers/ (jump files, a "# jump: <code> <label>"
+  [/checkout/dir]"), with its backups/ and carriers/ (jump files, a "# jump: <code> <provider> <place>"
   line naming each), and fleet/device-list.json each device's static number. A server's
   configs are copied to devices/<device>/config/ after each change (the server's copy wins;
   a file that isn't a copy is never overwritten).

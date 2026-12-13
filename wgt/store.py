@@ -9,7 +9,8 @@ so keep them compatible):
                      server's number did) and that haven't been handed out since
   clients.handshakes "public-key unix-time": each config's newest handshake, kept by
                      the device watchdog (WireGuard forgets it when wg0 reloads a peer)
-  exits.db           "code idx label..."
+  exits.db           "code idx provider place...": one word for whose network it is ("-": none);
+                     a file under an earlier header is "code idx label...", read as split_label says
   exits.routes       "code cidr[,cidr]": a routes-only jump's subnets (wgt jump routes)
   devices.db         "device number [groups]" (its static address; who it can reach)
   wg-tools.backups   "path<TAB>original-copy|NEW"
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
 Reader = Callable[[str], Optional[str]]
 
 CLIENTS_HEADER = "# wireguard-tools clients: name ip public-key allowed-ips (no private keys)"
-EXITS_HEADER = "# wireguard-tools jumps: code idx label (wgt jump add)"
+EXITS_HEADER = "# wireguard-tools jumps: code idx provider place (wgt jump add)"
 ROUTES_HEADER = "# wireguard-tools jump routes: code cidr[,cidr] (wgt jump routes; none listed: all its traffic)"
 DEVICES_HEADER = "# wireguard-tools devices: device number [group,group] (its static address, who it can reach)"
 
@@ -122,6 +123,38 @@ EXIT_CODE_RULE = ("2-6 of a-z0-9 and -, starting with a letter, not ending in -,
 HOST_EXIT = "host"   # the --exit word for this server's own way out
 ALL_JUMPS = "all"    # warp rotate's word for this server and every jump
 WARP_TAG = "warp"    # the name part of a config that goes through WARP
+
+
+PROVIDER_RULE = "one word: a letter or digit first, then letters, digits, . _ or -, up to 24 (e.g. Proton)"
+NO_PROVIDER = "-"
+_PROVIDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,23}")
+# The providers an earlier label named, first word or as nord.sh's "(Nord us12)": the one word kept.
+KNOWN_PROVIDERS = {"proton": "Proton", "protonvpn": "Proton", "nord": "Nord", "nordvpn": "Nord",
+                   "mullvad": "Mullvad"}
+
+
+def valid_provider(word: str) -> bool:
+    """A jump's provider (PROVIDER_RULE), or NO_PROVIDER."""
+    return word == NO_PROVIDER or bool(_PROVIDER.fullmatch(word))
+
+
+def split_label(label: str) -> Tuple[str, str]:
+    """An earlier one-piece label as (provider, place): a known provider's word first
+    ("Proton Paris, France") or nord.sh's "(Nord us12)" last; else no provider, the
+    label the place."""
+    label = one_line(label)
+    m = re.fullmatch(r"(.+?) \((\S+)(?: \S+)?\)", label)
+    if m and m.group(2).lower() in KNOWN_PROVIDERS:
+        return KNOWN_PROVIDERS[m.group(2).lower()], m.group(1)
+    first, _, rest = label.partition(" ")
+    if rest and first.lower() in KNOWN_PROVIDERS:
+        return KNOWN_PROVIDERS[first.lower()], rest
+    return NO_PROVIDER, label
+
+
+def jump_display(place: str, provider: str) -> str:
+    """A jump for people: "Paris, France (Proton)", or the place alone."""
+    return f"{place} ({provider})" if provider and provider != NO_PROVIDER else place
 
 
 def valid_exit_code(code: str) -> bool:
@@ -281,19 +314,26 @@ def render_handshakes(times: Dict[str, int]) -> str:
 
 @dataclass
 class Exit:
-    """An exits.db entry: code, index (tables and fwmark), label."""
+    """An exits.db entry: code, index (tables and fwmark), where it leaves (place) and
+    whose network that is (provider, NO_PROVIDER for none)."""
 
     code: str
     idx: int
-    label: str
+    place: str
+    provider: str = NO_PROVIDER
     raw: str = field(default="", compare=False, repr=False)
+
+    @property
+    def label(self) -> str:
+        """The jump for people: "Paris, France (Proton)" (jump_display)."""
+        return jump_display(self.place, self.provider)
 
     def line(self) -> str:
         """The exits.db line: as read, or built from the fields."""
         return self.raw or self.fields_line()
 
     def fields_line(self) -> str:
-        return f"{self.code} {self.idx} {self.label}"
+        return f"{self.code} {self.idx} {self.provider or NO_PROVIDER} {self.place}"
 
     @property
     def px(self) -> str:
@@ -311,21 +351,34 @@ class Exit:
         return [f"wg-quick@{self.px}", f"wg-quick@{self.wx}"]
 
 
+def exits_current(text: Optional[str]) -> bool:
+    """exits.db is in today's format (EXITS_HEADER), or has nothing to convert."""
+    return not entries(text) or EXITS_HEADER in (text or "").splitlines()
+
+
 def parse_exits(text: Optional[str]) -> List[Exit]:
     """exits.db entries. A bad index is refused: tables derive from it (an
-    out-of-range one could even name the main routing table)."""
+    out-of-range one could even name the main routing table). A file under an
+    earlier header has one label for both (split_label); its lines aren't kept
+    as read, so the next write puts every entry in today's format."""
     out = []
+    current = exits_current(text)
     for line in entries(text):
         f = line.split()
         if len(f) < 2 or not valid_exit_code(f[0]) or not is_uint(f[1]) \
-                or not 1 <= int(f[1]) <= EXIT_MAX:
-            raise WgtError(f"exits.db: bad line (want 'code index label', index 1-{EXIT_MAX}): {line}")
-        out.append(Exit(f[0], int(f[1]), one_line(" ".join(f[2:])), raw=line))   # the line itself kept as is
+                or not 1 <= int(f[1]) <= EXIT_MAX or (current and (len(f) < 4 or not valid_provider(f[2]))):
+            want = "code index provider place" if current else "code index label"
+            raise WgtError(f"exits.db: bad line (want '{want}', index 1-{EXIT_MAX}): {line}")
+        if current:   # the line itself kept as is
+            out.append(Exit(f[0], int(f[1]), one_line(" ".join(f[3:])), f[2], raw=line))
+        else:
+            provider, place = split_label(" ".join(f[2:]))
+            out.append(Exit(f[0], int(f[1]), place, provider))
     return out
 
 
 def put_exit(text: Optional[str], code: str, entry: Optional[Exit] = None) -> str:
-    """exits.db with <code> removed (other lines kept as they are),
+    """exits.db with <code> removed (other lines kept as they are, in today's format),
     optionally adding <entry> at the end."""
     lines = [e.line() for e in parse_exits(text) if e.code != code]
     if entry is not None:

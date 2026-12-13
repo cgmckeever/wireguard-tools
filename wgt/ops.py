@@ -333,6 +333,11 @@ def save_exit(ctx: Ctx, entry: store.Exit) -> None:
     _rewrite(ctx, ctx.paths.exit_db, lambda text: store.put_exit(text, entry.code, entry))
 
 
+def rewrite_exits(ctx: Ctx) -> None:
+    """exits.db written again as parsed: today's format; reloads ctx.snap."""
+    _rewrite(ctx, ctx.paths.exit_db, lambda text: store.put_exit(text, "", None))
+
+
 def remove_exit(ctx: Ctx, code: str) -> None:
     """Drop <code> from exits.db; reloads ctx.snap."""
     _rewrite(ctx, ctx.paths.exit_db, lambda text: store.put_exit(text, code, None))
