@@ -305,7 +305,8 @@ its settings file `puck.conf` (folders 700, files 600; nothing goes in this repo
 asks for the name, makes the file from the template, and offers a Wi-Fi list too
 ([4.1](#41-network-connectivity-computer)).
 
-The name is `a-z`, `0-9` and `-`, starting with a letter. The puck also goes by it on its
+The name is `a-z`, `0-9` and `-`, starting with a letter, up to 32 characters, and not one
+of tpk-ctl's command words (nor `help`, `list` or `menu`). The puck also goes by it on its
 links (its interface on each gateway is `wgpk_<name>`), where it can be 10 characters at
 most. For a longer name, `tpk-ctl` asks once for a shorter one (Enter takes the first 10)
 and saves it as `PUCK_NAME` in `puck.conf`. You still type the box's own name in commands.
@@ -446,7 +447,7 @@ on the same gateway, and gives the jumps their ports and addresses
 then the machine at the other end: on the puck the link to `dengar` is `wgpk_dengar`
 and its jumps `wgpke_dengar` (egress), `wgpka_dengar` (egress + LAN), `wgpkl_dengar`
 (LAN only) and `wgpkp_dengar` (the puck's own LAN); on the gateway the link to `mom` is `wgpk_mom`. `bin/tpk-ctl gateway`
-lists them. A gateway's name is a-z and 0-9 (no `-`), 9 characters at most, so they fit an interface
+lists them. A gateway's name is a-z and 0-9 (no `-`), starting with a letter, 9 characters at most, so they fit an interface
 name; for a wgt server whose name doesn't fit, use a shorter one and set `WGT_SERVER`.
 
 The gateway's settings (each line of the file has a comment):
@@ -1123,10 +1124,10 @@ In [TROUBLESHOOTING.md](TROUBLESHOOTING.md): each symptom, and where to look.
 
 ## Commands
 
-**A menu:** run `bin/tpk-ctl` with no arguments at a terminal (or `tpk-ctl menu`). Pick
-the puck, then a topic, then what to do, each a short numbered list on a clean screen
-(`b` goes back); a gateway is picked from the puck's (with
-one, it's taken), and what a device's config reaches is a plain choice instead of
+**A menu:** run `bin/tpk-ctl` with no arguments at a terminal (or `tpk-ctl menu`, which
+needs a terminal). Pick the puck (with several; `p` at the topics changes it), then a topic,
+then what to do, each a short numbered list on a clean screen (`b` goes back, `q` quits); a
+gateway is picked from the puck's (with one, it's taken, except to remove one), and what a device's config reaches is a plain choice instead of
 `--egress`/`--lan`/`--puck`. Each choice shows the command it stands for.
 
 All from **[Computer]**, as `bin/tpk-ctl [<puck>[.<gateway>]] <command>`
@@ -1153,7 +1154,7 @@ asks):
 | `disable [<device>]`, `enable [<device>]` | the puck's clients (or one device's) off and back on, on every gateway or the one named; nothing deleted ([Turning clients off and on](#turning-clients-off-and-on)) |
 | `status [--watch\|--alert [<seconds>]]` | at a glance, read-only: the puck, then per gateway (or the one named) its state, handshakes, jump and configs; `--watch`: redrawn every 5 seconds (or `<seconds>`), `--alert`: the same with a bell when a client connects |
 | `wifi`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>` | the puck's saved Wi-Fi, one network at a time (`wifi` reads only). `add` puts it first in `wifi.conf` (asks for the password, `--open` for none), then syncs; `on`/`off` take away or add the `!` before its line, then sync; `remove <name>`: off the puck and out of `wifi.conf`, `remove all`: the puck only (the list stays for `wifi sync`); `remove` refuses the uplink, `all` too |
-| `wifi edit` | `wifi.conf`'s networks, numbered, beside what the puck has now and what a sync does there (one only the puck has is removed, unless kept): enable, disable, remove, a new password, use the puck's, add, start over from the puck's list; then sync (saves `wifi.conf` and makes the puck exactly that list; asks first, `TPK_YES` doesn't answer it) or quit |
+| `wifi edit` | `wifi.conf`'s networks, numbered, beside what the puck has now and what a sync does there (one only the puck has is removed, unless kept): enable, disable, remove, a new password, use the puck's, add, start over from the puck's list; then sync (saves `wifi.conf` and makes the puck exactly that list, but the network it's on right now stays until it's off it, and on a Pi, networks saved outside tunnel-puck, like Imager's, are neither shown nor touched; asks first, `TPK_YES` doesn't answer it) or quit. It needs a terminal |
 | `wifi sync` | the puck's saved Wi-Fi becomes `fleet/appliances/<puck>/wifi.conf`, in its order (an empty list is refused) |
 | `ap [list]`, `ap sync`, `ap use <name>` | OpenWrt: the Wi-Fi the puck broadcasts, from `fleet/appliances/<puck>/ap.conf` (the first is on; see [Appliances](../README.md)) |
 | `dns [on\|off]` | OpenWrt: **Puck DNS**, for devices using the puck's internet (egress and egress + LAN jumps). **on** (the default): the puck answers their DNS itself (its resolver, dnsmasq, from the network's DNS), so they work on a network that blocks outside DNS (hotels, some guest Wi-Fi); the network then sees which names are looked up, as it would for any device there. **off**: their DNS goes out as the device asked (its config's `DNS`, 1.1.1.1). Kept through reboots; the jumps that are up move at once. LAN-only jumps get the gateway's internet, and DNS, either way. A Pi puck: always off. No argument shows which |
@@ -1170,7 +1171,7 @@ Environment variables:
 | Variable | Does |
 |---|---|
 | `TPK_DRY_RUN=1` | shows what would run, and changes nothing |
-| `TPK_YES=1` | answers every question yes (the gateway's "This changes the gateway ... Continue?", `shutdown`, `port wan`, `lan`, the Wi-Fi takeover), except `wifi edit`'s |
+| `TPK_YES=1` | answers yes to what it asks before a change (the gateway's "This changes the gateway ... Continue?", `shutdown`, `port wan`, `lan`, the Wi-Fi takeover), except `wifi edit`'s; `new`'s questions and the short-name prompt are still asked at a terminal |
 | `WGT_NO_MENU=1` | `tpk-ctl` with no arguments prints the help instead of opening the menu |
 | `TPK_RENEW=1` | with `exit`: makes new jump keys |
 | `TPK_TAKEOVER=1` | with `exit`: lets this puck take over a jump code the gateway already uses for something else (normally refused, since `wgt jump add` would repoint it and `undo` would delete it) |

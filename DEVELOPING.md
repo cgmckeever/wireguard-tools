@@ -35,7 +35,8 @@ wgt/                      the package (Python 3.8+, standard library only)
                           lists; tests/test_puck_targets.py keeps them in step), of which tpk-ctl sends the puck's own.
                           On OpenWrt, appliances/routers/openwrt/scripts/openwrt-lib.sh goes first: the code OpenWrt targets share;
                           its owrt-port (the box's ethernet port, wrt-ctl's too) and luci/ (the Tunnel Puck page)
-                          are installed there too.
+                          are installed there too. tunnel-puck-exit (the puck's jumps; exit-debian.sh and
+                          exit-openwrt.sh, its rules, put in at @rules@) and tunnel-puck-gateway run there as well.
                           tests/test_tpk_settings.py pins the settings files' reading
   wrt/                    wrt-ctl, an OpenWrt router's WireGuard routing, laid out as tpk/ is: its names, the store's paths,
                           the tunnels' names, key fingerprints and config checks (core.py), a sync's firewall and routing
@@ -76,7 +77,8 @@ bin/wgt, bin/wgt-ctl, bin/tpk-ctl, bin/wrt-ctl      launchers (put the checkout 
 templates/                client config and systemd unit templates
 docs/                     reference.md: the reference parts of README.md (settings, prompts, what setup does)
 appliances/               hardware you own and place (fleet/appliances/ in the store), by role:
-  tunnel-puck/            the puck role (a Pi or an OpenWrt router): README, examples/, scripts/
+  tunnel-puck/            the puck role (a Pi or an OpenWrt router): README, TROUBLESHOOTING, AI-RULES,
+                          examples/, scripts/
   routers/openwrt/        an OpenWrt router: wrt's scripts (router.sh, the wrt helper, luci/), and
                           scripts/openwrt-lib.sh, what anything on OpenWrt shares (tunnel-puck's
                           OpenWrt target too). Another router OS would be routers/<os>/
@@ -214,7 +216,8 @@ tools/canary-timing.sh --staging <name>       # on a staging server: the watchdo
 
   The tpk-ctl and wrt-ctl scenario goldens (`tests/golden/tpk/`, `wrt/`: each command's
   output, its ssh calls and the files it wrote) are rewritten with
-  `TPK_RECORD=1 ./test.sh -k scenario`; read the diff the same way.
+  `TPK_RECORD=1 ./test.sh -k scenario`; read the diff the same way. The Wi-Fi goldens
+  (`tests/golden/wifi/`, tests/test_wifi_golden.py) are rewritten with `UPDATE_GOLDEN=1`.
 
 - **Fixture keys are fake** and look it (`FAKE0001xxx…FAKE=`), so nothing in
   the repo can be mistaken for a real key. New fixtures should do the same.

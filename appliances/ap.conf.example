@@ -5,7 +5,7 @@
 # One network per line, name::password (8 to 63 characters; spaces count; empty: an
 # open network). One is on at a time: the first, unless another listed one is on now
 # (LuCI, or ap use <name>): that one stays on. Each goes on the LAN, with the same name
-# on each radio that carries them; @2g or @5g at the end of a line keeps it to that band.
+# on each radio that carries them; @2g, @5g or @6g at the end of a line keeps it to that band.
 #
 # Which radios: those the box's Wi-Fi uplink isn't on (an access point on the uplink's
 # radio must use its channel, and may drop while the uplink reconnects); on a box whose
@@ -16,6 +16,7 @@
 # on/off changes, and an empty list puts them back); those for other names are left alone.
 
 # Your lines, without the # (these are examples: copied as they are, they'd broadcast an
-# open network, and a password everyone can read here; tpk-ctl and wrt-ctl refuse them):
+# open network, and a password everyone can read here; tpk-ctl and wrt-ctl refuse the one
+# with a password):
 # home-wifi::correct horse battery
 # guest::

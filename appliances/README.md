@@ -55,14 +55,16 @@ fleet/appliances/glmini1/
   - **Only the list is joined:** on OpenWrt, a station the router already has for a
     listed network is used as it is; Travelmate's own entries for anything else are
     switched off while the list is in charge (how each was is noted in
-    `/etc/owrt/`), and `wifi remove all` puts them back. The first time, while the router
-    has stations of its own, `wifi sync`, `add` and `on`/`off` name them and ask first
+    `/etc/owrt/`), and `wifi remove all` puts them back. Whenever the router has stations
+    of its own (until a `wifi edit` sync removes them), `wifi sync`, `add` and `on`/`off`
+    name them and ask first
     (`WRT_YES=1`/`TPK_YES=1`: yes). A `wifi edit` sync is different: the router's own
     entries go, notes too (the ones you kept are in `wifi.conf` now), so after one there's
     nothing for `wifi remove all` to put back.
   - **Refused:** a list with no networks (an unedited example would take every network
-    off the box: `wifi remove all` is how to mean that), and removing the network
-    that's the uplink right now (`all` too: plug in ethernet first). The examples'
+    off the box: `wifi remove all` is how to mean that), and `wifi remove` of the
+    network that's the uplink right now (`all` too: plug in ethernet first; a sync that
+    drops it keeps it until it's off it). The examples'
     sample lines with a published password are refused too.
   - **Off, kept:** a line starting with `!` (`!hotel::password`) is saved on the box but
     never joined: Travelmate's entry for it is off (a Pi: autoconnect off). `wifi off
@@ -71,15 +73,19 @@ fleet/appliances/glmini1/
     marked off stays connected until that drops.
   - **`wifi edit`** shows `wifi.conf`'s networks at the terminal, numbered, in the order
     they're tried: each one enabled or disabled in `wifi.conf`; enabled, disabled or not
-    configured on the box now; and what a sync does there (add it, remove it, enable it,
-    disable it, new password; blank when it matches). Any the box has that `wifi.conf`
+    configured on the box now (and connected, for the uplink); and what a sync does there
+    (add it, remove it, enable it, disable it, new password; blank when it matches; when
+    only the order differs, a line under the list says so). Any the box has that `wifi.conf`
     doesn't (a router's own, saved in LuCI) follow as "not listed": a sync removes them,
     unless you pick one and keep it (it joins `wifi.conf` with its password, as the box has
     it). A network's number: enable or disable it, remove it, a new password, or use the
-    router's setting; then a) add, r) start over from the box's list, s) sync, q) quit. Sync
+    router's setting; then a) add (a name already listed gets the new password, enabled),
+    r) start over from the box's list (shown when the two differ), s) sync, q) quit. Sync
     saves `wifi.conf`, then makes the box exactly that list, in its order; the station it's
     on right now stays until it's off it. What changes, in `wifi.conf` and then on the box,
-    is shown and confirmed first.
+    is shown and confirmed first, including a router's own entries and stations that aren't
+    networks in the list (each also named as a note above it). It needs a terminal;
+    `WRT_YES`/`TPK_YES` don't answer it.
   - **Removing:** `wifi remove <name>` takes the network off the box and its line out of
     `wifi.conf`, so a later sync doesn't bring it back (refused while it's the uplink: then
     neither changes). Deleting it in `wifi edit`, or the line by hand, and syncing does the
@@ -102,7 +108,7 @@ fleet/appliances/glmini1/
     reconnects. `ap sync` takes the box's uplink entries off the access points' radios,
     and `wifi sync` keeps off them, while another radio is left. A box with one radio
     (the GL) shares it, and says so. `ap_radios=0,1` in the file says which yourself;
-    `@2g` or `@5g` at the end of a line keeps that network to one band.
+    `@2g`, `@5g` or `@6g` at the end of a line keeps that network to one band.
   - **The router's own access points:** one with a listed name is used as it is (only
     its on/off changes, noted in `/etc/owrt/aps-was`; taking its name off the list puts
     it back as it was). One with a name that isn't listed is left alone.
@@ -130,9 +136,11 @@ a router's tunnels use its servers' addresses) are in [NETWORKS.md](../NETWORKS.
 appliances/
   wifi.conf.example    the Wi-Fi list's example, for either tool
   ap.conf.example      the access points' example, for either tool (OpenWrt)
-  tunnel-puck/         the puck role: its README, examples/, scripts/ (a Pi's and an
+  tunnel-puck/         the puck role: its README, TROUBLESHOOTING, AI-RULES, examples/,
+                       scripts/ (a Pi's and an
                        OpenWrt router's targets, the LuCI page)
   routers/openwrt/     an OpenWrt router: wrt (router.sh, the wrt helper, its LuCI page),
+                       scripts/owrt-port (the ethernet port, either tool's),
                        and scripts/openwrt-lib.sh, what anything on OpenWrt shares
                        (packages, netifd, the wan zone, Travelmate's Wi-Fi), a puck too
 ```

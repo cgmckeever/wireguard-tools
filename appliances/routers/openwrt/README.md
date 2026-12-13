@@ -15,7 +15,8 @@ shares with it: `scripts/openwrt-lib.sh`.
 
 - OpenWrt 22.03 or later (fw4), root ssh with your key. `init` installs what's
   missing on a bare one: WireGuard; with a `wifi.conf` (`new --wifi`, before `init`),
-  Travelmate and curl too; with LuCI, its pages for them. A fresh router with no uplink
+  Travelmate and curl too; with LuCI, its pages for them. The Wi-Fi commands need
+  Travelmate, so make the `wifi.conf` before `init` (or run `init` again after). A fresh router with no uplink
   (nothing in its wan port) joins the first network in `wifi.conf` by itself first, to
   download them; `wifi sync` then hands the Wi-Fi to Travelmate.
 - Configs for the router: `wrt-ctl <router> add <server>`, or any already in its
@@ -37,7 +38,8 @@ bin/wrt-ctl fruitsalad-tm killswitch on        # and only through a tunnel
 ```
 
 The router's name is its device name in the store. With only one router set up,
-it can be left out (`WRT_ROUTER=<router>` picks the default with several).
+it can be left out; with several it asks, numbered (`WRT_ROUTER=<router>` is the default,
+used as is with no terminal).
 
 ## Day to Day
 
@@ -46,7 +48,8 @@ Once the router is set up ([Steps](#steps) above), from the repository's top
 
 - **How is it?** `status`: each tunnel with its path (LAN → dengar → Proton Chicago, IL
   (chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
-  uplink, and the Wi-Fi uplink as Travelmate reports it (the network it's on and its status;
+  uplink, the tunnel that's up, the web page (HTTPS or not), and the Wi-Fi uplink as
+  Travelmate reports it (the network it's on and its status;
   `net cp` is a captive portal). LuCI's **Services > WireGuard Routing** page shows the same.
 - **Switch tunnels:** `use <tunnel>`, or `use none`. On that page it's **Start** on a tunnel
   (`use <tunnel>`) and **Stop** on the one that's up (`use none`; how that differs from
@@ -297,9 +300,11 @@ the first thing to fetch after a box restarts by itself (`wrt-ctl <router> log`)
 
 ## Commands
 
-**A menu:** run `bin/wrt-ctl` with no arguments at a terminal (or `wrt-ctl menu`). Pick
-the router, then a topic (Everyday, Wi-Fi, Tunnels, ...), then what to do, each a short
-numbered list on a clean screen (`b` goes back); tunnels, configs and servers are picked
+**A menu:** run `bin/wrt-ctl` with no arguments at a terminal (or `wrt-ctl menu`, which
+needs a terminal). Pick the router (with several; `r` at the topics changes it), then a
+topic (Everyday, Wi-Fi uplink, Wi-Fi hotspot, Tunnels, Settings, Maintenance, Set up / take
+down), then what to do, each a short numbered list on a clean screen (`b` goes back, `q`
+quits); tunnels, configs and servers are picked
 from what `~/wg-tunnels` has. Each choice shows the command it stands for; a reboot asks
 first. Piped or in a script, nothing changes.
 
@@ -316,8 +321,8 @@ first. Piped or in a script, nothing changes.
 | `remove <server> <config> [--allow-empty]` | that config off the server, through wgt-ctl, then `sync`; the router's last config needs `--allow-empty`, checked before the server changes |
 | `use <tunnel>\|none` | the LAN goes out through that tunnel (the others down), or none; any other WireGuard interface that takes the default route goes down too ([Other WireGuard Interfaces](#other-wireguard-interfaces-on-the-router)) |
 | `killswitch [on\|off]` | on: all traffic required through WireGuard; off: traffic is not required through WireGuard; no argument: which it is |
-| `status [--watch [<seconds>]]` | the tunnels, the one in use, the kill switch, the uplink, the Wi-Fi uplink Travelmate reports; `--watch`: redrawn every 5 seconds (or `<seconds>`) until Ctrl-C |
-| `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>`, `wifi edit`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` puts it first in `wifi.conf` (asking for the password, or reading one line of stdin; an open network takes `--open`), then syncs. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `on`/`off` take away or add a `!` before its line (off: saved, never joined), then sync; `edit` shows `wifi.conf`'s networks, numbered, beside what the router has now and what a sync does there (one only the router has is removed, unless you keep it); its sync saves `wifi.conf` and makes the router exactly that list. `remove <name>` takes it off the router and out of `wifi.conf`; `remove all`, the router only (the list stays for `sync`). `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too). The first time, while the router still has Wi-Fi stations of its own, `sync`, `add` and `on`/`off` name them and ask first (`WRT_YES=1`: yes) |
+| `status [--watch [<seconds>]]` | the tunnels, the one in use, the kill switch, the uplink, the tunnel that's up, the web page, the Wi-Fi uplink Travelmate reports; `--watch`: redrawn every 5 seconds (or `<seconds>`) until Ctrl-C |
+| `wifi [list]`, `wifi add <name> [--open]`, `wifi remove <name>\|all`, `wifi on\|off <name>`, `wifi edit`, `wifi sync` | the router's Wi-Fi uplinks through Travelmate, from `fleet/appliances/<router>/wifi.conf` ([Appliances](../../README.md#in-the-store)). `add` puts it first in `wifi.conf` (asking for the password, or reading one line of stdin; an open network takes `--open`), then syncs. Travelmate's captive-portal handling is on, unless wifi.conf has a `captive=off` line. `on`/`off` take away or add a `!` before its line (off: saved, never joined), then sync; `edit` shows `wifi.conf`'s networks, numbered, beside what the router has now and what a sync does there (one only the router has is removed, unless you keep it); its sync saves `wifi.conf` and makes the router exactly that list: the router's own entries and stations go (each named before it asks), the station it's on right now stays until it's off it, and `wifi remove all` has nothing left to put back. It needs a terminal. `remove <name>` takes it off the router and out of `wifi.conf`; `remove all`, the router only (the list stays for `sync`). `sync` refuses an empty list; `remove` refuses the network that's the uplink right now (`all` too). While the router has Wi-Fi stations of its own (until a `wifi edit` sync removes them), `sync`, `add` and `on`/`off` name them and ask first, each time (`WRT_YES=1`: yes) |
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
 | `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`) wrt changes only when asked (`lan` is the other; `init` also sets the hostname, each time); no argument shows which it is |
 | `lan [<address>/<bits>]` | the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`router.conf`'s `SSH`, and `puck.conf`'s `SSH_LAN` on a box that's a puck too); one naming it by hostname is left. So does ssh's key for it (`~/.ssh/known_hosts`: the key known at the old address, known at the new one too; a different key already there is left, with a warning). tunnel-puck's `lan` is the same |
@@ -327,7 +332,7 @@ first. Piped or in a script, nothing changes.
 
 `WRT_YES=1` answers its questions yes (and passes `--yes` to wgt-ctl's `client add`
 and `remove`), except `wifi edit`'s, which needs a terminal; it never stands in for
-`--allow-empty`. `WGT_NO_MENU=1` keeps the menu shut. `WRT_DRY_RUN=1` shows what would run.
+`--allow-empty`. `WGT_NO_MENU=1` keeps the no-argument run out of the menu. `WRT_DRY_RUN=1` shows what would run.
 
 ## What It Changes on the Router
 
@@ -353,7 +358,7 @@ for now, another WireGuard interface that takes the default route
 | `/etc/wrt/` | `sync`, `use`, `killswitch` | the tunnels' configs (mode 600) and descriptions, the one in use, the kill switch as chosen |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
-| uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |
+| uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |
 | uci `network.owrt_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
 | `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port` | `sync` (tunnel-puck's `link` too) | the box's port helper and its Startup switch; `undo` leaves them while the port is moved, or the other tool is there |
 | uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
@@ -383,6 +388,7 @@ installed by either tool). The Wi-Fi's and the port's names are the box's, not a
 (`owrt_*`, notes in `/etc/owrt/`), so tunnel-puck and wrt sync the same `wifi.conf` to
 the same result, and move the port the same way. What a sync does with the router's own stations and Travelmate entries
 (a station it has for a listed network is used as it is; its entries for other networks
-are switched off while the list is in charge, and `wifi remove all` puts them back) is
+are switched off while the list is in charge, and `wifi remove all` puts them back, unless
+a `wifi edit` sync deleted them) is
 written once, at the top of its Wi-Fi section. Each tool's other sections keep its own
 prefix (tunnel-puck's `tpk_*`, wrt's `wr_*`).

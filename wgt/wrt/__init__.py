@@ -27,8 +27,8 @@ from .status import killswitch_words, status_text
 def usage() -> str:
     return f"""{PROG}: send an OpenWrt router's LAN through your WireGuard servers.
 
-Run it with no arguments at a terminal for a menu. Or give the router (leave it out when there's only one)
-and what to do:
+Run it with no arguments at a terminal for a menu (or {PROG} menu). Or give the router
+(leave it out when there's only one) and what to do:
 
 Everyday
   {PROG} <router> status              the tunnels, the one in use, the kill switch, the uplink
@@ -59,10 +59,7 @@ Tunnels (the device's configs in ~/wg-tunnels/devices/<router>/config/)
   {PROG} <router> sync                the router's tunnels become the configs (and its helper,
                                     services and web page are put in place)
 
-The router
-  {PROG} <router> check               reads only: what's there, and what would clash
-  {PROG} <router> log                 fetch its log into fleet/appliances/<router>/log/
-  {PROG} <router> log tail            follow its log live (Ctrl-C stops)
+Settings
   {PROG} <router> settings            apply router.conf's settings (web page, Wi-Fi scanning,
                                     WireGuard watchdog, the log kept on flash)
   {PROG} <router> https [on|off]      the web page over HTTPS, or plain HTTP (quicker on a small
@@ -70,6 +67,11 @@ The router
   {PROG} <router> port [lan|wan]      the ethernet port: the LAN or the uplink (wan on a one-port
                                     box asks first); no word: which it is
   {PROG} <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
+
+Maintenance
+  {PROG} <router> check               reads only: what's there, and what would clash
+  {PROG} <router> log                 fetch its log into fleet/appliances/<router>/log/
+  {PROG} <router> log tail            follow its log live (Ctrl-C stops)
   {PROG} <router> ssh [<command>]     a shell on it, or one command
   {PROG} <router> reboot              restart it
 
@@ -83,9 +85,9 @@ Notes
   A full tunnel turns the kill switch on; a split one (only some networks) holds it off.
   sync and remove refuse to leave the router with no tunnels unless you add --allow-empty.
 
-For scripts: WRT_ROUTER=<router> picks one; WRT_YES=1 answers yes (not wifi edit's question);
-WGT_NO_MENU=1 keeps the menu shut; WRT_DRY_RUN=1 shows what
-would run and changes nothing.
+For scripts: WRT_ROUTER=<router> is the default when it asks (used as is with no terminal);
+WRT_YES=1 answers yes (not wifi edit's question); WGT_NO_MENU=1: no arguments prints this
+help, not the menu; WRT_DRY_RUN=1 shows what would run and changes nothing.
 configured routers: {' '.join(routers()) or 'none yet (wrt-ctl new <router>)'}"""
 
 

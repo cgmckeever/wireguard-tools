@@ -48,8 +48,10 @@ The puck
   tpk-ctl <puck> check                  reads only: what's there, and what would clash
   tpk-ctl <puck> dns on|off             OpenWrt: the puck answers the jumps' devices' DNS (on), or
                                         their own does; no word: which it is
-  tpk-ctl <puck> https on|off           OpenWrt: the web page over HTTPS, or plain HTTP (quicker)
-  tpk-ctl <puck> port lan|wan           OpenWrt: the ethernet port, the LAN or the uplink
+  tpk-ctl <puck> https [on|off]         OpenWrt: the web page over HTTPS, or plain HTTP (quicker);
+                                        no word: which it is
+  tpk-ctl <puck> port [lan|wan]         OpenWrt: the ethernet port, the LAN or the uplink; no word:
+                                        which it is
   tpk-ctl <puck> lan [<address>/<bits>] OpenWrt: its own LAN address, or change it (asks first)
   tpk-ctl <puck> ap [sync|use <name>]   OpenWrt: the Wi-Fi it broadcasts (fleet/appliances/<puck>/ap.conf)
   tpk-ctl <puck> ssh [<command>]        a shell on it (or one command), the first way that answers
@@ -71,9 +73,11 @@ Notes
   through each gateway's link, then SSH_CLOUDFLARE (for when the links are down).
   Anything that changes a gateway asks first.
 
-For scripts: TPK_PUCK=<puck> and TPK_GATEWAY=<gateway> pick them; TPK_YES=1 answers every
-question yes except wifi edit's (only once the person has agreed to these changes);
-WGT_NO_MENU=1 keeps the menu shut; TPK_DRY_RUN=1 shows what would run and changes nothing.
+For scripts: TPK_PUCK=<puck> and TPK_GATEWAY=<gateway> are the default when it asks (used as
+they are with no terminal); TPK_YES=1 answers yes to what it asks before a change, except wifi
+edit's (only once the person has agreed to these changes); WGT_NO_MENU=1: no arguments prints
+this help, not the menu (tpk-ctl menu opens it, at a terminal); TPK_DRY_RUN=1 shows what would
+run and changes nothing.
 
 configured pucks: home mom 
 --- stderr

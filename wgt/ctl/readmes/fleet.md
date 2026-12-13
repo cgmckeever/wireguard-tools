@@ -13,7 +13,7 @@ up to date: change it through them rather than by hand.
     in it (model, OS, ports, roles), and leave the rest alone.
   - `wifi.conf`: the Wi-Fi it joins, `name::password` lines, one list whatever its roles
     (a line starting with `!` is saved on the box, never joined).
-  - `ap.conf` (OpenWrt): the Wi-Fi it broadcasts, the same kind of lines; the first is on.
+  - `ap.conf` (OpenWrt): the Wi-Fi it broadcasts, the same kind of lines; the first is on (unless another listed one is on now).
   - `puck/`: it's a tunnel-puck (`tpk-ctl`): `puck.conf`, and `gateways/<gateway>.conf`
     for each server whose clients can exit through it.
   - `log/`: its log as fetched (`wrt-ctl <name> log`), the newest few.

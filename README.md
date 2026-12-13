@@ -159,12 +159,14 @@ Then follow steps 2, 4 and 5 above, as `wgt client add phone` and `wgt summary`.
 - Setup is safe to re-run, and files are backed up before they change (not
   `wg-tools.state`). `wgt` commands that change a server take **`--dry-run`**
   (show what would change, change nothing) and **`--yes`** (`-y`, skip the step-by-step prompts).
-  `wgt-ctl`'s own `move`, `remove`, `forget` and `jump-add` have no dry run (`number`,
-  `all device rename` and `init -- --dry-run` do).
+  Of `wgt-ctl`'s own commands only `number` and `all device rename` take `--dry-run`;
+  `init -- --dry-run` passes it to setup, but still installs git, python3 and the checkout
+  first, and a server that's already set up is adopted for real.
 - **Scripts and AI agents (no terminal):** nothing waits on a prompt. With no
   terminal, `wgt setup` needs `--yes` and doesn't ask; run it with `--dry-run`
   first to see what it would change. From `wgt-ctl`, always name the server;
-  `move`, `remove` and `forget` also need `--yes`, and `init` needs `--address`
+  `move`, `remove`, `forget` and `number <n>` also need `--yes`, `jump-add` needs `n` or
+  `all` (and a file already named by its `# jump:` line), and `init` needs `--address`
   and `--name`.
 - Private keys are never printed except inside a config's QR code.
 - In this README, `dengar` and `boba` are example server names, and `<server>`
@@ -829,17 +831,20 @@ one, so your servers' subnets don't overlap as long as all of them are reachable
 ### Commands
 
 **A menu:** run `wgt-ctl` with no arguments at a terminal. Pick a server (or all), then
-a topic, then what to do, each a short numbered list on a clean screen (`b` goes back); picking a config asks that server for its list. Each
+a topic, then what to do, each a short numbered list on a clean screen (`b` goes back, `q`
+quits; `s` at the topics picks another server); picking a config asks that server for its list. Each
 choice shows the command it stands for, so you can type it next time. Piped or in a
 script, `wgt-ctl` with no arguments lists the servers as before (`wgt-ctl list` always does).
-`wgt-ctl menu` opens the menu on purpose; `WGT_NO_MENU=1` keeps it shut.
+`wgt-ctl menu` opens it on purpose (it needs a terminal); `WGT_NO_MENU=1` keeps the
+no-argument run out of it.
 
 Most commands have the shape **`wgt-ctl SERVER COMMAND [arguments]`**.
 `SERVER` is a server's name, its number in the list, or `all`.
 A few commands aren't about one server and take no `SERVER` (last group below).
 
 **One server: `wgt-ctl SERVER COMMAND`.** Any `wgt` command but `gateway` (tpk-ctl's) runs on that server,
-exactly as if you'd typed it there (flags too: `wgt-ctl boba setup --dry-run`):
+exactly as if you'd typed it there (flags too: `wgt-ctl boba setup --dry-run`), except
+`backup` and `number`, which are wgt-ctl's own (below: no `backup <dir>`, no `number --tsv`):
 
 ```bash
 wgt-ctl boba summary                   # wgt summary on boba (likewise status, test, log, setup, ...)
@@ -861,12 +866,14 @@ wgt-ctl boba forget                    # drop it from the list (its login file);
 wgt-ctl boba remove                    # tear it down: rollback --purge, delete its checkout,
                                        #   wgcf, backup archives and history, then forget it (asks for its name)
 wgt-ctl boba move [--to <address>]     # rebuild it from its backup, elsewhere or in place (also --user, --branch; below)
-wgt-ctl boba number [<n>]              # give it a server number (the next free one, or <n>); one server at a time, never all
+wgt-ctl boba number [<n>]              # its server number: the one recorded for it (or its own, if free), else the
+                                       #   next free one; <n> sets or changes it. One server at a time, never all
 ```
 
 **Every server: `wgt-ctl all COMMAND`.** Runs on each server in turn; one
-failing doesn't stop the rest. Takes any `wgt` command, plus `pull`, `backup`,
-`branch` and `sync`:
+failing doesn't stop the rest. Takes any `wgt` command but `number` and those that
+follow or watch (`--watch`, `--alert`, `--step`, `-f`: one server at a time), plus `pull`,
+`backup`, `branch` and `sync`:
 
 ```bash
 wgt-ctl all test
