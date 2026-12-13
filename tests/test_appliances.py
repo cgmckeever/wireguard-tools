@@ -299,11 +299,11 @@ def test_wifi_on_and_off_mark_the_line_then_sync(store):
 
 def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list(capsys):
     """wifi edit's menu (edit_menu): wifi.conf's networks in order, then the router's own (from
-    wifi-export) joining the list; each shows what the router has now, then what a push changes
-    there. Every choice numbered or lettered: a number, then 1) enable 2) disable 3) delete
-    4) new password b) back; a) add (1) a password, 2) open); p) push, s) save only, q) quit.
-    Comments and captive= stay; new networks go after the last. What changes: wifi.conf's,
-    then (a push) the router's."""
+    wifi-export) joining the list; two columns: what the router has now, and what wifi.conf
+    says (a push makes the router that). Every choice numbered or lettered: a number, then
+    1) enable 2) disable 3) delete 4) new password b) back; a) add (1) a password, 2) open);
+    p) push, s) save only, q) quit. Comments and captive= stay; new networks go after the
+    last. What changes: wifi.conf's, then (a push) the router's."""
     from wgt.ctl.applwifi import box_networks, edit_menu
 
     def answers(*said):
@@ -323,7 +323,7 @@ def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list(capsys):
                     "fruit: 'cafe': added, enabled", "fruit: 'dagobah': added, enabled", "fruit: 'ritz': removed"]
     new, said, end = edit_menu(text, have, answers("s"), answers())
     assert end == "save" and new == "# mine\nhome::12345678\ncaptive=off\n!cafe::\n!ritz::hotelpass\n"
-    assert said == ["wifi.conf: 'ritz': from the box into wifi.conf, disabled"]
+    assert said == ["wifi.conf: 'ritz': added from the box, disabled"]
     assert edit_menu(text, have, answers("1", "2", "q"), answers()) == (text, [], "quit")
     new, said, _ = edit_menu(text, {}, answers("1", "4", "2", "1", "b", "s"), answers())
     assert new == "# mine\nhome::\ncaptive=off\n!cafe::\n" and said == ["wifi.conf: 'home': new password"]
@@ -332,8 +332,9 @@ def test_wifi_edit_shows_wifi_conf_and_the_router_as_one_numbered_list(capsys):
     have, _ = box_networks("WIFI\t1\t0\tbespin::12345678\n")
     capsys.readouterr()
     new, said, _ = edit_menu("!bespin::12345678\n", have, answers("p"), answers(), "fruit")
-    assert "bespin      enabled    a push: disabled (now enabled)" in capsys.readouterr().out
-    assert said == ["fruit: 'bespin': disabled (now enabled)"] and new == "!bespin::12345678\n"
+    shown = capsys.readouterr().out
+    assert "               fruit    wifi.conf\n  1) bespin      enabled  disabled\n" in shown
+    assert said == ["fruit: 'bespin': enabled → disabled"] and new == "!bespin::12345678\n"
 
 
 def test_wifi_edit_push_saves_then_makes_the_box_exactly_the_list(store, monkeypatch):

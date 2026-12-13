@@ -71,8 +71,8 @@ fleet/appliances/glmini1/
     marked off stays connected until that drops.
   - **`wifi edit`** shows one list, at the terminal: `wifi.conf`'s networks, then any the
     box has that it doesn't (a router's own, saved in LuCI: they join the list, with their
-    passwords), each as the box has it now (enabled, disabled, not there), then what a push
-    changes there and what saving adds to `wifi.conf`. Every choice is on screen, numbered: a
+    passwords), in two columns: what the box has now (enabled, disabled, not there) and what
+    `wifi.conf` says (a push makes the box that; "new": not in the file yet). Every choice is on screen, numbered: a
     network's number (1) enable, 2) disable, 3) delete, 4) new password), a) add, p) push,
     s) save `wifi.conf` only, q) quit. Push saves `wifi.conf`, then makes the box exactly
     that list: the router's own entries go (they're in the list now), deleted networks go,

@@ -174,7 +174,7 @@ def push_change(n: Net, got: Optional[Net]) -> str:
     if got is None or not got.box:
         return f"added, {want}"
     if got.box != want:
-        return f"{want} (now {got.box})"
+        return f"{got.box} → {want}"
     return "new password" if got.pw != n.pw else ""
 
 
@@ -197,20 +197,28 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
     nets += [Net(name, n.pw, n.off, n.box, n.connected, listed=False) for name, n in have.items() if name not in listed]
     start = {n.name: (n.line(), n.listed) for n in nets}
 
-    def state(n: Net) -> str:
-        """What <box> has now, then what a push changes there (and what saving adds)."""
-        now = n.box or "not there"
-        push = push_change(n, have.get(n.name))
-        notes = ([f"not in wifi.conf: saving adds it, {'disabled' if n.off else 'enabled'}"] if not n.listed else [])
-        notes += [f"a push: {push}"] if push else []
-        return "  ".join(x for x in (f"{now:<9}", "connected" if n.connected else "", "; ".join(notes)) if x)
+    def on_box(n: Net) -> str:
+        return (n.box or "not there") + (", connected" if n.connected else "")
+
+    def in_conf(n: Net) -> str:
+        """What wifi.conf says (a push makes the box that): enabled or disabled, and whether
+        it's new to the file or a new password."""
+        got = have.get(n.name)
+        new = "new" if not n.listed or n.name not in start else ""
+        changed = "new password" if new == "" and got and got.box and got.pw != n.pw else ""
+        return ", ".join(x for x in ("disabled" if n.off else "enabled", new, changed) if x)
 
     while True:
         width = max([len(n.name) for n in nets] + [10])
-        options = [(str(i), f"{n.name:<{width}}  {state(n)}") for i, n in enumerate(nets, 1)]
+        keys = len(str(len(nets)))
+        col = max([len(on_box(n)) for n in nets] + [len(box)])
+        options = [(str(i), f"{'':<{keys - len(str(i))}}{n.name:<{width}}  {on_box(n):<{col}}  {in_conf(n)}")
+                   for i, n in enumerate(nets, 1)]
         options += [("a", "add a network"), ("p", f"push: save wifi.conf, then {box} matches it"),
                     ("s", f"save wifi.conf only ({box} as it is until a push)"), ("q", "quit, nothing saved")]
-        a = choose(ask, f"Wi-Fi on {box} now (most preferred first; after each, what a push changes):", options)
+        head = f"{'':<{keys + 4}}{'':<{width}}  {box:<{col}}  wifi.conf"
+        a = choose(ask, f"Wi-Fi for {box}, most preferred first; a push makes {box} match wifi.conf:\n{head}",
+                   options)
         if a == "q":
             return text, [], "quit"
         if a in ("p", "s"):
@@ -257,7 +265,7 @@ def edit_menu(text: str, have: Dict[str, Net], ask: Callable[[str], str], secret
             continue
         n = now[name]
         if not was_listed:
-            said.append(f"'{name}': from {box} into wifi.conf, {'disabled' if n.off else 'enabled'}")
+            said.append(f"'{name}': added from {box}, {'disabled' if n.off else 'enabled'}")
         elif n.line() != line:
             was_off = line.startswith(OFF_MARK)
             said.append(f"'{name}': " + (("disabled" if n.off else "enabled") if n.off != was_off else "new password"))
