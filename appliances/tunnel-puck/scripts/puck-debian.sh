@@ -337,7 +337,7 @@ target_undo_link() {
 # A Pi has no LAN of its own: admin reach only (its address, no map; nothing forwarded to or
 # from pucknet, as tunnel-puck turns forwarding on), and nothing to host (no LAN to join it
 # from). wg-quick's pucknet, the helper's join and let-go from NetworkManager's dispatcher,
-# and its minute check from a systemd timer.
+# and its minute check as a service (pucknet-watch.service: pucknet watch).
 PN_DIR=/etc/pucknet
 PN_HELPER=/usr/local/sbin/pucknet
 PN_DISPATCHER=/etc/NetworkManager/dispatcher.d/91-pucknet

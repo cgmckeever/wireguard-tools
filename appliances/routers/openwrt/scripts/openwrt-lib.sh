@@ -313,7 +313,7 @@ uplink_net() {
     if ! uci -q get network.${W}_wwan >/dev/null; then
         uci set network.${W}_wwan=interface
         uci set network.${W}_wwan.proto=dhcp
-        uci set network.${W}_wwan.metric=600     # behind a wired uplink when both work
+        uci set network.${W}_wwan.metric=600     # ahead of the port at priority low (1000), behind it at high (10)
         uci commit network
     fi
     owrt_uplink_in "${W}_wwan" >&2
@@ -1243,10 +1243,11 @@ owrt_lan() {
 # helper (appliances/pucknet/pucknet) at PN_HELPER, so a box that's both a puck and a
 # router has one. The interface pucknet (10.102.0.<slot>/32, a peer per slot, a route that
 # makes the rest of 10.102.0.0/16 unreachable), its zone pn_zone (input accepted: SSH and
-# LuCI on its address; the LAN's traffic masqueraded into it), the port open on the uplink
-# (join on) and the LAN (host on), the LAN's /24 mapped at 10.102.<slot>.0/24 (fw4's
-# includes: dnat to the LAN, and nothing else forwarded in from pucknet), the hotplug that
-# joins through an uplink and lets go when it's down, and the minute check (cron).
+# LuCI on its address; the LAN's traffic masqueraded into it), the port on the uplink
+# and on the LAN (open with join or host on, dropped with it off), the LAN's /24 mapped at
+# 10.102.<slot>.0/24 (fw4's includes: dnat to the LAN, and nothing else forwarded in from
+# pucknet), the hotplug that joins through an uplink and lets go when it's down, and the
+# minute check (pucknet watch, kept running by procd: /etc/init.d/pucknet).
 # wrt's own two rules (ahead of its kill switch and policy routing) are rules.py's.
 PN_DIR=/etc/pucknet
 PN_HELPER=/usr/local/sbin/pucknet
@@ -1314,20 +1315,19 @@ owrt_pucknet() {
     uci -q get firewall.pn_zone.network | tr ' ' '\n' | grep -qx pucknet || { uci add_list firewall.pn_zone.network=pucknet; FW_CHANGED=1; }
     [ "$(uci -q get firewall.pn_zone.masq)" = 1 ] || { uci set firewall.pn_zone.masq=1; FW_CHANGED=1; }
     fw_forward pn_fwd_lan lan pucknet
+    # Off is a DROP, not no rule: a stock LAN zone accepts all input, so without one a box
+    # cabled into it could still join with host off.
     for pw in wan:4:join lan:5:host; do
         pz=${pw%%:*} pf=$(printf '%s' "$pw" | cut -d: -f2) pon=${pw##*:}
-        if [ "$(pn_field "$pf")" = "$pon" ]; then
-            [ "$(uci -q get "firewall.pn_port_$pz.dest_port")" = "$PUCKNET_PORT" ] && continue
-            uci set "firewall.pn_port_$pz=rule"
-            uci set "firewall.pn_port_$pz.name=pucknet: boxes join here ($pz)"
-            uci set "firewall.pn_port_$pz.src=$pz"
-            uci set "firewall.pn_port_$pz.proto=udp"
-            uci set "firewall.pn_port_$pz.dest_port=$PUCKNET_PORT"
-            uci set "firewall.pn_port_$pz.target=ACCEPT"
-        else
-            uci -q get "firewall.pn_port_$pz" >/dev/null || continue
-            uci delete "firewall.pn_port_$pz"
-        fi
+        if [ "$(pn_field "$pf")" = "$pon" ]; then pt=ACCEPT pn="boxes join here"; else pt=DROP pn="no box joins here"; fi
+        [ "$(uci -q get "firewall.pn_port_$pz.dest_port")" = "$PUCKNET_PORT" ] \
+            && [ "$(uci -q get "firewall.pn_port_$pz.target")" = "$pt" ] && continue
+        uci set "firewall.pn_port_$pz=rule"
+        uci set "firewall.pn_port_$pz.name=pucknet: $pn ($pz)"
+        uci set "firewall.pn_port_$pz.src=$pz"
+        uci set "firewall.pn_port_$pz.proto=udp"
+        uci set "firewall.pn_port_$pz.dest_port=$PUCKNET_PORT"
+        uci set "firewall.pn_port_$pz.target=$pt"
         FW_CHANGED=1
     done
     # The LAN mapped, and nothing else forwarded in from pucknet (fw4 reads both at reload).

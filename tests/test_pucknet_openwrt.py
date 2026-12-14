@@ -89,12 +89,14 @@ def test_a_second_run_changes_nothing(tmp_path):
 
 
 def test_the_switches_open_the_port_only_where_on(tmp_path):
-    """R.12b: join off, no rule on the uplink; host off, none on the LAN."""
+    """R.12b: join off, the port dropped on the uplink; host off, dropped on the LAN (a stock
+    LAN zone accepts all input, so no rule at all would leave it open)."""
     b = box(tmp_path)
     b.router("pucknet", **settings(fleet(nug={"join": False}), "nug"))
-    assert b.get("firewall.pn_port_wan") is None and b.get("firewall.pn_port_lan.src") == "lan"
+    assert b.get("firewall.pn_port_wan.target") == "DROP" and b.get("firewall.pn_port_lan.target") == "ACCEPT"
     b.router("pucknet", **settings(fleet(nug={"host": False}), "nug"))
-    assert b.get("firewall.pn_port_wan.src") == "wan" and b.get("firewall.pn_port_lan") is None
+    assert b.get("firewall.pn_port_wan.target") == "ACCEPT" and b.get("firewall.pn_port_lan.target") == "DROP"
+    assert b.get("firewall.pn_port_lan.src") == "lan" and b.get("firewall.pn_port_lan.dest_port") == "52100"
 
 
 def test_the_map_is_the_24_holding_the_boxs_address(tmp_path):
