@@ -28,7 +28,7 @@ everything private this machine keeps, and the checkout holds none of it (no
 - **Its own, beside them:** `fleet/servers/<server>/login` (the server list:
   one `user@host [/checkout]` line; listed when present, in name order; nord.sh
   offers the same servers), `fleet/servers/<server>/backups/` (fetched
-  archives), `fleet/device-list.json` (static numbers), `fleet/server-list.json` (server numbers) and `fleet/appliances/<name>/`,
+  archives), `fleet/device-list.json` (static numbers), `fleet/server-list.json` (server numbers), `fleet/pucknet.json` (pucknet's secret, never copied to a box, and each box's slot: `wgt/ctl/pucknet.py`) and `fleet/appliances/<name>/`,
   one per box you own and place: `README.md` (the person's, with one block the tools
   keep), `wifi.conf` (the box's one list, whatever its roles; `!` before a line: kept, not joined), `log/` (wrt-ctl log: `<name>.<stamp>.log`, the newest `LOG_KEEP`), `ap.conf` (what an OpenWrt box
   broadcasts), `puck/` (tpk-ctl:

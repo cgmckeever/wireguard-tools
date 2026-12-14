@@ -23,6 +23,9 @@ up to date: change it through them rather than by hand.
     `../devices/<name>/config/`.
 - `device-list.json`: each device's static number, the same on every server.
 - `server-list.json`: each server's number (its device network, `10.9.<number>.0/24`), never given twice.
+- `pucknet.json`: pucknet, the link between your boxes when one is cabled into another:
+  its secret (every box's pucknet key comes from it, so back it up, and never copy it to
+  a box) and each box's slot (`10.102.0.<slot>`), never given twice.
 
 The client configs the servers issue go to `../devices/<device>/config/`
 (see `README-tools.md` there).
