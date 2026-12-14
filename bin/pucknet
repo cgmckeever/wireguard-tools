@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pucknet-route launcher: runs the package from this checkout (no install needed)."""
+"""pucknet launcher: runs the package from this checkout (no install needed)."""
 import os
 import sys
 

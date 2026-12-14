@@ -38,13 +38,13 @@ to do: `10.102.x` follows its default route to the box, and pucknet takes it fro
 
 When its internet comes from somewhere else (a hotel's Wi-Fi, with a cable to the box),
 `10.102.x` follows the internet instead, and needs a route through the box.
-`bin/pucknet-route` adds it:
+`bin/pucknet` adds it:
 
 ```sh
-bin/pucknet-route                    # pick the link, then for now or kept
-bin/pucknet-route add mcnugget keep  # the same without the list (a box's name, or a device: en8)
-bin/pucknet-route status             # where 10.102.0.0/16 goes now, and what's kept
-bin/pucknet-route remove             # take it away again
+bin/pucknet                   # pick the link, then for now or kept
+bin/pucknet add mcnugget keep # the same without the list (a box's name, or a device: en8)
+bin/pucknet status            # where 10.102.0.0/16 goes now, and what's kept
+bin/pucknet remove            # take it away again
 ```
 
 It lists this computer's links that have a router, and names the ones that are your

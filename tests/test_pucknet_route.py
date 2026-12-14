@@ -1,4 +1,4 @@
-"""pucknet-route (wgt/ctl/pucknet_route.py): this computer's route to pucknet, against what
+"""pucknet (wgt/ctl/pucknet_route.py): this computer's route to pucknet, against what
 macOS and Linux print (fakes for networksetup, ipconfig, route, netstat and ip), and a store
 with one box. Nothing runs as root: the sudo commands are collected."""
 
@@ -125,7 +125,7 @@ def test_no_such_link_and_no_terminal_say_what_to_do(store, monkeypatch, capsys)
     assert "no link 'nope' (one of: en0, mcnugget)" in capsys.readouterr().err
     monkeypatch.setattr(pr, "have_tty", lambda: False)
     assert pr.main([], run=m.run, sudo=m.sudo) == 1
-    assert "pucknet-route add <device|box> [now|keep]" in capsys.readouterr().err
+    assert "pucknet add <device|box> [now|keep]" in capsys.readouterr().err
     assert m.sudo_calls == []
 
 
@@ -142,4 +142,4 @@ def test_linux_replaces_the_route_through_the_link_and_keeps_nothing(store):
 
 
 def test_the_launcher_is_there():
-    assert (Path(pr.__file__).parents[2] / "bin" / "pucknet-route").stat().st_mode & 0o111
+    assert (Path(pr.__file__).parents[2] / "bin" / "pucknet").stat().st_mode & 0o111

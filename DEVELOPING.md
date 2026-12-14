@@ -76,7 +76,7 @@ wgt/                      the package (Python 3.8+, standard library only)
   ui.py                   ages, prompts, numbered menus, the clients table's columns
   logview.py              history --follow (tail -F) and log/history --step (the full-screen walk back)
 bin/wgt, bin/wgt-ctl, bin/tpk-ctl, bin/wrt-ctl,     launchers (put the checkout on sys.path and call main;
-  bin/pucknet-route                                 that one: this computer's route to pucknet, ctl/pucknet_route.py)
+  bin/pucknet                                       that one: this computer's route to pucknet, ctl/pucknet_route.py)
 templates/                client config and systemd unit templates
 docs/                     reference.md: the reference parts of README.md (settings, prompts, what setup does)
 appliances/               hardware you own and place (fleet/appliances/ in the store), by role:

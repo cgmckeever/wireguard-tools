@@ -1,4 +1,4 @@
-"""pucknet-route: this computer's route to pucknet (10.102.0.0/16) through one of its links.
+"""pucknet: this computer's route to pucknet (10.102.0.0/16) through one of its links.
 
 Needed only when this computer's internet comes from somewhere other than the box it's on
 (a hotel's Wi-Fi, and a cable to a box): 10.102.x would follow the internet instead. It
@@ -23,7 +23,7 @@ from ..const import PUCKNET_NET
 from . import home, menu
 from .applctl import Stop, die, have_tty, log, out, read_settings, set_prog, tty_line
 
-PROG = "pucknet-route"
+PROG = "pucknet"
 NET = ipaddress.ip_network(PUCKNET_NET)
 DEST, MASK = str(NET.network_address), str(NET.netmask)
 PROBE = str(NET.network_address + 1)           # an address inside it, for "where does it go"

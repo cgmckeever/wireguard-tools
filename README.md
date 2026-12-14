@@ -1211,7 +1211,7 @@ Every box also gets **[pucknet](appliances/pucknet/README.md)**: cable one box's
 another's LAN, and each reaches the other at `10.102.0.<slot>` (its LuCI, SSH) and the devices
 on its LAN at `10.102.<slot>.x`, with no setup; on any other uplink it stays silent. Its keys
 come from one secret in `fleet/pucknet.json`, which never leaves this machine: back it up.
-`bin/pucknet-route` gives this computer its route there when its internet comes from
+`bin/pucknet` gives this computer its route there when its internet comes from
 another network ([Reaching the Boxes](appliances/pucknet/README.md#reaching-the-boxes-from-this-computer)).
 
 Both stream their scripts to the router or puck over ssh, as `wgt-ctl` does; on
