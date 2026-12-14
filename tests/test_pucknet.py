@@ -148,7 +148,7 @@ def test_the_peers_file_names_the_box_and_holds_no_private_key():
     f = pucknet.Fleet(SECRET, slots={"a": pucknet.Slot(1), "pi": pucknet.Slot(2, map=False)})
     text = pucknet.peers_text(f, "pi")
     lines = text.splitlines()
-    assert lines[0] == "slot 2 nomap"
+    assert lines[0] == "slot 2 nomap join host"
     assert lines[1] == f"peer 1 {pucknet.slot_public_key(f, 1)} 10.102.0.1/32,10.102.1.0/24"
     assert pucknet.private_key(f, 2) not in text and SECRET not in text and pucknet.psk(f) not in text
 
@@ -192,3 +192,24 @@ def test_after_the_psk_is_replaced_only_the_boxes_run_since_hold_it(store):
     pucknet.save(fleet)
     new = {n: pucknet.box_files(pucknet.load(), n)["psk"] for n in ("a", "b")}
     assert new["a"] == new["b"] != old["c"]
+
+
+def test_the_switches_round_trip_and_are_left_out_while_on():
+    f = pucknet.Fleet(SECRET, slots={"a": pucknet.Slot(1)})
+    assert json.loads(pucknet.format_fleet(f))["slots"]["a"] == {"slot": 1}
+    pucknet.switch(f, "a", "join", False)
+    pucknet.switch(f, "a", "host", False)
+    text = pucknet.format_fleet(f)
+    assert json.loads(text)["slots"]["a"] == {"slot": 1, "join": False, "host": False}
+    assert pucknet.parse(text) == f
+    assert pucknet.peers_text(f, "a").splitlines()[0] == "slot 1 map nojoin nohost"
+    pucknet.switch(f, "a", "join", True)
+    assert json.loads(pucknet.format_fleet(f))["slots"]["a"] == {"slot": 1, "host": False}
+
+
+def test_a_switch_needs_a_known_box_and_name():
+    f = pucknet.Fleet(SECRET, slots={"a": pucknet.Slot(1)})
+    with pytest.raises(WgtError, match="switches are join and host"):
+        pucknet.switch(f, "a", "both", False)
+    with pytest.raises(WgtError, match="no pucknet slot"):
+        pucknet.switch(f, "b", "join", False)

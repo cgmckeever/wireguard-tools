@@ -1,0 +1,133 @@
+#!/bin/sh
+# pucknet <command>: the dormant WireGuard link between your boxes (NETWORKS.md). Cable one
+# box's WAN into another's LAN, and each reaches the other at 10.102.0.<slot> (and its LAN
+# at 10.102.<slot>.x). Installed as /usr/local/sbin/pucknet on every managed box, OpenWrt
+# or a Pi, the same file (wrt-ctl sync, tpk-ctl pucknet); the interface itself is set up by
+# openwrt-lib.sh (owrt_pucknet) or puck-debian.sh. Plain POSIX sh: BusyBox ash and dash.
+#   join <device> <address> ...  the uplink on <device> came up (the hooks run this,
+#                    detached): try each <address> (its gateway, then its DHCP server)
+#                    for the peers not already live elsewhere, and keep the ones that answer
+#   down <device>    that uplink went down: the peers joined through it are let go
+#   check            every minute (cron, a systemd timer): a peer with no handshake for
+#                    LIVE seconds is let go, so nothing is sent towards a box that's gone
+#   status           this box's slot and each peer heard from: <slot> <seconds ago> <endpoint>
+# The tools' switches, in the peers file's slot line: nojoin (this box never joins through
+# its uplink: join does nothing) and nohost (the box's setup keeps the port shut on its LAN).
+# Letting a peer go puts it back as the peers file has it: no endpoint, no keepalive, so
+# WireGuard sends nothing towards it. That's all a hotel ever sees: a few handshake
+# packets to its gateway when the box joins, then nothing.
+PUCKNET_PORT=52100              # the one port every box listens on, on its uplink and LAN
+IF=pucknet
+DIR=/etc/pucknet                # key, psk (each alone, 0600) and peers, from the tools
+RUN=/var/run/pucknet            # the lock, and "joined": "<public key> <device>" lines
+LIVE=180                        # seconds since a handshake for a peer to count as live
+WAIT=5                          # seconds an answer gets after the pings
+KEEPALIVE=25
+
+say() { logger -t pucknet "$*" 2>/dev/null || true; }
+
+# One run at a time (join, down, check), so a run can't undo another's endpoints: a lock
+# directory with its owner's pid; a dead owner's is taken over. lock waits up to 30 s;
+# lock_try gives way (the check: there's another in a minute).
+lock_take() {
+    mkdir -p "$RUN"
+    if mkdir "$RUN/lock" 2>/dev/null; then echo $$ > "$RUN/lock/pid"; return 0; fi
+    p=$(cat "$RUN/lock/pid" 2>/dev/null || true)
+    if [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null; then rm -rf "$RUN/lock"; lock_take; return; fi
+    return 1
+}
+lock() {
+    n=0
+    until lock_take; do
+        n=$((n + 1)); [ "$n" -lt 30 ] || { say "$1: another run held the lock for 30 s; skipped"; return 1; }
+        sleep 1
+    done
+    trap 'rm -rf "$RUN/lock"' EXIT
+}
+lock_try() { lock_take || return 1; trap 'rm -rf "$RUN/lock"' EXIT; }
+
+# The peers file: "slot <n> map|nomap join|nojoin host|nohost", then "peer <slot> <public
+# key> <allowed IPs>".
+switched() { awk -v w="$1" '$1 == "slot" {for (i = 3; i <= NF; i++) if ($i == w) f = 1} END {exit !f}' "$DIR/peers"; }
+peers() { awk '$1 == "peer" {print $3}' "$DIR/peers" 2>/dev/null; }
+allowed_of() { awk -v k="$1" '$1 == "peer" && $3 == k {print $4}' "$DIR/peers"; }
+address_of() { awk -v k="$1" '$1 == "peer" && $3 == k {print "10.102.0." $2}' "$DIR/peers"; }
+# What WireGuard says of a peer: its last handshake (0: never), endpoint, keepalive.
+handshake() { wg show "$IF" latest-handshakes 2>/dev/null | awk -v k="$1" '$1 == k {print $2; f = 1} END {if (!f) print 0}'; }
+endpoint() { wg show "$IF" endpoints 2>/dev/null | awk -v k="$1" '$1 == k && $2 != "(none)" {print $2}'; }
+keepalive() { wg show "$IF" persistent-keepalive 2>/dev/null | awk -v k="$1" '$1 == k && $2 != "off" {print $2}'; }
+live() { h=$(handshake "$1"); [ "$h" != 0 ] && [ $(($(date +%s) - h)) -lt "$LIVE" ]; }
+
+# let_go <key>: the peer as the peers file has it, and out of "joined".
+let_go() {
+    wg set "$IF" peer "$1" remove
+    wg set "$IF" peer "$1" preshared-key "$DIR/psk" allowed-ips "$(allowed_of "$1")"
+    if [ -f "$RUN/joined" ]; then
+        awk -v k="$1" '$1 != k' "$RUN/joined" > "$RUN/joined.new"; mv -f "$RUN/joined.new" "$RUN/joined"
+    fi
+}
+
+join() {
+    dev=$1; shift
+    [ -f "$DIR/peers" ] && ip link show "$IF" >/dev/null 2>&1 || return 0
+    switched nojoin && return 0
+    lock join || return 0
+    start=$(date +%s)
+    want=""
+    for k in $(peers); do live "$k" || want="$want $k"; done
+    for at in "$@"; do
+        [ -n "$at" ] && [ -n "$want" ] || continue
+        for k in $want; do wg set "$IF" peer "$k" endpoint "$at:$PUCKNET_PORT"; done
+        for k in $want; do ping -c 1 -W 1 "$(address_of "$k")" >/dev/null 2>&1 & done
+        sleep "$WAIT"
+        left=""
+        for k in $want; do
+            h=$(handshake "$k")
+            if [ "$h" -ge "$start" ]; then
+                wg set "$IF" peer "$k" persistent-keepalive "$KEEPALIVE"
+                echo "$k $dev" >> "$RUN/joined"
+                say "joined $(address_of "$k") through $at ($dev)"
+            else
+                let_go "$k"; left="$left $k"
+            fi
+        done
+        want=$left
+    done
+    wait
+}
+
+down() {
+    [ -f "$RUN/joined" ] || return 0
+    lock down || return 0
+    for k in $(awk -v d="$1" '$2 == d {print $1}' "$RUN/joined"); do
+        let_go "$k"; say "let go of $(address_of "$k"): $1 went down"
+    done
+}
+
+check() {
+    ip link show "$IF" >/dev/null 2>&1 || return 0
+    lock_try || return 0
+    for k in $(peers); do
+        [ -n "$(endpoint "$k")$(keepalive "$k")" ] || continue
+        live "$k" && continue
+        let_go "$k"; say "let go of $(address_of "$k"): no handshake for ${LIVE}s"
+    done
+}
+
+status() {
+    awk '$1 == "slot" {print "SLOT=" $2; print "MAP=" $3; print "JOIN=" $4; print "HOST=" $5}' "$DIR/peers" 2>/dev/null
+    now=$(date +%s)
+    for k in $(peers); do
+        h=$(handshake "$k"); [ "$h" != 0 ] || continue
+        echo "PEER=$(address_of "$k") $((now - h)) $(endpoint "$k")"
+    done
+}
+
+case "$1" in
+    join) shift; [ $# -ge 1 ] || { echo "usage: pucknet join <device> <address> ..." >&2; exit 2; }; join "$@" ;;
+    down) [ -n "$2" ] || { echo "usage: pucknet down <device>" >&2; exit 2; }; down "$2" ;;
+    check) check ;;
+    status) status ;;
+    port) echo "$PUCKNET_PORT" ;;
+    *) echo "usage: pucknet join <device> <address> ... | down <device> | check | status | port" >&2; exit 2 ;;
+esac

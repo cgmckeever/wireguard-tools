@@ -9,8 +9,9 @@ sync and tpk-ctl pucknet take what a box is given from it (box_files).
     "slots": {
       "fruitsalad-tm": {"slot": 1},
       "puck1": {"slot": 2, "map": false},             a Pi puck: no LAN of its own, no map
-      "lost": {"slot": 3, "revoked": "2026-12-13"}    revoked: no peer anywhere, never given again
-    }
+      "lost": {"slot": 3, "revoked": "2026-12-13"},   revoked: no peer anywhere, never given again
+      "nug": {"slot": 4, "join": false}               doesn't join through its uplink ("host": false:
+    }                                                 boxes cabled into its LAN can't join it)
   }
 
 Each slot's keys are worked out from the secret, so every box can be given every slot's
@@ -45,6 +46,8 @@ class Slot:
     slot: int
     map: bool = True                # its LAN is mapped at 10.102.<slot>.0/24 (not a Pi puck's)
     revoked: str = ""               # the day `pucknet revoke` retired it
+    join: bool = True               # it joins boxes through its uplink
+    host: bool = True               # boxes cabled into its LAN can join it
 
 
 @dataclass
@@ -70,10 +73,10 @@ def _slot_ok(v: object) -> bool:
 
 
 def _good_slot(name: str, v: object) -> bool:
-    if not name or not isinstance(v, dict) or set(v) - {"slot", "map", "revoked"}:
+    if not name or not isinstance(v, dict) or set(v) - {"slot", "map", "revoked", "join", "host"}:
         return False
     revoked = v.get("revoked", "")
-    return (_slot_ok(v.get("slot")) and isinstance(v.get("map", True), bool)
+    return (_slot_ok(v.get("slot")) and all(isinstance(v.get(k, True), bool) for k in ("map", "join", "host"))
             and isinstance(revoked, str) and (revoked == "" or bool(DATE.fullmatch(revoked))))
 
 
@@ -94,8 +97,9 @@ def parse(text: Optional[str]) -> Optional[Fleet]:
     for name, v in slots.items():
         if not _good_slot(name, v):
             raise WgtError(f'{NAME}: bad slot for {name!r} (want {{"slot": {SLOT_FIRST}-{SLOT_LAST}, '
-                           f'"map": false for a Pi puck, "revoked": "YYYY-MM-DD" once revoked}}): {json.dumps(v)}')
-        out[name] = Slot(v["slot"], v.get("map", True), v.get("revoked", ""))
+                           f'"map": false for a Pi puck, "revoked": "YYYY-MM-DD" once revoked, '
+                           f'"join"/"host": false when off}}): {json.dumps(v)}')
+        out[name] = Slot(v["slot"], v.get("map", True), v.get("revoked", ""), v.get("join", True), v.get("host", True))
     taken: Dict[int, str] = {}
     for name, s in sorted(out.items()):
         if s.slot in taken:
@@ -105,7 +109,8 @@ def parse(text: Optional[str]) -> Optional[Fleet]:
 
 
 def format_fleet(fleet: Fleet) -> str:
-    slots = {n: {"slot": s.slot, **({} if s.map else {"map": False}), **({"revoked": s.revoked} if s.revoked else {})}
+    slots = {n: {"slot": s.slot, **({} if s.map else {"map": False}), **({"revoked": s.revoked} if s.revoked else {}),
+                 **({} if s.join else {"join": False}), **({} if s.host else {"host": False})}
              for n, s in sorted(fleet.slots.items(), key=lambda kv: kv[1].slot)}
     return json.dumps({"secret": fleet.secret, "psk": fleet.psk, "slots": slots}, indent=2) + "\n"
 
@@ -131,6 +136,20 @@ def assign(fleet: Fleet, name: str, has_map: bool) -> Tuple[Slot, bool]:
         return s, True
     s.map = has_map
     return s, False
+
+
+SWITCHES = ("join", "host")
+
+
+def switch(fleet: Fleet, name: str, which: str, on: bool) -> Slot:
+    """Turn <name>'s join (through its uplink) or host (boxes on its LAN) on or off."""
+    if which not in SWITCHES:
+        raise WgtError(f"pucknet's switches are {' and '.join(SWITCHES)} (got: {which})")
+    s = fleet.slots.get(name)
+    if s is None:
+        raise WgtError(f"{name} has no pucknet slot in {NAME} yet (its first pucknet run gives it one)")
+    setattr(s, which, on)
+    return s
 
 
 def revoke(fleet: Fleet, name: str, today: str) -> Slot:
@@ -193,11 +212,13 @@ def peers(fleet: Fleet, name: str) -> List[Peer]:
 
 
 def peers_text(fleet: Fleet, name: str) -> str:
-    """The peers file a box is given (/etc/pucknet/peers): its own slot and whether its LAN
-    is mapped, then one line per peer: <slot> <public key> <allowed IPs, comma-separated>.
-    No private key in it: those go apart (rule 6)."""
+    """The peers file a box is given (/etc/pucknet/peers): its own slot, whether its LAN is
+    mapped, and its switches (slot <n> map|nomap join|nojoin host|nohost), then one line per
+    peer: peer <slot> <public key> <allowed IPs, comma-separated>. No private key in it:
+    those go apart (rule 6)."""
     s = fleet.slots[name]
-    lines = [f"slot {s.slot} {'map' if s.map else 'nomap'}"]
+    lines = [f"slot {s.slot} {'map' if s.map else 'nomap'} {'join' if s.join else 'nojoin'} "
+             f"{'host' if s.host else 'nohost'}"]
     lines += [f"peer {p.slot} {p.public_key} {','.join(p.allowed)}" for p in peers(fleet, name)]
     return "\n".join(lines) + "\n"
 
@@ -234,3 +255,16 @@ def box_files(fleet: Fleet, name: str) -> Dict[str, str]:
     fleet PresharedKey (each alone in its file, sent on stdin: rule 6), and the peers."""
     s = fleet.slots[name]
     return {"key": private_key(fleet, s.slot) + "\n", "psk": psk(fleet) + "\n", "peers": peers_text(fleet, name)}
+
+
+HELPER = ("appliances", "pucknet", "pucknet")      # the box's helper, under the checkout
+HELPER_PATH = "/usr/local/sbin/pucknet"
+
+
+def port(repo: str) -> str:
+    """PUCKNET_PORT: its one home is the box's helper (every box listens there)."""
+    with open(os.path.join(repo, *HELPER), encoding="utf-8") as f:
+        m = re.search(r"^PUCKNET_PORT=(\d+)", f.read(), re.M)
+    if not m:
+        raise ValueError("the pucknet helper has no PUCKNET_PORT=")
+    return m.group(1)
