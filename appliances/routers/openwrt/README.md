@@ -249,6 +249,14 @@ LAN. They keep out of each other's way:
   page's button) moves it, to the same result. On a two-port router, `port lan` makes the
   wan port a second LAN port (with a Wi-Fi uplink), and `port wan` the uplink again.
 
+## Reaching a Router Cabled into Another Box
+
+`sync` also sets up [pucknet](../../pucknet/README.md): cable this router's WAN into another
+of your boxes' LAN (or another box into this one's), and each reaches the other at
+`10.102.0.<slot>` and its LAN at `10.102.<slot>.x`, the kill switch on or not. `wrt-ctl
+<router> pucknet join|host on|off` turns either side off. When `router.conf`'s `SSH` doesn't answer, wrt-ctl
+tries the router's pucknet address, and says so.
+
 ## Other WireGuard Interfaces on the Router
 
 wrt runs one of its own tunnels at a time, and keeps its hands off the rest, with one
@@ -367,6 +375,8 @@ for now, another WireGuard interface that takes the default route
 | uci `network.wr_dns`, `wr_dns6`; `/usr/share/nftables.d/chain-pre/mangle_output/91-wrt-dns.nft` | `sync` | the router's own DNS: fw4 marks it (0x2600), and marked traffic looks up table 2600 first |
 | uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_tun_ok`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's two rules ahead of everything |
 | uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device networks through a tunnel |
+| uci `firewall.wr_pucknet_ok`, `network.wr_pucknet` | `sync` | pucknet: the LAN into it with the kill switch on, and its addresses (`10.102.0.0/16`) off the tunnels (priority 2580) |
+| pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, its hook, cron line and fw4 includes | `sync`, `pucknet` | the link between the boxes, the box's (tunnel-puck's `pucknet` makes the same): [its README](../../pucknet/README.md#on-the-box) lists each; `undo` leaves it while tunnel-puck is on the box |
 | `/etc/wrt/` | `sync`, `use`, `killswitch` | the tunnels' configs (mode 600) and descriptions, the one in use, the kill switch as chosen |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |

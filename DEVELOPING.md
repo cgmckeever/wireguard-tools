@@ -16,7 +16,8 @@ wgt/                      the package (Python 3.8+, standard library only)
                           ~/wg-tunnels' layout (home.py, and its one-time move to fleet/appliances/: migrate_appliances),
                           an appliance's README block (appliance.py), what the appliance tools share (applctl.py:
                           messages, settings files, the Wi-Fi lists and passwords, dry runs; applwifi.py: the wifi, ap, https, port and lan
-                          commands, given each tool's box), the server list and ssh (remote.py), desktop notifications for --alert
+                          commands, given each tool's box; pucknet.py: pucknet's fleet file, slots, keys (by x25519.py) and its
+                          command, either tool's), the server list and ssh (remote.py), desktop notifications for --alert
                           (notify.py), the numbered menu a person gets from each tool run with no arguments at a
                           terminal (menu.py; wgt-ctl's items: ctlmenu.py, tpk's: tpk/menu.py, wrt's: wrt/menu.py),
                           init (newserver.py), backup, remove and move (rebuild.py), numbers across servers (fleet_cmds.py; fleet.py is its pure part: fleet/device-list.json, servernums.py the servers' own: fleet/server-list.json,
@@ -80,6 +81,7 @@ docs/                     reference.md: the reference parts of README.md (settin
 appliances/               hardware you own and place (fleet/appliances/ in the store), by role:
   tunnel-puck/            the puck role (a Pi or an OpenWrt router): README, TROUBLESHOOTING, AI-RULES,
                           examples/, scripts/
+  pucknet/                the link between the boxes: README, and the helper every box gets
   routers/openwrt/        an OpenWrt router: wrt's scripts (router.sh, the wrt helper, luci/), and
                           scripts/openwrt-lib.sh, what anything on OpenWrt shares (tunnel-puck's
                           OpenWrt target too). Another router OS would be routers/<os>/

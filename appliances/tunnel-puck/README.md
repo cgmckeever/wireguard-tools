@@ -1169,6 +1169,7 @@ asks):
 | `dns [on\|off]` | OpenWrt: **Puck DNS**, for devices using the puck's internet (egress and egress + LAN jumps). **on** (the default): the puck answers their DNS itself (its resolver, dnsmasq, from the network's DNS), so they work on a network that blocks outside DNS (hotels, some guest Wi-Fi); the network then sees which names are looked up, as it would for any device there. **off**: their DNS goes out as the device asked (its config's `DNS`, 1.1.1.1). Kept through reboots; the jumps that are up move at once. LAN-only jumps get the gateway's internet, and DNS, either way. A Pi puck: always off. No argument shows which |
 | `https [on\|off]` | OpenWrt: LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`) tunnel-puck changes only when asked (`lan` is the other; `init` also sets the hostname, each time); no argument shows which it is |
 | `lan [<address>/<bits>]` | OpenWrt: the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`puck.conf`'s `SSH_LAN`, and `router.conf`'s `SSH` on a box that's a wrt router too); one naming it by hostname is left. So does ssh's key for it (`~/.ssh/known_hosts`: the key known at the old address, known at the new one too; a different key already there is left, with a warning). wrt-ctl's `lan` is the same |
+| `pucknet [join\|host on\|off \| revoke \| psk new \| secret new]` | [pucknet](../pucknet/README.md), the link between your boxes when one is cabled into another: set it up or bring it up to date (`all` runs it); the box's switches (join through its uplink, host boxes on its LAN); retire a lost box's slot; a new fleet PresharedKey or secret. wrt-ctl's `pucknet` is the same |
 | `test` | PASS/FAIL: the puck, then each gateway (or the one named) on both ends; with `wgt`, the LAN-only jump's routes (the link's `10.100.n.0/24`), then a client's way out end to end (`wgt jump test`: the IP must be the puck's) |
 | `ssh [<command>]` | a shell (or one command) on the puck, the first way that answers |
 | `reboot` | restart the puck, and wait until it answers again |
@@ -1195,7 +1196,9 @@ says which:
 
 1. `SSH_LAN`, on your home network.
 2. Through each gateway over its link in turn (`ssh -J GATEWAY_SSH <user>@<the puck's link address>`).
-3. `SSH_CLOUDFLARE`, the emergency door.
+3. [pucknet](../pucknet/README.md), `<user>@10.102.0.<slot>`, when this computer is on a box
+   the puck is cabled to (its host key kept as `pucknet-<puck>`).
+4. `SSH_CLOUDFLARE`, the emergency door.
 
 **The gateway:** with `tpk`, `GATEWAY_SSH` over plain ssh. With `wgt`, through
 `wgt-ctl`: its server list and host-key checks, and every wgt command as
@@ -1243,6 +1246,7 @@ the gateway through a pipe.
 | `/etc/systemd/system/wg-quick@.service.d/tunnel-puck-retry.conf` | `tpk` or `wgt` | `link` | `wg-quick` keeps retrying at boot |
 | `/etc/NetworkManager/dispatcher.d/90-tunnel-puck` | `tpk` or `wgt` | `link` | moves the exit rules when the network changes |
 | `/etc/unbound/unbound.conf.d/tunnel-puck.conf`, `tunnel-puck-<n>.conf` | `tpk` | `exit` | the DNS resolver for puck-exit clients, and each link's address for it |
+| `/etc/wireguard/pucknet.conf`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, `/etc/NetworkManager/dispatcher.d/91-pucknet`, `pucknet-check.timer` | either | `pucknet`, `all` | [pucknet](../pucknet/README.md), the link between the boxes: this puck's address only (a Pi has no LAN of its own), nothing forwarded |
 | `/etc/wireguard/wgpke_<gateway>.*`, `wgpka_<gateway>.*`, `wgpkl_<gateway>.*` | `wgt` | `exit` | the reverse tunnel(s) one gateway reaches in through (wgt's jump): config, keys and exit rules |
 | `/etc/wireguard/jump-for-gateway<n>*.conf` | `wgt` | `exit`, briefly | the jump file for the gateway, deleted once wgt has it |
 | `RuntimeWatchdogSec=15` in `/etc/systemd/system.conf` | `tpk` or `wgt` | `init` | the hardware watchdog |
@@ -1263,6 +1267,7 @@ the gateway through a pipe.
 | `/usr/local/sbin/owrt-port` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, and puts an uplink network in the router's wan zone; `undo` leaves it while the port is moved, or wrt is there |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
+| pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, its hook, cron line and fw4 includes | `pucknet`, `all` (wrt-ctl's `sync` too) | the link between the boxes, the box's: [its README](../pucknet/README.md#on-the-box) lists each; `undo` leaves it while wrt is on the box |
 | `/etc/tunnel-puck/dns` | `dns`; the page's button | Puck DNS: `off`, the jumps' devices' DNS goes out as asked; none (or `on`), the puck answers it (a port 53 redirect in each internet jump's rules, `d_<interface>` in `inet tunnel_puck`). `undo` takes it away |
 | `/usr/local/sbin/tunnel-puck-gateway`, `/etc/tunnel-puck/off/<gateway>` | `link`, `exit`; the page's buttons | one gateway's link, or only its clients (its jumps), switched off and kept off through reboots; the service, the hotplug hook, `link`, `exit` and `mode` leave those down. `gateway remove` drops its file, `undo` all of it |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync`, `init` (with no uplink yet) | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |

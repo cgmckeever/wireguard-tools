@@ -1207,6 +1207,11 @@ broadcasts: either tool's `ap sync` makes its access points), and a `README.md` 
 See [appliances/README.md](appliances/README.md) ([In the Store](appliances/README.md#in-the-store)
 has both lists).
 
+Every box also gets **[pucknet](appliances/pucknet/README.md)**: cable one box's WAN into
+another's LAN, and each reaches the other at `10.102.0.<slot>` (its LuCI, SSH) and the devices
+on its LAN at `10.102.<slot>.x`, with no setup; on any other uplink it stays silent. Its keys
+come from one secret in `fleet/pucknet.json`, which never leaves this machine: back it up.
+
 Both stream their scripts to the router or puck over ssh, as `wgt-ctl` does; on
 OpenWrt they share `appliances/routers/openwrt/scripts/openwrt-lib.sh` (packages, netifd, Travelmate's
 Wi-Fi).

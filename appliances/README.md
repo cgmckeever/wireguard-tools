@@ -143,6 +143,8 @@ appliances/
   tunnel-puck/         the puck role: its README, TROUBLESHOOTING, AI-RULES, examples/,
                        scripts/ (a Pi's and an
                        OpenWrt router's targets, the LuCI page)
+  pucknet/             the link between the boxes when one is cabled into another: its
+                       README and the helper every box gets, either tool's
   routers/openwrt/     an OpenWrt router: wrt (router.sh, the wrt helper, its LuCI page),
                        scripts/owrt-port (the ethernet port, either tool's),
                        and scripts/openwrt-lib.sh, what anything on OpenWrt shares
