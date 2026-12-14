@@ -332,7 +332,8 @@ def test_a_lan_jump_on_an_uplink_with_no_address_gets_no_map(puck):
 
 @pytest.mark.parametrize("interface,action,refresh", [
     ("eth1", "up", True), ("wlan0", "down", True), ("eth1", "dhcp4-change", True),
-    ("eth1", "pre-up", False), ("wgpk_bossk", "up", False), ("wgpka_bossk", "down", False)])
+    ("eth1", "pre-up", False), ("wgpk_bossk", "up", False), ("wgpka_bossk", "down", False),
+    ("pucknet", "up", False), ("pucknet", "down", False)])
 def test_networkmanager_refreshes_on_a_network_change_only(puck, interface, action, refresh):
     """The Pi: NetworkManager's dispatcher runs refresh when a network comes, goes or gets a new
     lease, never for tunnel-puck's own interfaces (wg-quick runs their exit itself)."""
@@ -349,7 +350,8 @@ def test_openwrt_hotplug_refreshes_on_an_uplink_and_runs_a_jumps_own_exit(puck):
     puck.write("etc/wireguard/wgpka_bossk.conf",
                f"[Interface]\nPostUp = {puck.root}{EXIT} up %i egress+lan 10.100.2.0/24\n")
     puck.write("var/run/tunnel-puck.stopped", "")                       # no bringing links up here
-    for iface, action in (("wwan", "ifup"), ("wgpka_bossk", "ifup"), ("wgpka_bossk", "ifdown"), ("wan", "ifupdate")):
+    for iface, action in (("wwan", "ifup"), ("wgpka_bossk", "ifup"), ("wgpka_bossk", "ifdown"), ("wan", "ifupdate"),
+                          ("pucknet", "ifup"), ("pucknet", "ifdown")):                 # pucknet: not an uplink
         rc, _, err = puck._run([*SHELL, str(h)], extra={"INTERFACE": iface, "ACTION": action})
         assert rc == 0, err
     assert [c for c in puck.calls() if c.startswith("exit ")] == [
@@ -699,3 +701,57 @@ def test_a_pis_saved_wifi_whose_name_ends_in_a_colon_is_listed_and_removed_by_it
     assert "  Cafe:\n" in out, out
     rc, _, err = pi_wifi(puck, "target_wifi_remove\n", WIFI_SSID="Cafe:")
     assert rc == 0 and "removed Wi-Fi 'Cafe:'" in err, err
+
+
+# --- pucknet on a Pi (puck-debian.sh): admin reach only, from wg-quick ---
+
+def test_a_pi_gets_pucknet_with_its_address_only_and_nothing_forwarded(puck):
+    import base64
+    import sys
+    sys.path.insert(0, str(TPK.parent.parent.parent))
+    from wgt.ctl import pucknet
+    f = pucknet.Fleet(base64.b64encode(bytes(32)).decode(),
+                      slots={"fruit": pucknet.Slot(1), "puck1": pucknet.Slot(2, map=False)})
+    sent = pucknet.settings(f, "puck1", str(TPK.parent.parent.parent))
+    for name in ("systemctl", "journalctl"):
+        (puck.bin / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "$OWRT_ROOT/calls.log"\n')
+        (puck.bin / name).chmod(0o755)
+    puck.write("usr/local/sbin/pucknet", "#!/bin/sh\n", 0o755)
+    (puck.root / "etc/NetworkManager/dispatcher.d").mkdir(parents=True)
+    text = puck.script({**SETTINGS, **sent}, TPK / "ids.sh", TPK / "puck-lib.sh", TPK / "puck-debian.sh")
+    rc, _, err = puck._run([*SHELL, "-s"], stdin=text + "target_pucknet\n")
+    assert rc == 0, err
+    conf = puck.wg("pucknet.conf")
+    assert f"PrivateKey = {pucknet.private_key(f, 2)}" in conf and "Address = 10.102.0.2/32" in conf
+    assert "ListenPort = 52100" in conf
+    assert "iptables -I FORWARD -i %i -j DROP; iptables -I FORWARD -o %i -j DROP" in conf
+    assert "ip route replace unreachable 10.102.0.0/16" in conf
+    assert f"PublicKey = {pucknet.slot_public_key(f, 1)}" in conf and "AllowedIPs = 10.102.0.1/32,10.102.1.0/24" in conf
+    assert oct((puck.root / "etc/wireguard/pucknet.conf").stat().st_mode & 0o777) == "0o600"
+    assert "pucknet join" in puck.file("etc/NetworkManager/dispatcher.d/91-pucknet")
+    assert "/usr/local/sbin/pucknet check" in puck.file("etc/systemd/system/pucknet-check.service")
+    assert "systemctl enable -q --now pucknet-check.timer" in puck.calls()
+    assert "systemctl restart wg-quick@pucknet" in puck.calls()
+    rc, _, err = puck._run([*SHELL, "-s"], stdin=text + "target_undo\n")
+    assert rc == 0, err
+    for p in ("etc/wireguard/pucknet.conf", "etc/pucknet", "usr/local/sbin/pucknet",
+              "etc/NetworkManager/dispatcher.d/91-pucknet", "etc/systemd/system/pucknet-check.timer"):
+        assert not (puck.root / p).exists(), p
+
+
+@pytest.mark.parametrize("interface,action,said", [
+    ("eth0", "up", "join eth0 192.168.100.1"), ("wlan0", "down", "down wlan0"),
+    ("pucknet", "up", None), ("wgpk_bossk", "up", None), ("eth0", "pre-up", None)])
+def test_a_pis_dispatcher_joins_through_an_uplink_only(puck, interface, action, said):
+    body = rooted(hook("puck-debian.sh", "PN_DISPATCHER"), puck.root)
+    d = puck.write("etc/NetworkManager/dispatcher.d/91-pucknet", body, 0o755)
+    puck.write("usr/local/sbin/pucknet", '#!/bin/sh\necho "pucknet $*" >> "$OWRT_ROOT/calls.log"\n', 0o755)
+    puck.state(route="default via 192.168.100.1 dev eth0\n")
+    assert puck._run([*SHELL, str(d), interface, action])[0] == 0
+    import time
+    for _ in range(300):                    # detached: up to 30s under the full suite's load
+        if said is None or any(c.startswith("pucknet ") for c in puck.calls()):
+            break
+        time.sleep(0.1)
+    got = [c[len("pucknet "):] for c in puck.calls() if c.startswith("pucknet ")]
+    assert got == ([said] if said else [])

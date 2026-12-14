@@ -21,6 +21,8 @@ PASS  clients exit from the puck's network: 203.0.113.7 (wgt jump test home, wit
 ==> gateway: wgt jump add home-l --routes 10.100.1.0/24 (the jump file goes puck -> gateway through a pipe, never shown)
 ==> next: tpk-ctl home.boba client <device> to give a device a config through the puck
 ==> puck: Wi-Fi from <T>/store/fleet/appliances/home/wifi.conf
+==> made <T>/store/fleet/pucknet.json: pucknet's secret; back it up, it never leaves this machine
+==> home is pucknet slot 1: 10.102.0.1
 ==> puck (pi@home.local)
 ==> gateway: boba (<T>/store/fleet/appliances/home/puck/gateways/boba.conf)
 ==> puck: the link to boba (wgpk_boba)
@@ -64,6 +66,10 @@ ssh pi@home.local ()
   on pi@home.local: puck.sh jump-done lanonly  [PUCK_NAME='home' GATEWAY_NAME='boba' TPK_LINK='10.99.0.4/30' GATEWAY_HOST='boba.test' PUCK_PORT='51822' TPK_ROUTING='wgt' WG_IF='wg0' JUMP_CODE='home' JUMP_LANONLY_CODE='home-l' PUCK_PUBKEY='puck-public-key=' GATEWAY_PUBKEY='gateway-public-key=']
 ssh pi@home.local ()
   on pi@home.local: puck.sh wifi-sync  [PUCK_NAME='home' WIFI_LIST='Bespin::correct-horse' WIFI_CAPTIVE='1']
+ssh pi@home.local ()
+  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/pucknet.new && chmod 755 /usr/local/sbin/pucknet.new && mv -f /usr/local/sbin/pucknet.new /usr/local/sbin/pucknet'
+ssh pi@home.local ()
+  on pi@home.local: puck.sh pucknet  [PUCK_NAME='home' PUCKNET_KEY='<key>' PUCKNET_PSK='<key>' PUCKNET_PEERS='slot 1 nomap join host PUCKNET_PORT='52100']
 ssh pi@home.local ()
   on pi@home.local: puck.sh test  [PUCK_NAME='home']
 ssh pi@home.local ()

@@ -83,6 +83,10 @@ def dispatch(t: Tpk, args: List[str]) -> int:
     elif cmd == "lan":
         t.pick_puck()
         t.cmd_lan(rest)
+    elif cmd == "pucknet":
+        if rest[:1] not in (["revoke"], ["psk"], ["secret"]):    # those change the fleet file alone
+            t.pick_puck()
+        t.cmd_pucknet(rest)
     elif cmd == "wifi":
         t.pick_puck()
         t.cmd_wifi(rest)

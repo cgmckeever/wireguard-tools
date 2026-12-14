@@ -92,6 +92,7 @@ EOF
 # tunnel-puck: exits follow their interfaces, and the uplink (puck-openwrt.sh).
 EXIT=/usr/local/sbin/tunnel-puck-exit
 case "$INTERFACE" in
+    pucknet) exit 0 ;;                      # the link between the boxes: not an uplink
     wgpk*)
         case "$ACTION" in
             # The exit's arguments as its config's PostUp gives them: the mode (and a LAN map).
@@ -231,6 +232,7 @@ target_jump_dns() {
 
 target_port() { owrt_port ${1:+"$1"}; }
 target_box_lan() { owrt_lan "${1:-}"; }
+target_pucknet() { owrt_pucknet; }           # openwrt-lib.sh's, the same as wrt-ctl's
 
 # --- check: what's here, and what would clash (reads only) ---
 
@@ -303,6 +305,7 @@ target_undo_link() { :; }
 target_undo() {
     [ ! -x /etc/init.d/tunnel-puck ] || { /etc/init.d/tunnel-puck disable; rm -f /etc/init.d/tunnel-puck; }
     owrt_port_undo /usr/local/sbin/wrt       # the box's port: as it's set (its helper too, unless unused)
+    owrt_pucknet_undo /usr/local/sbin/wrt    # pucknet: kept while wrt is here
     rm -f "${GATEWAY_SCRIPT:?}" /etc/tunnel-puck/dns; rm -rf /etc/tunnel-puck/off     # the gateways switched off, the DNS setting: gone with it
     rm -f /usr/local/sbin/tunnel-puck-status /www/luci-static/resources/view/tunnel-puck.js \
           /usr/share/luci/menu.d/luci-app-tunnel-puck.json /usr/share/rpcd/acl.d/luci-app-tunnel-puck.json

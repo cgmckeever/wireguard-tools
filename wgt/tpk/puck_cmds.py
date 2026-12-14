@@ -11,9 +11,10 @@ import sys
 import time
 from typing import List, Tuple
 
-from ..ctl import appliance, applwifi, home
+from ..ctl import appliance, applwifi, home, pucknet
 from ..errors import WgtError
 from .core import (
+    PROG,
     Stop,
     ask_yes,
     die,
@@ -268,6 +269,30 @@ class PuckCmds(Status):
         follows it, so tpk-ctl finds the puck there next time."""
         applwifi.cmd_lan(self, args)
 
+    def pucknet_run(self) -> None:
+        """pucknet on the puck (puck.sh's pucknet step: openwrt-lib.sh's owrt_pucknet, or the
+        Pi's): its slot (given now if it has none; a Pi's LAN isn't its own, so no map), the
+        helper, then its keys and the peers file on stdin (rule 6)."""
+        if self.dry:
+            log(f"[dry-run] pucknet: {self.puck_name}'s slot from {shown(home.pucknet_file())}, the helper, "
+                "puck.sh pucknet")
+            return
+        has_map = self.puck_target() == "openwrt"
+        fleet, _, notes = pucknet.slot_for(self.puck_name, has_map, time.strftime("%Y-%m-%d"))
+        for n in notes:
+            log(n)
+        self.place(os.path.join(self.repo, *pucknet.HELPER), pucknet.HELPER_PATH, "755")
+        sent = pucknet.settings(fleet, self.puck_name, self.repo)
+        self.extra.update(sent)
+        try:
+            self.must(self.run("puck", "puck.sh", "pucknet")[0])
+        finally:
+            for k in sent:
+                self.extra.pop(k, None)
+
+    def cmd_pucknet(self, args: List[str]) -> None:
+        pucknet.command(self.puck_name, args, PROG, self.pucknet_run, time.strftime("%Y-%m-%d"))
+
     def auto_wifi(self) -> None:
         """In all: the puck's Wi-Fi follows its list when there is one; with none, it stays."""
         w = wifi_file(self.puck_name)
@@ -455,6 +480,7 @@ class PuckCmds(Status):
         self.each_gateway(link_and_exit)
         self.reset_gateway()
         self.auto_wifi()
+        self.pucknet_run()
         return self.cmd_test()
 
     def cmd_undo(self, what: str) -> None:

@@ -49,6 +49,12 @@ The puck
   tpk-ctl <puck> port [lan|wan]         OpenWrt: the ethernet port, the LAN or the uplink; no word:
                                         which it is
   tpk-ctl <puck> lan [<address>/<bits>] OpenWrt: its own LAN address, or change it (asks first)
+  tpk-ctl <puck> pucknet                pucknet, the link to your other boxes when one is cabled into
+                                        another: set it up or bring it up to date (all runs it)
+  tpk-ctl <puck> pucknet join|host on|off   join through its uplink / let boxes cabled into its LAN
+                                        join it
+  tpk-ctl <puck> pucknet revoke         retire its slot for good (a lost puck)
+  tpk-ctl <puck> pucknet psk new        a new fleet PresharedKey (secret new: every key new)
   tpk-ctl <puck> ap [sync|use <name>]   OpenWrt: the Wi-Fi it broadcasts (fleet/appliances/<puck>/ap.conf)
   tpk-ctl <puck> ssh [<command>]        a shell on it (or one command), the first way that answers
   tpk-ctl <puck> reboot                 restart it, and wait until it answers again

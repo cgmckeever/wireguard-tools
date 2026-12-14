@@ -29,6 +29,7 @@
 #   target_check                 what's here and what would clash (reads only)
 #   target_port [wan|lan]        the ethernet port: PORT=wan|lan, or move it (OpenWrt; Phase 4)
 #   target_box_lan [<addr/bits>] the box's own LAN address: LAN=, or set it (OpenWrt)
+#   target_pucknet               pucknet, the link between the boxes, from PUCKNET_* (its helper placed)
 #   target_test_cloudflared      PASS/FAIL/INFO for the emergency door
 #   target_test_link_tpk         PASS/FAIL for a tpk link's DNS
 #   target_undo_link             a link's own extras (its DNS)

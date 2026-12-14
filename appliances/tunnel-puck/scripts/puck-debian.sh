@@ -94,7 +94,7 @@ EOF
 # tunnel-puck: when a network comes or goes, move the exit rules to the current uplink.
 # tunnel-puck's own WireGuard interfaces (wgpk*) coming up aren't a network change: wg-quick
 # runs their exit itself. Another WireGuard interface (one taking the default route) is.
-case "$1" in wgpk*) exit 0 ;; esac
+case "$1" in wgpk*|pucknet) exit 0 ;; esac
 case "$2" in up|down|dhcp4-change) /usr/local/sbin/tunnel-puck-exit refresh 2>&1 | logger -t tunnel-puck-exit ;; esac
 EOF
     else
@@ -333,7 +333,100 @@ target_undo_link() {
     if [ -f "$UNBOUND-$LINK_N.conf" ]; then rm -f "$UNBOUND-$LINK_N.conf"; systemctl restart unbound 2>/dev/null || true; fi
 }
 
+# --- pucknet: the link between the boxes (NETWORKS.md) ---
+# A Pi has no LAN of its own: admin reach only (its address, no map; nothing forwarded to or
+# from pucknet, as tunnel-puck turns forwarding on), and nothing to host (no LAN to join it
+# from). wg-quick's pucknet, the helper's join and let-go from NetworkManager's dispatcher,
+# and its minute check from a systemd timer.
+PN_DIR=/etc/pucknet
+PN_HELPER=/usr/local/sbin/pucknet
+PN_DISPATCHER=/etc/NetworkManager/dispatcher.d/91-pucknet
+PN_UNITS=/etc/systemd/system/pucknet-check
+
+target_pucknet() {
+    need PUCKNET_KEY PUCKNET_PSK PUCKNET_PEERS PUCKNET_PORT
+    [ -x "$PN_HELPER" ] || die "$PN_HELPER is missing (the tool places it first)"
+    mkdir -p "$PN_DIR"; chmod 700 "$PN_DIR"
+    put 600 "$PN_DIR/key" <<EOF
+$PUCKNET_KEY
+EOF
+    put 600 "$PN_DIR/psk" <<EOF
+$PUCKNET_PSK
+EOF
+    put 600 "$PN_DIR/peers" <<EOF
+$PUCKNET_PEERS
+EOF
+    ps=$(awk '$1 == "slot" {print $2}' "$PN_DIR/peers")
+    case "$ps" in ''|*[!0-9]*) die "pucknet: the peers file has no slot line" ;; esac
+    CHANGED=0
+    conf=$({
+        printf '[Interface]\nPrivateKey = %s\nListenPort = %s\nAddress = 10.102.0.%s/32\n' "$PUCKNET_KEY" "$PUCKNET_PORT" "$ps"
+        echo "PostUp = ip route replace unreachable 10.102.0.0/16"
+        echo "PostUp = iptables -I INPUT -i %i -j ACCEPT; iptables -I FORWARD -i %i -j DROP; iptables -I FORWARD -o %i -j DROP"
+        echo "PreDown = ip route del unreachable 10.102.0.0/16 || true"
+        echo "PreDown = iptables -D INPUT -i %i -j ACCEPT; iptables -D FORWARD -i %i -j DROP; iptables -D FORWARD -o %i -j DROP"
+        awk -v psk="$PUCKNET_PSK" '$1 == "peer" {
+            printf "\n[Peer]\n# pucknet: slot %s\nPublicKey = %s\nPresharedKey = %s\nAllowedIPs = %s\n", $2, $3, psk, $4}' "$PN_DIR/peers"
+    })
+    # Not through a pipe: put's CHANGED (a restart for new peers) has to reach this shell.
+    put 600 "$WG/pucknet.conf" <<EOF
+$conf
+EOF
+    target_wg_apply pucknet                  # restarted only when it changed: a box joined now stays
+    if [ -d "${PN_DISPATCHER%/*}" ]; then
+        put 755 "$PN_DISPATCHER" <<'EOF'
+#!/bin/sh
+# pucknet: an uplink up: join through it (its gateway, then its DHCP server); down: let go
+# of the boxes joined through it. Detached: the join waits for answers. (puck-debian.sh)
+case "$1" in pucknet|wg*|lo|'') exit 0 ;; esac
+case "$2" in
+    up) gw=$(ip -4 route show default dev "$1" | awk '{print $3; exit}')
+        ds=${DHCP4_DHCP_SERVER_IDENTIFIER:-}
+        [ "$ds" != "$gw" ] || ds=""
+        [ -n "$gw$ds" ] || exit 0
+        # shellcheck disable=SC2086    # an empty one drops out
+        ( /usr/local/sbin/pucknet join "$1" $gw $ds ) </dev/null >/dev/null 2>&1 & ;;
+    down) ( /usr/local/sbin/pucknet down "$1" ) </dev/null >/dev/null 2>&1 & ;;
+esac
+EOF
+    else
+        log "no NetworkManager: pucknet won't join through the uplink by itself"
+    fi
+    put 644 "$PN_UNITS.service" <<'EOF'
+[Unit]
+Description=pucknet: let go of boxes not heard from in three minutes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pucknet check
+EOF
+    put 644 "$PN_UNITS.timer" <<'EOF'
+[Unit]
+Description=pucknet: the minute check
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable -q --now pucknet-check.timer
+    log "pucknet: slot $ps, 10.102.0.$ps ($(awk '$1 == "slot" {print $4}' "$PN_DIR/peers"); a Pi hosts no box)"
+}
+
+pucknet_undo() {
+    [ -f "$WG/pucknet.conf" ] || [ -d "$PN_DIR" ] || return 0
+    target_wg_down pucknet
+    systemctl disable -q --now pucknet-check.timer 2>/dev/null || true
+    rm -rf "${PN_DIR:?}" /var/run/pucknet
+    rm -f "$WG/pucknet.conf" "$PN_HELPER" "$PN_DISPATCHER" "$PN_UNITS.service" "$PN_UNITS.timer"
+    log "pucknet gone (its slot stays this box's: pucknet revoke retires it)"
+}
+
 target_undo() {
+    pucknet_undo
     rm -f "$UNBOUND".conf "$UNBOUND"-*.conf /etc/sysctl.d/99-tunnel-puck.conf \
           /etc/systemd/system/wg-quick@.service.d/tunnel-puck-retry.conf "$DISPATCHER"
     systemctl restart unbound 2>/dev/null || true

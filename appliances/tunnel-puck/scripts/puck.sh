@@ -68,6 +68,7 @@ main() {
         : "${PUCK_NAME:=$(basename "$(dirname "$(dirname "$(dirname "$TPK_CONF")")")")}" "${GATEWAY_NAME:=$(basename "$TPK_CONF" .conf)}"
     fi
     link_ids
+    : "${PUCKNET_KEY:=}" "${PUCKNET_PSK:=}" "${PUCKNET_PEERS:=}" "${PUCKNET_PORT:=}"
     : "${TPK_ROUTING:=tpk}" "${CF_TOKEN:=}" "${SSH_CLOUDFLARE:=}" "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${WIFI_EXACT:=}"
     step="${1:-}"; [ $# -gt 0 ] && shift
     case "$step" in
@@ -94,6 +95,7 @@ main() {
         https-off) target_https off ;;
         port) target_port "${1:-}" ;;
         box-lan) target_box_lan "${1:-}" ;;
+        pucknet) target_pucknet ;;        # pucknet, the link between the boxes (PUCKNET_*), its helper placed
         check) target_check ;;
         status) do_status ;;
         test) do_test ;;
