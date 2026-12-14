@@ -190,6 +190,7 @@ class PuckCmds(Status):
         self.must(self.run("puck", "puck.sh", "init", self.puck_name)[0])   # an OpenWrt puck takes it as its hostname
         self.extra["WIFI_LIST"] = ""
         self.extra["CF_TOKEN"] = ""
+        self.pucknet_run()      # every box has pucknet from the start, a puck too
 
     # --- Wi-Fi ---
 

@@ -5,10 +5,16 @@ $ tpk-ctl home init
 --- stderr
 ==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
 ==> puck: pi@home.local, via SSH_LAN
+==> made <T>/store/fleet/pucknet.json: pucknet's secret; back it up, it never leaves this machine
+==> home is pucknet slot 1: 10.102.0.1
 --- calls
 probe pi@home.local (-n -o BatchMode=yes -o ConnectTimeout=8) -> 0
 ssh pi@home.local ()
   on pi@home.local: [ -f /etc/openwrt_release ] && echo openwrt || echo debian
 ssh pi@home.local ()
   on pi@home.local: puck.sh init home  [PUCK_NAME='home']
+ssh pi@home.local ()
+  on pi@home.local: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/pucknet.new && chmod 755 /usr/local/sbin/pucknet.new && mv -f /usr/local/sbin/pucknet.new /usr/local/sbin/pucknet'
+ssh pi@home.local ()
+  on pi@home.local: puck.sh pucknet  [PUCK_NAME='home' PUCKNET_KEY='<key>' PUCKNET_PSK='<key>' PUCKNET_PEERS='slot 1 nomap join host PUCKNET_PORT='52100']
 --- files
