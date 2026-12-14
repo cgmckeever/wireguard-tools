@@ -287,8 +287,12 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
   kill switch is off). The router's other traffic (its clock, packages) always uses the
   uplink.
 - **One ethernet port:** it starts in the LAN bridge; `port wan` makes it the uplink (a
-  hotel's wired jack, say), `port lan` puts it back: refused while that port is the
-  uplink (its route comes ahead of Wi-Fi's, so unplug its cable first).
+  hotel's wired jack, or another of your boxes' LAN for [pucknet](../../pucknet/README.md)),
+  `port lan` puts it back: refused while that port carries the uplink (unplug its cable
+  first). As the uplink it comes **behind Wi-Fi** by default (`port priority low`): Wi-Fi
+  is the internet, and the cable a backup and the way to chain boxes. `port priority high`
+  puts it ahead while its cable is live (a hotel's wired jack). The box keeps the choice,
+  whichever tool sets it.
 - **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
   config's tunnel would take (`sync` refuses it; `check` says CLASH if it takes the default route, else INFO), and set any other
   that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down
@@ -342,6 +346,7 @@ first. Piped or in a script, nothing changes.
 | `ap [list]`, `ap sync`, `ap use <name>` | the Wi-Fi it broadcasts, from `fleet/appliances/<router>/ap.conf` (the first is on; see [Appliances](../../README.md)); needs nothing installed first |
 | `https [on\|off]` | LuCI's page over HTTPS (on: plain HTTP is sent there) or plain HTTP only (off: nothing on 443). A small router does TLS in software, 0.3–1 s a connection, so off is much quicker. One of the router's own settings (`uhttpd.main`), changed by `https`, and at `init`/`settings` as router.conf's `HTTPS` says (default off: a stock router's HTTPS goes at the first `init`); no argument shows which it is |
 | `lan [<address>/<bits>]` | the box's LAN address (`network.lan.ipaddr`), like `192.168.100.1/24`; no argument: what it is. Asks first: a session over the LAN ends, and the LAN's devices need a new address (unplug and replug, or renew the lease). Refused when it overlaps the uplink's network, the tools' ranges ([NETWORKS.md](../../../NETWORKS.md)) or a puck's own-LAN map (`JUMP_PUCKLAN_MAP`). The box's settings that reach it at the old address follow (`router.conf`'s `SSH`, and `puck.conf`'s `SSH_LAN` on a box that's a puck too); one naming it by hostname is left. So does ssh's key for it (`~/.ssh/known_hosts`: the key known at the old address, known at the new one too; a different key already there is left, with a warning). tunnel-puck's `lan` is the same |
+| `port priority [high\|low]` | one port: the port as an uplink behind Wi-Fi (`low`, the default) or ahead of it while its cable is live (`high`); no argument: which it is. Kept on the box (`/etc/owrt/port-priority`), so it holds whenever the port becomes the uplink; changed while it is, the route changes at once. `high` warns of a Wi-Fi uplink with no metric of its own, which nothing can come ahead of. A two-port router's wan port keeps the router's own |
 | `port [wan\|lan]` | the box's ethernet port (tunnel-puck's `port` is the same): one port, in the LAN or the uplink (`wan` asks first: a session over that cable ends); two, the wan port the uplink or a second LAN port; no argument: which it is. `lan` is refused while that port carries the uplink (unplug its cable first; a two-port router needs a Wi-Fi uplink).  The page has the button, and System > Startup `owrt-port` (Start: the uplink, Stop: the LAN) |
 | `ssh [<command>]`, `reboot` | a shell or a command on it; restart it |
 | `undo` | asks first, then takes off its tunnels, zone, rules, kill switch, services, hook and page. Wi-Fi, the port as it's set, the hostname and the settings stay |
@@ -376,7 +381,7 @@ for now, another WireGuard interface that takes the default route
 | uci `firewall.wr_tun_zone`, `wr_fwd_lan`, `wr_bypass`, `wr_tun_ok`, `wr_block` | `sync` | the tunnels' zone (masquerading), the LAN's way into it, its way straight out, and the kill switch's two rules ahead of everything |
 | uci `firewall.wr_devnet_ssh`, `wr_devnet_ping` | `sync` | ssh and ping from the device networks through a tunnel |
 | uci `firewall.wr_pucknet_ok`, `network.wr_pucknet` | `sync` | pucknet: the LAN into it with the kill switch on, and its addresses (`10.102.0.0/16`) off the tunnels (priority 2580) |
-| pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, its hook, cron line and fw4 includes | `sync`, `pucknet` | the link between the boxes, the box's (tunnel-puck's `pucknet` makes the same): [its README](../../pucknet/README.md#on-the-box) lists each; `undo` leaves it while tunnel-puck is on the box |
+| pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, `/etc/init.d/pucknet` (the minute check), its hook and fw4 includes | `sync`, `pucknet` | the link between the boxes, the box's (tunnel-puck's `pucknet` makes the same): [its README](../../pucknet/README.md#on-the-box) lists each; `undo` leaves it while tunnel-puck is on the box |
 | `/etc/wrt/` | `sync`, `use`, `killswitch` | the tunnels' configs (mode 600) and descriptions, the one in use, the kill switch as chosen |
 | `/usr/local/sbin/wrt`, `/etc/init.d/wrt-tunnel`, `/etc/init.d/wrt-killswitch`, `/etc/hotplug.d/iface/91-wrt` | `sync` | the helper, the Startup services, and the hook that brings the tunnel in use back when an uplink comes up |
 | LuCI's WireGuard Routing page (view, menu entry, ACL) | `sync` | where LuCI is installed |
@@ -384,7 +389,8 @@ for now, another WireGuard interface that takes the default route
 | uci `wireless.owrt_ap_*`, `/etc/owrt/aps-was` | `ap sync`, `ap use` | the box's access points, and how the router's own of the same name were (on/off) |
 | uci `network.owrt_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
 | `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port` | `sync` (tunnel-puck's `link` too) | the box's port helper and its Startup switch; `undo` leaves them while the port is moved, or the other tool is there |
-| uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
+| uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink (metric 1000, behind Wi-Fi; 10 at priority high), and the port it took from the LAN bridge |
+| `/etc/owrt/port-priority` | `port priority high` | the port's priority as an uplink: there, `high`; gone, `low` |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the router's LAN address, only when asked; `undo` leaves it |
 | uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<name>`), each time; `undo` leaves it |

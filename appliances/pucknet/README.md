@@ -31,6 +31,40 @@ Reaching a box isn't logging in: LuCI still asks for the root password, and SSH 
 your key. If this computer runs a full tunnel in the WireGuard app, `10.102.x` goes into
 that tunnel, not to the box: turn it off (or exclude private addresses) first.
 
+### Reaching the Boxes from This Computer
+
+When this computer's only network is one of your boxes (its LAN or Wi-Fi), there's nothing
+to do: `10.102.x` follows its default route to the box, and pucknet takes it from there.
+
+When its internet comes from somewhere else (a hotel's Wi-Fi, with a cable to the box),
+`10.102.x` follows the internet instead, and needs a route through the box.
+`bin/pucknet-route` adds it:
+
+```sh
+bin/pucknet-route                    # pick the link, then for now or kept
+bin/pucknet-route add mcnugget keep  # the same without the list (a box's name, or a device: en8)
+bin/pucknet-route status             # where 10.102.0.0/16 goes now, and what's kept
+bin/pucknet-route remove             # take it away again
+```
+
+It lists this computer's links that have a router, and names the ones that are your
+boxes (by `router.conf`'s `SSH` and `puck.conf`'s `SSH_LAN`) and the one that's the internet:
+
+```
+Through which link does 10.102.0.0/16 go?
+  1) Wi-Fi (en0)   router 172.20.0.1   internet now
+  2) USB 10/100/1000 LAN (en8)   router 192.168.100.1   mcnugget (your box)
+```
+
+- **For now:** a route until this computer restarts (`route add`).
+- **Kept:** macOS's own route for that network service (`networksetup
+  -setadditionalroutes`), back whenever that adapter is up, after a restart or a replug. The
+  service's other routes stay (macOS sets them as one list, so it adds to them). On Linux,
+  for now only: keep it in the network's own settings.
+
+It shows each command before it runs it through `sudo`, which asks for your password. It
+never changes a box.
+
 ## Setting It Up
 
 There's nothing to do beyond the usual: `wrt-ctl <router> sync` sets it up on a router,
@@ -39,7 +73,9 @@ either. Run each box once; after that, a new box is known to the others already 
 holds 8 spare slots' keys), so they need no sync to reach it.
 
 Then cable one box's WAN into another's LAN (on a one-port box, `port wan` first: see
-[the router's README](../routers/openwrt/README.md)). When the cabled box's uplink comes
+[the router's README](../routers/openwrt/README.md)). The cable comes behind the box's Wi-Fi
+(`port priority low`, the default), so the box keeps its own internet and the cable is only
+the way through to the other box; `port priority high` makes the other box its internet. When the cabled box's uplink comes
 up, it tries the other boxes through its new gateway, and the one there answers.
 
 ## The Switches
@@ -63,7 +99,8 @@ handshake packets per box, then nothing. The port every box listens on (52100) n
 answers a packet without a key, so it looks closed to anyone scanning.
 
 A box that did join lets go when its uplink goes down, or after three minutes without a
-handshake (a check every minute), so nothing is sent towards a box that's gone.
+handshake (a check every minute, by a quiet service that logs nothing each time), so
+nothing is sent towards a box that's gone.
 
 ## The Secret
 
@@ -85,16 +122,16 @@ cuts it off once the others are run. Undoing a tool on a box keeps its slot.
 
 | What | Where |
 |---|---|
-| the helper (join, let go, the minute check, status) | `/usr/local/sbin/pucknet` (this folder's `pucknet`) |
+| the helper (join, let go, the minute check and its loop, status) | `/usr/local/sbin/pucknet` (this folder's `pucknet`) |
 | its key, the PresharedKey (mode 600), the peers | `/etc/pucknet/` |
 | OpenWrt: the interface and its peers, the unreachable route for the rest of `10.102.0.0/16` | uci `network.pucknet`, `pucknet_<slot>`, `pucknet_none` |
 | OpenWrt: its zone (input accepted, masqueraded from the LAN), the LAN's way in, the port | uci `firewall.pn_zone`, `pn_fwd_lan`, `pn_port_wan` (join on), `pn_port_lan` (host on) |
 | OpenWrt: the LAN's map, and nothing else forwarded in | `/usr/share/nftables.d/chain-pre/dstnat/30-pucknet.nft`, `.../forward/30-pucknet.nft` |
-| OpenWrt: the hook, the minute check, the backup list | `/etc/hotplug.d/iface/95-pucknet`, a line in `/etc/crontabs/root`, `/lib/upgrade/keep.d/pucknet` |
+| OpenWrt: the hook, the minute check (procd keeps `pucknet watch` running), the backup list | `/etc/hotplug.d/iface/95-pucknet`, `/etc/init.d/pucknet` (System > Startup), `/lib/upgrade/keep.d/pucknet` |
 | OpenWrt with dropbear bound to one interface | uci `dropbear.pn` (SSH on pucknet too) |
 | a wrt router: the LAN into pucknet with the kill switch on, and pucknet's addresses off the tunnels | uci `firewall.wr_pucknet_ok`, `network.wr_pucknet` (priority 2580) |
 | a Pi: the interface (nothing forwarded to or from it) | `/etc/wireguard/pucknet.conf` (wg-quick) |
-| a Pi: the hook, the minute check | `/etc/NetworkManager/dispatcher.d/91-pucknet`, `pucknet-check.timer` |
+| a Pi: the hook, the minute check (`pucknet watch`) | `/etc/NetworkManager/dispatcher.d/91-pucknet`, `pucknet-watch.service` |
 
 `undo` takes it all away when the box's last tool goes.
 

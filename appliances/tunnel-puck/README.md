@@ -887,8 +887,13 @@ Wi-Fi alone.
   the friend's router, as a Pi is, make the port the uplink:
 
   ```sh
-  bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP, ahead of Wi-Fi (asks first)
+  bin/tpk-ctl port priority high   # the cable ahead of Wi-Fi while it's live (default low: Wi-Fi first)
+  bin/tpk-ctl port wan      # the port becomes the uplink, by DHCP (asks first)
   ```
+
+  `priority high` is for a puck that lives on the friend's cable, with Wi-Fi as its backup.
+  Left at `low`, a puck that also has the friend's Wi-Fi uses the Wi-Fi, and the cable only
+  when the Wi-Fi is gone.
 
   After `port wan`, what's plugged into the port is no longer on the router's LAN,
   so `tpk-ctl` reaches it through the gateway's link: at home, check that
@@ -1153,6 +1158,7 @@ asks):
 | `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH); then notes what it found in the box's `README.md` block |
 | `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: its hostname set to its folder's name, as stored (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; with no uplink yet, `wifi.conf`'s first network joined; WireGuard, Travelmate and curl, then the network restarts once if netifd hasn't WireGuard yet) |
 | `port [wan\|lan]` | the ethernet ports: which they are; on OpenWrt, one port: the uplink or the LAN (`wan` asks first); two ports: the wan port the uplink or a second LAN port ([4.1](#41-network-connectivity-computer)) |
+| `port priority [high\|low]` | OpenWrt, one port: as the uplink, behind Wi-Fi (`low`, the default: a backup, and the way to chain boxes with [pucknet](../pucknet/README.md)) or ahead of it while its cable is live (`high`). The box's, the same as wrt-ctl's ([its README](../routers/openwrt/README.md)) |
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |
 | `gateway [list]` | the gateways the puck serves, from their settings files: routing, state (`serving`, `partly`, `disabled`, or `-` before `link`), server, link subnet, the puck's interfaces, jumps (`status` checks them live) |
 | `gateway remove <gateway>` | with `wgt`, the device configs on the puck's jumps there and the jumps; its link on both ends; then its settings file (asks first) |
@@ -1247,7 +1253,7 @@ the gateway through a pipe.
 | `/etc/systemd/system/wg-quick@.service.d/tunnel-puck-retry.conf` | `tpk` or `wgt` | `link` | `wg-quick` keeps retrying at boot |
 | `/etc/NetworkManager/dispatcher.d/90-tunnel-puck` | `tpk` or `wgt` | `link` | moves the exit rules when the network changes |
 | `/etc/unbound/unbound.conf.d/tunnel-puck.conf`, `tunnel-puck-<n>.conf` | `tpk` | `exit` | the DNS resolver for puck-exit clients, and each link's address for it |
-| `/etc/wireguard/pucknet.conf`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, `/etc/NetworkManager/dispatcher.d/91-pucknet`, `pucknet-check.timer` | either | `pucknet`, `all` | [pucknet](../pucknet/README.md), the link between the boxes: this puck's address only (a Pi has no LAN of its own), nothing forwarded |
+| `/etc/wireguard/pucknet.conf`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, `/etc/NetworkManager/dispatcher.d/91-pucknet`, `pucknet-watch.service` | either | `pucknet`, `all` | [pucknet](../pucknet/README.md), the link between the boxes: this puck's address only (a Pi has no LAN of its own), nothing forwarded |
 | `/etc/wireguard/wgpke_<gateway>.*`, `wgpka_<gateway>.*`, `wgpkl_<gateway>.*` | `wgt` | `exit` | the reverse tunnel(s) one gateway reaches in through (wgt's jump): config, keys and exit rules |
 | `/etc/wireguard/jump-for-gateway<n>*.conf` | `wgt` | `exit`, briefly | the jump file for the gateway, deleted once wgt has it |
 | `RuntimeWatchdogSec=15` in `/etc/systemd/system.conf` | `tpk` or `wgt` | `init` | the hardware watchdog |
@@ -1268,13 +1274,14 @@ the gateway through a pipe.
 | `/usr/local/sbin/owrt-port` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, and puts an uplink network in the router's wan zone; `undo` leaves it while the port is moved, or wrt is there |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
-| pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, its hook, cron line and fw4 includes | `pucknet`, `all` (wrt-ctl's `sync` too) | the link between the boxes, the box's: [its README](../pucknet/README.md#on-the-box) lists each; `undo` leaves it while wrt is on the box |
+| pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, `/etc/init.d/pucknet` (the minute check), its hook and fw4 includes | `pucknet`, `all` (wrt-ctl's `sync` too) | the link between the boxes, the box's: [its README](../pucknet/README.md#on-the-box) lists each; `undo` leaves it while wrt is on the box |
 | `/etc/tunnel-puck/dns` | `dns`; the page's button | Puck DNS: `off`, the jumps' devices' DNS goes out as asked; none (or `on`), the puck answers it (a port 53 redirect in each internet jump's rules, `d_<interface>` in `inet tunnel_puck`). `undo` takes it away |
 | `/usr/local/sbin/tunnel-puck-gateway`, `/etc/tunnel-puck/off/<gateway>` | `link`, `exit`; the page's buttons | one gateway's link, or only its clients (its jumps), switched off and kept off through reboots; the service, the hotplug hook, `link`, `exit` and `mode` leave those down. `gateway remove` drops its file, `undo` all of it |
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*` (the box's: wrt writes the same) | `wifi add`, `wifi sync`, `init` (with no uplink yet) | Travelmate's list of uplinks, and a station for a network the router has none for (with its password) |
 | uci `network.owrt_wwan` | `wifi add`, `wifi sync` | Travelmate's uplink network, only on a router without one of its own (`wifi remove all` takes it away) |
 | `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi add`, `wifi sync` | how the router's own stations and Travelmate entries were, for `wifi remove all` (a `wifi edit` sync deletes them, with those entries) |
-| uci `network.owrt_wan`, `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink, and the port it took from the LAN bridge |
+| uci `network.owrt_wan`, `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink (behind Wi-Fi; ahead at priority high), and the port it took from the LAN bridge |
+| `/etc/owrt/port-priority` | `port priority high` | the port's priority as an uplink: there, `high`; gone, `low` |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |
 | uci `network.lan.ipaddr` (`netmask` dropped) | `lan <address>/<bits>` | the box's LAN address, only when asked; `undo` leaves it |
 | uci `system.@system[0].hostname` | `init` | the box's hostname: its folder's name (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; `undo` leaves it |
