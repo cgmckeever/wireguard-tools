@@ -1,0 +1,18 @@
+# check-via-pucknet
+$ wrt-ctl r1 check
+--- exit 0
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+==> router: root@10.102.0.4, via pucknet (root@r1.lan didn't answer)
+==> nothing on the router clashes with wrt
+--- calls
+probe root@r1.lan (-n -o BatchMode=yes -o ConnectTimeout=8) -> 255
+probe root@10.102.0.4 (-n -o BatchMode=yes -o ConnectTimeout=8 -o HostKeyAlias=pucknet-r1 -o StrictHostKeyChecking=accept-new) -> 0
+ssh root@10.102.0.4 (-o HostKeyAlias=pucknet-r1 -o StrictHostKeyChecking=accept-new)
+  on root@10.102.0.4: router.sh check  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+ssh root@10.102.0.4 (-o HostKeyAlias=pucknet-r1 -o StrictHostKeyChecking=accept-new)
+  on root@10.102.0.4: date +%s
+ssh root@10.102.0.4 (-o HostKeyAlias=pucknet-r1 -o StrictHostKeyChecking=accept-new)
+  on root@10.102.0.4: sh -s
+--- files

@@ -79,6 +79,11 @@ def _cloudflare(b):
     (b.tmp / "cf-token").write_text("cf-secret-token\n")
 
 
+def _pucknet_slot(b):
+    (b.store / "fleet" / "pucknet.json").write_text(
+        '{"secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "psk": 1, "slots": {"home": {"slot": 3}}}\n')
+
+
 def _wifi(text):
     def setup(b):
         b.put("home/wifi.conf", text)
@@ -258,6 +263,8 @@ SCENARIOS = {
     "unreachable": (["home", "test"], {}, "", _both(_probe("pi@home.local", 255), _probe("pi@10.99.0.6", 255))),
     "via-cloudflare": (["home", "test"], {}, "", _both(_cloudflare, _probe("pi@home.local", 255),
                                                        _probe("pi@10.99.0.6", 255))),
+    "via-pucknet": (["home", "test"], {}, "", _both(_cloudflare, _pucknet_slot, _probe("pi@home.local", 255),
+                                                    _probe("pi@10.99.0.6", 255))),
     "all": (["home.boba", "all"], YES, "", _wifi("Bespin::correct-horse\n")),
     "undo": (["home", "undo"], YES, "", None),
     "undo-one": (["home.boba", "undo"], YES, "", None),

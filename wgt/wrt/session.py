@@ -48,6 +48,8 @@ class Wrt:
         self.name = ""
         self.conf = ""
         self.ssh = ""
+        self.ssh_opts: List[str] = []                 # pucknet's, when that's the way in
+        self.reached = False
         self.extra: Dict[str, str] = dict.fromkeys(SENT, "")
 
     def load(self, name: str) -> None:
@@ -118,8 +120,28 @@ class Wrt:
 
     # --- reaching it ---
 
+    def probe(self, *args: str) -> bool:
+        return subprocess.run(["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", *args, "true"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+    def reach(self) -> None:
+        """Once per run, for a router with a pucknet slot: SSH (router.conf's), else its
+        pucknet address (this computer on a box it's cabled to), its key under its own alias."""
+        if self.reached or self.dry:
+            return
+        self.reached = True
+        addr = pucknet.reach_address(self.name)
+        if not addr or self.probe(self.ssh):
+            return
+        user = self.ssh.split("@", 1)[0] + "@" if "@" in self.ssh else ""
+        opts = ["-o", f"HostKeyAlias={pucknet.ssh_alias(self.name)}", "-o", "StrictHostKeyChecking=accept-new"]
+        if self.probe(*opts, user + addr):
+            log(f"router: {user + addr}, via pucknet ({self.ssh} didn't answer)")
+            self.ssh, self.ssh_opts = user + addr, opts
+
     def ssh_argv(self, *flags: str) -> List[str]:
-        return ["ssh", *flags, self.ssh]
+        self.reach()
+        return ["ssh", *flags, *self.ssh_opts, self.ssh]
 
     def to(self, remote: str, input_text: Optional[str] = None, capture: bool = False) -> subprocess.CompletedProcess:
         sys.stdout.flush()

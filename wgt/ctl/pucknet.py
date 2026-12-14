@@ -194,6 +194,19 @@ def lan_map(slot: int) -> str:
     return f"10.102.{slot}.0/24"
 
 
+def ssh_alias(name: str) -> str:
+    """ssh's name for <name>'s host key over pucknet (HostKeyAlias): either tool's."""
+    return f"pucknet-{name}"
+
+
+def reach_address(name: str) -> str:
+    """<name>'s pucknet address, for either tool to try when its usual way doesn't answer:
+    "" without a live slot."""
+    fleet = load()
+    slot = fleet.slots.get(name) if fleet else None
+    return address(slot.slot) if slot and not slot.revoked else ""
+
+
 def peers(fleet: Fleet, name: str) -> List[Peer]:
     """What <name>'s box holds: a peer per live slot but its own, and the next SPARE slots
     not given yet (a box that takes one is reached with no sync here). A slot whose box has

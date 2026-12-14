@@ -52,6 +52,15 @@ def _router_conf(extra):
     return setup
 
 
+def _pucknet(rc):
+    """r1 has pucknet slot 4; its SSH answers (rc 0) or not (255)."""
+    def setup(b):
+        (b.store / "fleet" / "pucknet.json").write_text(
+            '{"secret": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "psk": 1, "slots": {"r1": {"slot": 4}}}\n')
+        b.replies["probe"]["root@r1.lan"] = rc
+    return setup
+
+
 def _both(*fns):
     def setup(b):
         for f in fns:
@@ -105,6 +114,8 @@ SCENARIOS = {
     "config-only-router": (["config"], {}, "", None),
     "no-such-router": (["r9", "config"], {}, "", None),
     "check": (["r1", "check"], {}, "", _reply("script", "router.sh check", "PASS  OpenWrt 25.12\n")),
+    "check-via-pucknet": (["r1", "check"], {}, "", _pucknet(255)),
+    "check-ssh-first": (["r1", "check"], {}, "", _pucknet(0)),
     "check-clash": (["r1", "check"], {}, "", _reply("script", "router.sh check", "CLASH x\n", 1)),
     "init": (["r1", "init"], {}, "", None),
     "init-wifi": (["r1", "init"], {}, "", _wifi("Bespin::correct-horse\n")),

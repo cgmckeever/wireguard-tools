@@ -12,6 +12,7 @@ import subprocess
 import sys
 from typing import List, Optional, Tuple
 
+from ..ctl import pucknet
 from ..ctl import remote as ctl_remote
 from ..ctl.applctl import step_failed, with_lib
 from ..errors import WgtError
@@ -59,13 +60,26 @@ class Reach(Session):
         subnet). It's taken on first use, and link forgets it (WireGuard authenticates the link)."""
         return os.path.join(os.environ.get("HOME", ""), ".config", "tunnel-puck", "known_hosts")
 
-    def link_opts(self, hop: str) -> List[str]:
+    def alias_opts(self, alias: str) -> List[str]:
         # Its folder 0700 and the file 0600, whatever the umask: the keys of every puck reached.
         private_dir(os.path.dirname(self.known_hosts))
         if os.path.exists(self.known_hosts):
             os.chmod(self.known_hosts, 0o600)
-        return ["-o", f"HostKeyAlias=tunnel-puck-{self.puck_name}", "-o", f"UserKnownHostsFile={self.known_hosts}",
-                "-o", "StrictHostKeyChecking=accept-new", "-J", hop]
+        return ["-o", f"HostKeyAlias={alias}", "-o", f"UserKnownHostsFile={self.known_hosts}",
+                "-o", "StrictHostKeyChecking=accept-new"]
+
+    def link_opts(self, hop: str) -> List[str]:
+        return [*self.alias_opts(f"tunnel-puck-{self.puck_name}"), "-J", hop]
+
+    def pucknet_opts(self) -> List[str]:
+        """Over pucknet (this computer on a box cabled to the puck): its key kept under its
+        own alias, as a link's is, since the address is the slot's, not the box's."""
+        return self.alias_opts(pucknet.ssh_alias(self.puck_name))
+
+    def pucknet_target(self) -> str:
+        """The puck's pucknet address, when it has a live slot; "" when not."""
+        addr = pucknet.reach_address(self.puck_name)
+        return self.link_target(addr) if addr else ""
 
     def forget_link_key(self) -> None:
         subprocess.run(["ssh-keygen", "-R", f"tunnel-puck-{self.puck_name}", "-f", self.known_hosts],
@@ -87,6 +101,8 @@ class Reach(Session):
             return self.link_opts(self.puck_hop)
         if self.puck_route == "cloudflare":
             return self.cf_opts()
+        if self.puck_route == "pucknet":
+            return self.pucknet_opts()
         return []
 
     def puck_argv(self, *ssh_flags: str) -> List[str]:
@@ -106,7 +122,7 @@ class Reach(Session):
 
     def pick_puck(self, skip: str = "") -> None:
         """How to reach the puck, the first way that answers: SSH_LAN, each gateway's link
-        (not <skip>'s: the one being taken down), then Cloudflare. Once per run."""
+        (not <skip>'s: the one being taken down), pucknet, then Cloudflare. Once per run."""
         if self.puck:
             return
         self.require("SSH_LAN")
@@ -127,6 +143,9 @@ class Reach(Session):
                     self.puck, self.puck_route, self.puck_hop = target, "link", via
                     self.puck_gateway, self.puck_via = gw, f"the link to {gw}, through {via}"
                     break
+            pn = "" if self.puck else self.pucknet_target()
+            if pn and self.probe([*self.pucknet_opts(), pn]):
+                self.puck, self.puck_route, self.puck_via = pn, "pucknet", "pucknet (a box it's cabled to)"
             if not self.puck and door:
                 self.puck, self.puck_route = door, "cloudflare"
                 self.puck_via = "SSH_CLOUDFLARE: Cloudflare, the emergency door (SSH_LAN and the links didn't answer)"
