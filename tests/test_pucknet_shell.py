@@ -17,9 +17,12 @@ HELPER = REPO / "appliances" / "pucknet" / "pucknet"
 NOW = 1_800_000_000
 
 FAKE = r'''
-import json, os, sys
+import fcntl, json, os, sys
 root = os.environ["PN_ROOT"]
 st = os.path.join(root, "pn.json")
+# The helper's pings run beside its sleep: one at a time here, or one's save loses another's.
+lock = open(os.path.join(root, "pn.lock"), "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
 s = json.load(open(st))
 me, a = sys.argv[1], sys.argv[2:]
 with open(os.path.join(root, "pn.log"), "a") as log:

@@ -80,6 +80,7 @@ join() {
         for k in $want; do wg set "$IF" peer "$k" endpoint "$at:$PUCKNET_PORT"; done
         for k in $want; do ping -c 1 -W 1 "$(address_of "$k")" >/dev/null 2>&1 & done
         sleep "$WAIT"
+        wait                        # the pings (-W 1: long done), so none outlives the join
         left=""
         for k in $want; do
             h=$(handshake "$k")
