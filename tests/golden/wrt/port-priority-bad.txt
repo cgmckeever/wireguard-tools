@@ -1,0 +1,9 @@
+# port-priority-bad
+$ wrt-ctl r1 port priority middle
+--- exit 1
+--- stdout
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+wrt-ctl: wrt-ctl port priority [high|low]
+--- calls
+--- files

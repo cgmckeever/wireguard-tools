@@ -68,6 +68,8 @@ Settings
                                     box); no word: which it is
   {PROG} <router> port [lan|wan]      the ethernet port: the LAN or the uplink (wan on a one-port
                                     box asks first); no word: which it is
+  {PROG} <router> port priority [high|low]   one port: as the uplink, behind Wi-Fi (low, the
+                                    default: a backup, and the way to chain boxes) or ahead of it
   {PROG} <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
 
 pucknet, the link to your other boxes when one is cabled into another (sync sets it up)

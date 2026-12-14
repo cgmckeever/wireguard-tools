@@ -2,7 +2,7 @@
 $ wrt-ctl r1 port
 --- exit 0
 --- stdout
-r1: the ethernet port is the router's LAN
+r1: the ethernet port is the router's LAN (as the uplink, priority low, Wi-Fi first)
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls

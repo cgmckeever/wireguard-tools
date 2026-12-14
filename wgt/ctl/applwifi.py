@@ -514,15 +514,19 @@ def cmd_port(box: Box, args: List[str]) -> bool:
     or a second LAN port). Moving a one-port box's port to the uplink asks first (TPK_YES=1
     or WRT_YES=1: yes): a session over that cable ends. True when that's what it did."""
     where = args[0] if args else ""
+    if where == "priority":
+        return port_priority(box, args[1:])
     if len(args) > 1 or where not in ("", "wan", "lan"):
-        die(f"{prog()} port [wan|lan]")
+        die(f"{prog()} port [wan|lan | priority [high|low]]")
     moves = not box.dry and box.box_takes_over()     # OpenWrt; a Pi puck's step says why it can't
     said = box.box_step("port", capture=True)[1] if (moves or not where) else ""
     role, wanport = result("PORT", said), result("WANPORT", said)
+    prio = PRIORITY_SAID.get(result("PRIORITY", said), "")
+    as_uplink = f" (as the uplink, priority {prio})" if prio else ""
     if not where:
         out(f"{box.box_name()}: " + {
-            "wan": "the ethernet port is the uplink",
-            "lan": f"the ethernet port is the {box.box_kind()}'s LAN",
+            "wan": "the ethernet port is the uplink" + (f", priority {prio}" if prio else ""),
+            "lan": f"the ethernet port is the {box.box_kind()}'s LAN{as_uplink}",
             "wanport": f"two ports: the wan port ({wanport}) is the uplink, the other the LAN",
             "wanlan": f"two ports, both LAN: the wan port ({wanport}) is a LAN port (the uplink is Wi-Fi only)",
         }.get(role, "the ethernet port: unknown"))
@@ -536,6 +540,24 @@ def cmd_port(box: Box, args: List[str]) -> bool:
         die("stopped; the port is as it was")
     box.must(box.box_step("port", where)[0])
     return moves and one_port and where == "wan"
+
+
+PRIORITY_SAID = {"low": "low, Wi-Fi first", "high": "high, ahead of Wi-Fi"}
+
+
+def port_priority(box: Box, args: List[str]) -> bool:
+    """A one-port box's port as an uplink against Wi-Fi (owrt-port priority): low, the
+    default, behind Wi-Fi (a backup, and the way to chain boxes with pucknet); high, ahead
+    of it while its cable is live. Kept on the box; no word: which it is."""
+    if len(args) > 1 or (args and args[0] not in ("high", "low")):
+        die(f"{prog()} port priority [high|low]")
+    if not args:
+        said = box.box_step("port", "priority", capture=True)[1]
+        prio = PRIORITY_SAID.get(result("PRIORITY", said), "unknown")
+        out(f"{box.box_name()}: the ethernet port's priority as the uplink: {prio}")
+        return False
+    box.must(box.box_step("port", "priority", args[0])[0])
+    return False
 
 
 def lan_address(text: str) -> ipaddress.IPv4Interface:

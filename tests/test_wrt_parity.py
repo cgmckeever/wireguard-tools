@@ -157,7 +157,11 @@ SCENARIOS = {
     "https-on": (["r1", "https", "on"], {}, "", None),
     "https-bad": (["r1", "https", "on", "now"], {}, "", None),
     # The box's port (applwifi.cmd_port, tpk-ctl's too): shown, moved (one port: asked first), refused.
-    "port": (["r1", "port"], {}, "", _reply("script", "router.sh port", "PORT=lan\n")),
+    "port": (["r1", "port"], {}, "", _reply("script", "router.sh port", "PORT=lan\nPRIORITY=low\n")),
+    "port-uplink-high": (["r1", "port"], {}, "", _reply("script", "router.sh port", "PORT=wan\nPRIORITY=high\n")),
+    "port-priority": (["r1", "port", "priority"], {}, "", _reply("script", "router.sh port", "PRIORITY=low\n")),
+    "port-priority-high": (["r1", "port", "priority", "high"], {}, "", None),
+    "port-priority-bad": (["r1", "port", "priority", "middle"], {}, "", None),
     "port-two": (["r1", "port"], {}, "", _reply("script", "router.sh port", "PORT=wanport\nWANPORT=eth1\n")),
     "port-wan": (["r1", "port", "wan"], YES, "", _reply("script", "router.sh port", "PORT=lan\n")),
     "port-wan-no-tty": (["r1", "port", "wan"], {}, "", _reply("script", "router.sh port", "PORT=lan\n")),

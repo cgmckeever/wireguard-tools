@@ -230,7 +230,7 @@ target_jump_dns() {
 
 # --- the ethernet port: the router's LAN, or the uplink (Phase 4): the box's, openwrt-lib.sh's ---
 
-target_port() { owrt_port ${1:+"$1"}; }
+target_port() { owrt_port "$@"; }
 target_box_lan() { owrt_lan "${1:-}"; }
 target_pucknet() { owrt_pucknet; }           # openwrt-lib.sh's, the same as wrt-ctl's
 

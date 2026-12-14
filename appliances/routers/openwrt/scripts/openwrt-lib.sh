@@ -914,10 +914,11 @@ owrt_keep() {
       for p in "$@"; do echo "$p"; done; } > "$KEEP_DIR/$n"
 }
 
-# owrt_port [wan|lan]: none: PORT=wan|lan|wanport|wanlan (and WANPORT=); else move it.
+# owrt_port [wan|lan | priority [high|low]]: none: PORT=wan|lan|wanport|wanlan (and WANPORT=,
+# PRIORITY=); else move it, or set its priority against Wi-Fi (owrt-port says each).
 owrt_port() {
     [ -x "$PORT_HELPER" ] || die "$PORT_HELPER is missing (tpk-ctl link or wrt-ctl sync installs it)"
-    "$PORT_HELPER" ${1:+"$1"}
+    "$PORT_HELPER" "$@"
 }
 
 # owrt_port_service: System > Startup's switch for the port (with the helper, by either tool).

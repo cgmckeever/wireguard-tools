@@ -4,6 +4,6 @@ $ wrt-ctl r1 port up
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
-wrt-ctl: wrt-ctl port [wan|lan]
+wrt-ctl: wrt-ctl port [wan|lan | priority [high|low]]
 --- calls
 --- files

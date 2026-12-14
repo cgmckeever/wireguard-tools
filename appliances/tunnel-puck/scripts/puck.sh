@@ -93,7 +93,7 @@ main() {
         https-show) target_https show ;;
         https-on) target_https on ;;
         https-off) target_https off ;;
-        port) target_port "${1:-}" ;;
+        port) target_port "$@" ;;
         box-lan) target_box_lan "${1:-}" ;;
         pucknet) target_pucknet ;;        # pucknet, the link between the boxes (PUCKNET_*), its helper placed
         check) target_check ;;

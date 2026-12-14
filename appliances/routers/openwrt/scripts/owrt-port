@@ -1,16 +1,21 @@
 #!/bin/sh
-# owrt-port [wan|lan] | zone <network>: an OpenWrt box's ethernet port, and its uplinks'
-# firewall zone. The box's, not a tool's (as its Wi-Fi is): installed as
+# owrt-port [wan|lan] | priority [high|low] | zone <network>: an OpenWrt box's ethernet
+# port, and its uplinks' firewall zone. The box's, not a tool's (as its Wi-Fi is): installed as
 # /usr/local/sbin/owrt-port by tpk-ctl (link) and wrt-ctl (sync), the same file; run by
 # openwrt-lib.sh's owrt_port (tpk-ctl port, wrt-ctl port), LuCI's Tunnel Puck and
 # WireGuard Routing pages, and System > Startup: owrt-port's Start makes the port the
 # uplink, Stop puts it back in the LAN.
-#   (none)    a one-port router: PORT=wan or PORT=lan. A two-port one (its own wan port):
-#             PORT=wanport (the wan port is the uplink, as shipped) or PORT=wanlan (it's a
-#             second LAN port), and WANPORT=<device>
+#   (none)    a one-port router: PORT=wan or PORT=lan, and PRIORITY=low|high. A two-port one
+#             (its own wan port): PORT=wanport (the wan port is the uplink, as shipped) or
+#             PORT=wanlan (it's a second LAN port), and WANPORT=<device>
 #   wan       a two-port router: the wan port back to the uplink, as it was. A one-port
 #             router: take the port out of the LAN bridge (br-lan; its ports noted in SAVED) to be
-#             the box's uplink owrt_wan: DHCP, in the wan zone, metric 100 (ahead of Wi-Fi's 600)
+#             the box's uplink owrt_wan: DHCP, in the wan zone, at its priority's metric. Run
+#             again, it puts that metric back
+#   priority [high|low]  a one-port router's port as an uplink against Wi-Fi: low (the
+#             default) behind every Wi-Fi uplink, so the cable is a backup and the way to
+#             chain boxes (pucknet); high ahead of them while its cable is live. Kept in
+#             PRIO_SAVED, so it holds whenever the port is the uplink; no word: PRIORITY=
 #   lan       a two-port router: the wan port into the LAN bridge (the uplink is then Wi-Fi
 #             only; wan and wan6 noted in WAN_SAVED, then off). A one-port router: the
 #             bridge back as it was
@@ -19,6 +24,11 @@
 set -e
 SAVED=/etc/owrt/port-lan
 WAN_SAVED=/etc/owrt/wan-port      # a two-port router's wan port in the LAN: "<bridge> <device> <wan's disabled> <wan6's>"
+PRIO_SAVED=/etc/owrt/port-priority   # high, or low (none: low)
+# The metrics: low behind any Wi-Fi uplink (none set counts as 0, Travelmate's own 100, the
+# tools' 600), high ahead of them. Never equal to one: a tie leaves one default route, and
+# none once that uplink goes.
+METRIC_LOW=1000 METRIC_HIGH=10
 say() { echo "owrt-port: $*" >&2; logger -t owrt-port "$*" 2>/dev/null || true; }
 
 # zone <network>: <network> in the router's wan zone, where every uplink is (as Travelmate
@@ -63,6 +73,21 @@ wan_in_lan() {
     uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$d" && echo "$b $d"
     return 0
 }
+priority() { [ "$(cat "$PRIO_SAVED" 2>/dev/null)" = high ] && echo high || echo low; }
+metric() { [ "$(priority)" = high ] && echo "$METRIC_HIGH" || echo "$METRIC_LOW"; }
+
+# wifi_too_high: each other uplink network (in the wan zone, not the port's) the port at
+# high can't be ahead of (its metric none or at most METRIC_HIGH), as "<network>(<metric>)".
+wifi_too_high() {
+    z=$(wan_zone); [ -n "$z" ] || return 0
+    for n in $(uci -q get "firewall.$z.network"); do
+        case "$n" in owrt_wan|wan|wan6|*6) continue ;; esac
+        uci -q get "network.$n" >/dev/null || continue
+        m=$(uci -q get "network.$n.metric" || echo 0)
+        [ "$m" -gt "$METRIC_HIGH" ] 2>/dev/null || printf '%s(%s) ' "$n" "$m"
+    done
+}
+
 uplink_dev() { ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}' | head -n 1; }
 # wan_live <device>: the wan port carries the uplink now (by its device, or wan's own
 # device on top of it: pppoe-wan, a VLAN).
@@ -78,12 +103,19 @@ wan_live() {
 
 case "${1:-}" in
     '') inlan=$(wan_in_lan)
-        if [ -f "$SAVED" ]; then echo "PORT=wan"
+        if [ -f "$SAVED" ]; then echo "PORT=wan"; echo "PRIORITY=$(priority)"
         elif [ -n "$inlan" ]; then echo "PORT=wanlan"; echo "WANPORT=${inlan#* }"
         elif w=$(wan_port) && [ -n "$w" ]; then echo "PORT=wanport"; echo "WANPORT=$w"
-        else echo "PORT=lan"; fi ;;
+        else echo "PORT=lan"; echo "PRIORITY=$(priority)"; fi ;;
     wan)
-        if [ -f "$SAVED" ]; then say "the port is the uplink already"; exit 0; fi
+        if [ -f "$SAVED" ]; then
+            m=$(metric)
+            [ "$(uci -q get network.owrt_wan.metric)" != "$m" ] || { say "the port is the uplink already"; exit 0; }
+            uci set "network.owrt_wan.metric=$m"   # a port set up before priorities (100) tied Travelmate's Wi-Fi
+            apply
+            say "the port is the uplink already; its priority ($(priority)) is back on its route"
+            exit 0
+        fi
         inlan=$(wan_in_lan)
         if [ -n "$inlan" ]; then
             b=${inlan%% *} d=${inlan#* }
@@ -117,10 +149,29 @@ case "${1:-}" in
         uci set network.owrt_wan=interface
         uci set network.owrt_wan.proto=dhcp
         uci set "network.owrt_wan.device=$1"
-        uci set network.owrt_wan.metric=100
+        uci set "network.owrt_wan.metric=$(metric)"
         zone owrt_wan
         apply
-        say "the port ($1) is the uplink now, by DHCP; Stop (or port lan) puts it back in the LAN" ;;
+        if [ "$(priority)" = high ]; then say "the port ($1) is the uplink now, by DHCP, ahead of Wi-Fi (priority high); Stop (or port lan) puts it back in the LAN"
+        else say "the port ($1) is the uplink now, by DHCP, behind Wi-Fi (priority low: a backup, and the way to chain boxes); Stop (or port lan) puts it back in the LAN"; fi ;;
+    priority)
+        case "${2:-}" in
+            '') echo "PRIORITY=$(priority)"; exit 0 ;;
+            high|low) ;;
+            *) echo "usage: $0 priority [high|low]" >&2; exit 2 ;;
+        esac
+        [ -z "$(wan_port)$(wan_in_lan)" ] || { say "a two-port router's wan port keeps the router's own priority (network wan's metric)"; exit 1; }
+        mkdir -p "${PRIO_SAVED%/*}"
+        if [ "$2" = low ]; then rm -f "$PRIO_SAVED"; else echo high > "$PRIO_SAVED"; fi
+        if [ "$2" = high ] && t=$(wifi_too_high) && [ -n "$t" ]; then
+            say "WARN: the port can't be ahead of ${t% }: give it a metric over $METRIC_HIGH (uci set network.<it>.metric=600)"
+        fi
+        if [ -f "$SAVED" ] && [ "$(uci -q get network.owrt_wan.metric)" != "$(metric)" ]; then
+            uci set "network.owrt_wan.metric=$(metric)"
+            apply
+        fi
+        if [ "$2" = high ]; then say "priority high: the port, as the uplink, comes ahead of Wi-Fi while its cable is live"
+        else say "priority low: Wi-Fi comes first; the port, as the uplink, is a backup and the way to chain boxes"; fi ;;
     lan)
         w=$(wan_port)
         if [ ! -f "$SAVED" ] && [ -n "$w" ]; then
@@ -138,7 +189,7 @@ case "${1:-}" in
         fi
         if [ ! -f "$SAVED" ]; then say "the port is the LAN's already"; exit 0; fi
         read -r b ports < "$SAVED"
-        # Its route comes first (metric 100, Wi-Fi's 600): while its cable is live, Wi-Fi up or not, it's the uplink.
+        # Carrying the uplink now (priority high, or no Wi-Fi up): moving it would cut it.
         ! wan_live "$ports" || { say "the port ($ports) is the uplink right now: unplug its cable (with a Wi-Fi uplink to go to: wifi add), then this again"; exit 1; }
         for p in $ports; do               # back as a list entry, as the router had it
             uci -q get "network.$b.ports" | tr ' ' '\n' | grep -qx "$p" || uci add_list "network.$b.ports=$p"
@@ -152,5 +203,5 @@ case "${1:-}" in
         apply
         say "the port ($ports) is in the LAN again" ;;
     zone) [ -n "${2:-}" ] || exit 2; zone "$2" ;;
-    *) echo "usage: $0 [wan|lan] | zone <network>" >&2; exit 2 ;;
+    *) echo "usage: $0 [wan|lan] | priority [high|low] | zone <network>" >&2; exit 2 ;;
 esac

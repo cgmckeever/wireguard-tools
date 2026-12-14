@@ -1,0 +1,11 @@
+# port-priority
+$ wrt-ctl r1 port priority
+--- exit 0
+--- stdout
+r1: the ethernet port's priority as the uplink: low, Wi-Fi first
+--- stderr
+==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+--- calls
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh port priority  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128']
+--- files

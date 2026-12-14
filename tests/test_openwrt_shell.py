@@ -805,14 +805,14 @@ def test_the_port_is_the_boxs_moved_by_routers_step_and_kept_by_undo(tmp_path):
     it's set (and its helper), and takes the helper only once the port is back and no other
     tool is on the box."""
     b = port_router(tmp_path)
-    assert b.router("port")[1] == "PORT=lan\n"
+    assert b.router("port")[1] == "PORT=lan\nPRIORITY=low\n"
     rc, _, err = b.router("port", "wan")
     assert rc == 0, err
     assert b.get("network.owrt_wan.device") == "eth0" and b.get("network.owrt_wan.proto") == "dhcp"
     assert "eth0" not in (b.get("network.@device[0].ports") or "")
     assert "owrt_wan" in b.get("firewall.@zone[1].network")
     assert b.file("etc/owrt/port-lan") is not None
-    assert b.router("port")[1] == "PORT=wan\n"
+    assert b.router("port")[1] == "PORT=wan\nPRIORITY=low\n"
     b.install_helper()
     assert "PORT=wan" in b.wrt("status")[1]
     rc, _, err = b.router("undo")
@@ -827,6 +827,58 @@ def test_the_port_is_the_boxs_moved_by_routers_step_and_kept_by_undo(tmp_path):
     (b.root / "usr/local/sbin/tunnel-puck-exit").unlink()
     b.router("undo")
     assert not (b.root / "usr/local/sbin/owrt-port").exists()
+
+
+def test_the_ports_priority_puts_it_behind_or_ahead_of_wifi_and_never_ties(tmp_path):
+    """port priority: low (the default) behind every Wi-Fi uplink (metric 1000: none set is 0,
+    Travelmate's own 100, the tools' 600), high ahead (10). Kept on the box, so it holds when
+    the port becomes the uplink later, and changes the route at once while it is. port wan
+    again puts the priority's metric back on a port set up before (100, which tied
+    Travelmate's Wi-Fi), and changes nothing once it's there."""
+    b = port_router(tmp_path)
+    b.uci("set network.tmate_wwan=interface", "set network.tmate_wwan.metric=100",
+          "add_list firewall.@zone[1].network=tmate_wwan")
+    rc, _, err = b.router("port", "wan")
+    assert rc == 0 and "behind Wi-Fi (priority low" in err, err
+    assert b.get("network.owrt_wan.metric") == "1000"
+    rc, out, _ = b.router("port", "priority")
+    assert out == "PRIORITY=low\n"
+    rc, _, err = b.router("port", "priority", "high")
+    assert rc == 0 and "WARN" not in err, err
+    assert b.get("network.owrt_wan.metric") == "10" and b.file("etc/owrt/port-priority") == "high\n"
+    assert b.router("port")[1] == "PORT=wan\nPRIORITY=high\n"
+    b.uci("set network.owrt_wan.metric=100")
+    rc, _, err = b.router("port", "wan")
+    assert rc == 0 and "priority (high) is back" in err, err
+    assert b.get("network.owrt_wan.metric") == "10"
+    rc, _, err = b.router("port", "wan")
+    assert rc == 0 and "the uplink already" in err and "back" not in err, err
+    rc, _, err = b.router("port", "priority", "low")
+    assert rc == 0 and b.get("network.owrt_wan.metric") == "1000" and b.file("etc/owrt/port-priority") is None
+    assert b.router("port", "priority", "middle")[0] == 2
+
+
+def test_a_high_priority_port_warns_of_a_wifi_uplink_it_cant_be_ahead_of(tmp_path):
+    """A Wi-Fi uplink with no metric (0) or one at most 10 can't be outranked: high says so,
+    and is still kept. Set before the port is the uplink, it's what port wan uses."""
+    b = port_router(tmp_path)
+    b.uci("set network.tmate_wwan=interface", "add_list firewall.@zone[1].network=tmate_wwan")
+    rc, _, err = b.router("port", "priority", "high")
+    assert rc == 0 and "WARN: the port can't be ahead of tmate_wwan(0)" in err, err
+    b.router("port", "wan")
+    assert b.get("network.owrt_wan.metric") == "10"
+
+
+def test_a_two_port_routers_wan_port_keeps_the_routers_own_priority(tmp_path):
+    """Its own wan network, the router's: priority is a one-port box's, and refused here
+    (shown with the wan port as a LAN port: the harness can't fake /sys for one in place)."""
+    b = port_router(tmp_path)
+    b.uci("set network.wan=interface", "set network.wan.device=eth1")
+    b.write("etc/owrt/wan-port", "br-lan eth1 - -\n")          # its wan port a LAN port (port lan)
+    rc, _, err = b.router("port", "priority", "high")
+    assert rc == 1 and "keeps the router's own priority" in err, err
+    assert b.file("etc/owrt/port-priority") is None
+    assert b.router("port")[1] == "PORT=wanlan\nWANPORT=eth1\n"
 
 
 def test_the_one_port_isnt_put_back_in_the_lan_while_its_the_uplink(tmp_path):

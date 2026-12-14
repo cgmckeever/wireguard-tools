@@ -24,7 +24,8 @@
 #   ap-list | ap-sync | ap-use   the access points the box broadcasts (AP_LIST, AP_SSID)
 #   https-show | https-on | https-off   the web page's HTTPS (uhttpd.main, the router's own: only when asked,
 #                         or as router.conf's HTTPS says at init and settings)
-#   port [wan|lan]        the box's ethernet port: which it is (PORT=, WANPORT=), or move it (owrt-port)
+#   port [wan|lan | priority [high|low]]   the box's ethernet port: which it is (PORT=,
+#                         WANPORT=, PRIORITY=), move it, or its priority against Wi-Fi (owrt-port)
 #   box-lan [<address/bits>]   the box's LAN address: LAN=, or set it (LAN=, WAS=; openwrt-lib.sh's owrt_lan)
 #   undo                  every wrt tunnel, zone, forwarding, rule and service (and what an
 #                         older wrt switched off of the router's, as it was); the box's
@@ -455,7 +456,7 @@ main() {
         https-show) owrt_https_show ;;
         https-on) owrt_https_on ;;
         https-off) owrt_https_off ;;
-        port) owrt_port "${1:-}" ;;
+        port) owrt_port "$@" ;;
         box-lan) owrt_lan "${1:-}" ;;
         undo) do_undo ;;
         *) die "unknown step '$step' (see the top of router.sh)" ;;

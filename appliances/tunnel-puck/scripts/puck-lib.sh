@@ -27,7 +27,7 @@
 #   target_jump_dns [on|off]     Puck DNS, the jumps' devices' DNS answered by the puck: DNS=, or set it (OpenWrt; a Pi says it can't)
 #   target_https <show|on|off>   the web page's HTTPS (OpenWrt; a Pi says it has none)
 #   target_check                 what's here and what would clash (reads only)
-#   target_port [wan|lan]        the ethernet port: PORT=wan|lan, or move it (OpenWrt; Phase 4)
+#   target_port [wan|lan|priority [high|low]]  the ethernet port: PORT=, move it, or its priority (OpenWrt)
 #   target_box_lan [<addr/bits>] the box's own LAN address: LAN=, or set it (OpenWrt)
 #   target_pucknet               pucknet, the link between the boxes, from PUCKNET_* (its helper placed)
 #   target_test_cloudflared      PASS/FAIL/INFO for the emergency door

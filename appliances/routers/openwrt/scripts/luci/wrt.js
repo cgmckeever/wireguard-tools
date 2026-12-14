@@ -110,7 +110,8 @@ return view.extend({
 		var portRow = !s.PORT ? '' : row(wanport || wanlan ? _('Ethernet ports') : _('Ethernet port'),
 			wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
 				: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
-				: uplink ? _('the uplink') : _('the router\'s LAN'),
+				: uplink ? _('the uplink') + (s.PRIORITY == 'high' ? _(', priority high: ahead of Wi-Fi')
+					: s.PRIORITY ? _(', priority low: Wi-Fi first') : '') : _('the router\'s LAN'),
 			(wanport || wanlan) ? E('button', {
 				'class': 'btn cbi-button',
 				'click': function() {

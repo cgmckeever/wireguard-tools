@@ -52,6 +52,8 @@ The puck
                                         no word: which it is
   tpk-ctl <puck> port [lan|wan]         OpenWrt: the ethernet port, the LAN or the uplink; no word:
                                         which it is
+  tpk-ctl <puck> port priority [high|low]   one port: as the uplink, behind Wi-Fi (low, the
+                                        default: a backup, and the way to chain boxes) or ahead of it
   tpk-ctl <puck> lan [<address>/<bits>] OpenWrt: its own LAN address, or change it (asks first)
   tpk-ctl <puck> pucknet                pucknet, the link to your other boxes when one is cabled into
                                         another: set it up or bring it up to date (all runs it)

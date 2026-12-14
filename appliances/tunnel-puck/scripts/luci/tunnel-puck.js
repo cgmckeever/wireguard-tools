@@ -189,6 +189,11 @@ function row(label, value, actions) {
 // The Wi-Fi uplink as Travelmate reports it (TRM_SSID, TRM_STATE: openwrt-lib.sh's
 // owrt_wifi_state). Kept in step by hand with the other OpenWrt page's (wrt.js,
 // tunnel-puck.js) and wrt-ctl status (wgt/wrt/status.py).
+// The one port's priority as an uplink (owrt-port's PRIORITY): low, the default, behind Wi-Fi.
+function portPriority(s) {
+	return s.PRIORITY == 'high' ? _(', priority high: ahead of Wi-Fi') : s.PRIORITY ? _(', priority low: Wi-Fi first') : '';
+}
+
 function wifiUplink(s) {
 	if (!s.TRM_STATE) return _('no status from Travelmate');
 	return s.TRM_SSID ? '%s (%s)'.format(s.TRM_SSID, s.TRM_STATE) : s.TRM_STATE;
@@ -259,7 +264,7 @@ return view.extend({
 					row(wanport || wanlan ? _('Ethernet ports') : _('Ethernet port'),
 						wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
 						: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
-						: uplink ? _('the uplink') : _('the router\'s LAN'), port),
+						: uplink ? _('the uplink') + portPriority(s) : _('the router\'s LAN'), port),
 					row(_('Puck DNS'), E('span', {}, dnsOn
 						? [ E('strong', {}, _('On')), _(': devices use the tunnel puck\'s DNS (this network\'s), which works where outside DNS is blocked') ]
 						: [ E('strong', {}, _('Off')), _(': devices use their own DNS, which some networks block') ]), dns),
