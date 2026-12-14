@@ -2,7 +2,7 @@
 $ wrt-ctl r1 port
 --- exit 0
 --- stdout
-r1: the ethernet port is the uplink, priority high, ahead of Wi-Fi
+r1: the ethernet port is an uplink, ahead of Wi-Fi (priority high)
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
 --- calls

@@ -456,3 +456,25 @@ def watch(draw, title: str, args: List[str]) -> None:
         signal.signal(signal.SIGTERM, was_term or signal.SIG_DFL)
         sys.stdout.flush()
         os.write(1, b"\033[?1049l")
+
+
+# The uplink, as status and the OpenWrt pages say it (luci/wrt.js, luci/tunnel-puck.js:
+# uplinkWords, kept in step by hand): which kind it is, then the device, so phy0-sta0
+# reads as Wi-Fi.
+WIFI_DEVICE = re.compile(r"^(phy[0-9]+-sta[0-9]+|wlan[0-9]+|wlp)")
+
+
+def uplink_words(dev: str, port: str = "") -> str:
+    if not dev:
+        return "none"
+    if WIFI_DEVICE.match(dev):
+        return f"Wi-Fi ({dev})"
+    if dev.startswith(("eth", "en")) or port in ("wan", "wanport"):
+        return f"the ethernet port ({dev})"
+    return dev
+
+
+# The one ethernet port set as an uplink (owrt-port's PRIORITY), as port, status and the
+# pages say it (portRole there): set as one is not the same as in use, which uplink_words says.
+PORT_AS_UPLINK = {"low": "an uplink, behind Wi-Fi (priority low): used when Wi-Fi isn't connected",
+                  "high": "an uplink, ahead of Wi-Fi (priority high)"}

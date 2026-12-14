@@ -21,6 +21,7 @@ from . import home
 from .applctl import (
     OFF_MARK,
     OPEN_FLAG,
+    PORT_AS_UPLINK,
     ask_yes,
     die,
     have_tty,
@@ -523,9 +524,10 @@ def cmd_port(box: Box, args: List[str]) -> bool:
     role, wanport = result("PORT", said), result("WANPORT", said)
     prio = PRIORITY_SAID.get(result("PRIORITY", said), "")
     as_uplink = f" (as the uplink, priority {prio})" if prio else ""
+    set_as = PORT_AS_UPLINK.get(result("PRIORITY", said), "the uplink")
     if not where:
         out(f"{box.box_name()}: " + {
-            "wan": "the ethernet port is the uplink" + (f", priority {prio}" if prio else ""),
+            "wan": f"the ethernet port is {set_as}",
             "lan": f"the ethernet port is the {box.box_kind()}'s LAN{as_uplink}",
             "wanport": f"two ports: the wan port ({wanport}) is the uplink, the other the LAN",
             "wanlan": f"two ports, both LAN: the wan port ({wanport}) is a LAN port (the uplink is Wi-Fi only)",

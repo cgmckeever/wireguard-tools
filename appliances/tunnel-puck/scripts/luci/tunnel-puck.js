@@ -188,9 +188,20 @@ function row(label, value, actions) {
 	]);
 }
 
-// The one port's priority as an uplink (owrt-port's PRIORITY): low, the default, behind Wi-Fi.
-function portPriority(s) {
-	return s.PRIORITY == 'high' ? _(', priority high: ahead of Wi-Fi') : s.PRIORITY ? _(', priority low: Wi-Fi first') : '';
+// The uplink as status says it (wgt/ctl/applctl.py uplink_words, the source of truth; the
+// other OpenWrt page's is kept in step by hand): which kind, then the device.
+function uplinkWords(s) {
+	if (!s.UPLINK) return _('none');
+	if (/^(phy[0-9]+-sta[0-9]+|wlan[0-9]+|wlp)/.test(s.UPLINK)) return _('Wi-Fi (%s)').format(s.UPLINK);
+	if (/^(eth|en)/.test(s.UPLINK) || s.PORT == 'wan' || s.PORT == 'wanport') return _('the ethernet port (%s)').format(s.UPLINK);
+	return s.UPLINK;
+}
+
+// The one port set as an uplink (owrt-port's PRIORITY; applctl.py PORT_AS_UPLINK): set as
+// one isn't in use, which uplinkWords says.
+function portRole(s) {
+	return s.PRIORITY == 'high' ? _('an uplink, ahead of Wi-Fi (priority high)')
+		: s.PRIORITY ? _('an uplink, behind Wi-Fi (priority low): used when Wi-Fi isn\'t connected') : _('the uplink');
 }
 
 // pucknet: which boxes this one is linked with, and which way (PUCKNET_SLOT=, then a
@@ -294,11 +305,11 @@ return view.extend({
 					row(wanport || wanlan ? _('Ethernet ports') : _('Ethernet port'),
 						wanport ? _('one LAN port, and the wan port (%s) for a wired uplink').format(s.WANPORT)
 						: wanlan ? _('both LAN (the wan port, %s, too): the uplink is Wi-Fi only').format(s.WANPORT)
-						: uplink ? _('the uplink') + portPriority(s) : _('the router\'s LAN'), port),
+						: uplink ? portRole(s) : _('the router\'s LAN'), port),
 					row(_('Puck DNS'), E('span', {}, dnsOn
 						? [ E('strong', {}, _('On')), _(': devices use the tunnel puck\'s DNS (this network\'s), which works where outside DNS is blocked') ]
 						: [ E('strong', {}, _('Off')), _(': devices use their own DNS, which some networks block') ]), dns),
-					row(_('Uplink now'), s.UPLINK || _('none')),
+					row(_('Uplink now'), uplinkWords(s)),
 					s.UPLINK_DHCP ? row(_('Uplink\'s DHCP server'), uplinkDhcp(s)) : '',
 					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : '',
 					s.PUCKNET_SLOT ? row(_('pucknet'), pucknetWords(s)) : ''

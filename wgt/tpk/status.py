@@ -13,6 +13,7 @@ import time
 from typing import List
 
 from ..ctl import pucknet
+from ..ctl.applctl import uplink_words
 from .core import Stop, ago, die, lan_as, out, size
 from .gateway_cmds import STATE_WORDS, GatewayCmds
 
@@ -89,8 +90,8 @@ class Status(GatewayCmds):
 
         out(f"{self.puck_name}: via {self.puck_via}")
         lan, own_lan, wifi = get("LAN"), get("OWN_LAN"), get("WIFI")
-        out(f"  uplink {get('UPLINK')}{f' (LAN {lan})' if lan else ''}, public IP {get('IP')}, saved Wi-Fi: "
-            f"{wifi or 'none'}")
+        out(f"  uplink {uplink_words(get('UPLINK'))}{f' (LAN {lan})' if lan else ''}, public IP {get('IP')}, "
+            f"saved Wi-Fi: {wifi or 'none'}")
         if get("DNS") in ("on", "off"):     # Puck DNS (tunnel-puck-exit dns; a Pi's is off)
             out(f"  Puck DNS: {get('DNS')}" + (": devices use the puck's DNS" if get("DNS") == "on"
                                                 else ": devices use their own DNS (an OpenWrt puck: tpk-ctl dns on)"))

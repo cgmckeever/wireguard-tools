@@ -8,6 +8,7 @@ from ..ctl import pucknet
 from ..ctl.applctl import (
     ago,
     size,
+    uplink_words,
 )
 
 
@@ -59,7 +60,7 @@ def status_text(text: str) -> str:
     if ks == "on" and rows and not any(state.strip("'") == "up" for _, state, _, _ in rows):
         ks = "on, and no tunnel up: the LAN has no internet until one starts"   # as the page says
     out_lines.append(f"in use: {keys.get('ACTIVE', 'none')} (*)   kill switch: {ks}   "
-                     f"uplink: {keys.get('UPLINK') or 'none'}")
+                     f"uplink: {uplink_words(keys.get('UPLINK', ''), keys.get('PORT', ''))}")
     up = [(name, age) for name, state, age, _ in rows if state.strip("'") == "up"]
     out_lines.append("tunnel up: " + (", ".join(f"{n} ({paths.get(n, '')}, handshake {ago(a)})" if paths.get(n)
                                                  else f"{n} (handshake {ago(a)})" for n, a in up) or "none"))
