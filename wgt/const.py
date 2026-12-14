@@ -68,6 +68,9 @@ PRE_NUMBER_COMMIT = "7fa975b"
 # the links, and the LAN jumps' maps (the LAN a puck is on; a puck's own LAN). A server's
 # own subnet stays clear of them.
 TPK_NETS = ("10.98.0.0/16", "10.99.0.0/24", "10.100.0.0/16", "10.101.0.0/16")
+# pucknet, the dormant link between the boxes (NETWORKS.md): 10.102.0.<slot> a box, 10.102.<slot>.0/24 its
+# LAN, mapped. A server's subnet and a box's LAN stay clear of it: a device behind a box reaches it.
+PUCKNET_NET = "10.102.0.0/16"
 DEVICE_CTL_FIRST, DEVICE_CTL_LAST = 2, 127          # handed out by wgt-ctl, counting up
 DEVICE_DIRECT_FIRST, DEVICE_DIRECT_LAST = 128, 254  # handed out by `wgt client add`, counting down
 DEVICE_ACTIVE = 180          # seconds since a handshake for a config to count as in use

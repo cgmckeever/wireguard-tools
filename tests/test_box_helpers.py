@@ -148,7 +148,7 @@ def test_the_puck_lan_map_is_the_links_or_the_one_you_pick(n, given, got):
 
 
 @pytest.mark.parametrize("given", ["192.168.101.5/24", "192.168.1.0/25", "8.8.8.0/24", "10.100.3.0/24", "10.101.7.0/24",
-                                   "10.98.0.0/24", "10.99.0.0/24", "10.9.8.0/24", "172.32.0.0/24",
+                                   "10.98.0.0/24", "10.99.0.0/24", "10.9.8.0/24", "10.102.5.0/24", "172.32.0.0/24",
                                    "192.169.1.0/24", "10..1.0/24", "10.300.1.0/24", "a.b.c.0/24", "10.1.0/24"])
 def test_a_puck_lan_map_that_isnt_a_private_24_clear_of_the_tools_ranges_is_refused(given):
     r = sh(f'PUCK_NAME=home TPK_LINK=10.99.0.8/30 GATEWAY_NAME=boba JUMP_PUCKLAN_MAP="{given}"; link_ids', *LINK)

@@ -16,7 +16,7 @@ import os
 import re
 from typing import Callable, Dict, List, Optional, Protocol, Tuple
 
-from ..const import DEVICE_NETS, TPK_NETS
+from ..const import DEVICE_NETS, PUCKNET_NET, TPK_NETS
 from . import home
 from .applctl import (
     OFF_MARK,
@@ -541,7 +541,7 @@ def cmd_port(box: Box, args: List[str]) -> bool:
 def lan_address(text: str) -> ipaddress.IPv4Interface:
     """A box's new LAN address, <address>/<bits>: private IPv4, a /16 to /30, the box's own
     address (not the network's or its broadcast), clear of the tools' ranges (NETWORKS.md:
-    the devices' and tunnel-puck's) and of every puck's own-LAN map, which devices reach
+    the devices', tunnel-puck's and pucknet's) and of every puck's own-LAN map, which devices reach
     through a tunnel and so mustn't have as their own LAN. The box checks its uplink's."""
     try:
         a = ipaddress.ip_interface(text)
@@ -551,6 +551,7 @@ def lan_address(text: str) -> ipaddress.IPv4Interface:
             or not 16 <= a.network.prefixlen <= 30 or a.ip in (a.network.network_address, a.network.broadcast_address)):
         die(f"lan wants the box's address and its network's size, a private one like 192.168.100.1/24 (got: {text})")
     taken = [("the servers' device networks", DEVICE_NETS)] + [("tunnel-puck's", n) for n in TPK_NETS]
+    taken.append(("pucknet's (the link between the boxes)", PUCKNET_NET))
     for puck in home.with_role("puck"):
         gws = os.path.join(home.puck_dir(puck), "gateways")
         for n in sorted(os.listdir(gws)) if os.path.isdir(gws) else []:

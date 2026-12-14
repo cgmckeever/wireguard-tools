@@ -161,6 +161,7 @@ SCENARIOS = {
     "lan-no-tty": (["r1", "lan", "192.168.100.1/24"], {}, "", None),
     "lan-bad": (["r1", "lan", "192.168.100.1"], {}, "", None),
     "lan-tools-range": (["r1", "lan", "10.101.3.1/24"], YES, "", None),
+    "lan-pucknet-range": (["r1", "lan", "10.102.3.1/24"], YES, "", None),
     # The box's own settings (router.conf; defaults when left out), sent with every step, set by settings and init.
     "settings": (["r1", "settings"], {}, "", None),
     "settings-set": (["r1", "settings"], {}, "", _router_conf('HTTPS="on"\nWG_WATCHDOG="off"\nLOG_KB="off"\n')),

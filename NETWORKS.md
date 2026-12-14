@@ -16,6 +16,8 @@ aren't the tools': they're listed only where something maps onto them.
 | `10.99.0.0/24`, a /30 per link | tunnel-puck's links, puck to gateway | the gateway (`wgpk_<puck>`) and the puck (`wgpk_<gateway>`) | tunnel-puck (`TPK_LINK`) |
 | `10.100.n.0/24` | a puck's LAN, as clients reach it through its LAN jumps | routed on the gateway, mapped on the puck onto its LAN | tunnel-puck (`ids.sh`: `LAN_MAP`) |
 | `10.101.n.0/24` (or `JUMP_PUCKLAN_MAP`) | a puck's own LAN (an OpenWrt puck that's a router), as clients reach it through its puck-LAN jump | routed on the gateway, mapped on the puck onto its own LAN | tunnel-puck (`ids.sh`: `PUCK_MAP`) |
+| `10.102.0.<slot>/32` | pucknet: a box's own address on the dormant link between the boxes | every managed box (`pucknet`) | wrt-ctl/tpk-ctl (`PUCKNET_NET`; the slot from `fleet/pucknet.json`) |
+| `10.102.<slot>.0/24` | pucknet: a box's LAN as the other boxes reach it (the /24 holding the box's own address; none for a Pi puck) | mapped on that box onto its LAN | wrt-ctl/tpk-ctl |
 | `172.16.0.2/32` (and an IPv6 /128) | a WARP interface's own address | each `warp` and `wx-<code>` | Cloudflare |
 | a jump provider's addresses (Proton's `10.2.0.2/32`, ...) | a jump tunnel's own address | each `px-<code>` | the provider (its config) |
 
@@ -86,16 +88,27 @@ and its rules are routing, not addresses. The router's LAN is its own. On a rout
 that's a puck too, tunnel-puck's rule at priority `2590` (to `10.98.0.0/16`) sends
 replies to its jumps back over them, ahead of wrt's.
 
+## pucknet (between the boxes)
+
+Every managed box (an OpenWrt router or puck, a Pi puck) has a slot, 1 to 254, given by
+the tools counting up and never given twice (`fleet/pucknet.json`). Cable one box's WAN
+into another's LAN, and they reach each other over `pucknet`:
+
+- **`10.102.0.<slot>`** is the box itself (SSH, LuCI).
+- **`10.102.<slot>.x`** is a device on its LAN, mapped one to one onto the /24 of its LAN
+  that holds the box's own address (`192.168.1.50` on slot 3's LAN is `10.102.3.50`). A
+  Pi puck has no LAN of its own, so no map.
+
 ## Keeping Them Apart
 
 - wgt refuses a `WG_SUBNET` that overlaps `10.9.0.0/16` (every server's device network), tunnel-puck's ranges
-  (`10.98.0.0/16`, `10.99.0.0/24`, `10.100.0.0/16`, `10.101.0.0/16`: `TPK_NETS`), a jump's routes, or
-  a route the host already has.
+  (`10.98.0.0/16`, `10.99.0.0/24`, `10.100.0.0/16`, `10.101.0.0/16`: `TPK_NETS`), pucknet's
+  `10.102.0.0/16` (`PUCKNET_NET`), a jump's routes, or a route the host already has.
 - `tpk-ctl`/`wrt-ctl lan` refuses a box LAN that overlaps the devices' networks (`10.9.0.0/16`),
-  tunnel-puck's ranges, a puck's `JUMP_PUCKLAN_MAP`, or the box's uplink network.
+  tunnel-puck's ranges, pucknet's, a puck's `JUMP_PUCKLAN_MAP`, or the box's uplink network.
 - `wgt jump routes` refuses routes that overlap the server's own subnet or the
   devices' networks (`10.9.0.0/16`).
-- tunnel-puck refuses a `JUMP_PUCKLAN_MAP` anywhere in the ranges above, or outside the
-  private ranges.
+- tunnel-puck refuses a `JUMP_PUCKLAN_MAP` anywhere in the ranges above (pucknet's included), or
+  outside the private ranges.
 - A new range goes here first, and in the code that owns it (wgt's `const.py`,
   tunnel-puck's `ids.sh`), with a check that keeps it clear of the others.

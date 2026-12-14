@@ -19,6 +19,7 @@ from .const import (
     NO_NUMBER,
     OLD_NUMBER,
     OLD_SERVER,
+    PUCKNET_NET,
     SERVER_FIRST,
     SERVER_LAST,
     SERVER_NUMBER_KEY,
@@ -204,6 +205,9 @@ class Config:
                            f"(did you mean {net.int2ip(self.net_int)}/{self.pfx}?)")
         if ipaddress.ip_network(subnet).overlaps(ipaddress.ip_network(DEVICE_NETS)):
             raise WgtError(f"subnet {subnet} overlaps {DEVICE_NETS}, the servers' device networks")
+        if ipaddress.ip_network(subnet).overlaps(ipaddress.ip_network(PUCKNET_NET)):
+            raise WgtError(f"subnet {subnet} overlaps {PUCKNET_NET}, pucknet's (the link between the boxes, "
+                           "NETWORKS.md)")
         self.server_ip = net.int2ip(self.net_int + 1)
         self.first_host = self.net_int + 2
         self.last_host = self.net_int + (1 << (32 - self.pfx)) - 2

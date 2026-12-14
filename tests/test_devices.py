@@ -77,6 +77,14 @@ def test_subnet_overlapping_any_device_network_refused(subnet):
         cfg.finalize(kernel_ipv6=False)
 
 
+@pytest.mark.parametrize("subnet", ["10.102.0.0/24", "10.102.7.0/24", "10.102.0.0/16", "10.102.200.0/30"])
+def test_subnet_overlapping_pucknet_refused(subnet):
+    """A device behind a box reaches the other boxes at 10.102.x: a server's subnet can't be there too."""
+    cfg = resolve({"WG_SUBNET": subnet}, {}, {}, paths=Paths(wg_dir="/nonexistent"))
+    with pytest.raises(WgtError, match="overlaps 10.102.0.0/16, pucknet's"):
+        cfg.finalize(kernel_ipv6=False)
+
+
 def test_subnet_with_leading_zeros_is_a_plain_refusal():
     cfg = resolve({"WG_SUBNET": "010.1.1.0/24"}, {}, {}, paths=Paths(wg_dir="/nonexistent"))
     with pytest.raises(WgtError, match="not a network address"):
