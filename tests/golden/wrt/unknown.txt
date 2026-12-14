@@ -46,6 +46,13 @@ Settings
                                     box asks first); no word: which it is
   wrt-ctl <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
 
+pucknet, the link to your other boxes when one is cabled into another (sync sets it up)
+  wrt-ctl <router> pucknet             bring it up to date on the router
+  wrt-ctl <router> pucknet join|host on|off   join through its uplink / let boxes cabled into its
+                                    LAN join it
+  wrt-ctl <router> pucknet revoke      retire its slot for good (a lost router)
+  wrt-ctl <router> pucknet psk new     a new fleet PresharedKey (secret new: every key new)
+
 Maintenance
   wrt-ctl <router> check               reads only: what's there, and what would clash
   wrt-ctl <router> log                 fetch its log into fleet/appliances/<router>/log/

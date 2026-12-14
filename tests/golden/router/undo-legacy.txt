@@ -3,13 +3,13 @@ network.lan=interface
 network.lan.device='br-lan'
 network.wan=interface
 --- firewall
-firewall.@rule[0]=rule
-firewall.@rule[0].name='Allow-Ping'
 firewall.@zone[0]=zone
 firewall.@zone[0].name='lan'
 firewall.@zone[1]=zone
 firewall.@zone[1].name='wan'
 firewall.@zone[1].network='wan'
+firewall.@rule[0]=rule
+firewall.@rule[0].name='Allow-Ping'
 firewall.@forwarding[0]=forwarding
 firewall.@forwarding[0].src='lan'
 firewall.@forwarding[0].dest='wan'

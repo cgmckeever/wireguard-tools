@@ -86,6 +86,7 @@ class WrtCmds(Wrt):
         self.extra["TUNNEL_BATCH"] = rules.tunnel_batch(sent, self.scripts)
         self.must(self.run("sync")[0])
         self.extra["TUNNELS"] = self.extra["UCI_BATCH"] = self.extra["TUNNEL_BATCH"] = ""
+        self.pucknet_run()               # the link between the boxes (wrt's two rules came with the batch)
 
     def cmd_log(self, args: List[str]) -> None:
         """log [fetch]: the box's log (the one kept on flash, else memory's) into

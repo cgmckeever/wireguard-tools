@@ -48,7 +48,10 @@ def test_it_applies_on_a_fresh_box_and_again_the_same(tmp_path):
     once = applied(b)
     assert applied(b) == once
     rules = [x.split("=")[0] for x in b.show("firewall").splitlines() if x.endswith("=rule")]
-    assert rules[:2] == ["firewall.wr_tun_ok", "firewall.wr_block"]
+    assert rules[:3] == ["firewall.wr_pucknet_ok", "firewall.wr_tun_ok", "firewall.wr_block"]
+    # pucknet ahead of wrt's table, below its DNS rule: off the tunnels, kill switch or not
+    assert b.get("network.wr_pucknet.dest") == "10.102.0.0/16" and b.get("network.wr_pucknet.lookup") == "main"
+    assert int(b.get("network.wr_pucknet.priority")) < int(b.get("network.wr_dns.priority"))
 
 
 def test_it_applies_over_an_older_wrts_and_leaves_wrts_rules_whole(tmp_path):

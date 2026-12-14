@@ -21,7 +21,7 @@ from ..errors import WgtError
 
 PROG = "wrt-ctl"
 COMMANDS = ["new", "config", "check", "init", "settings", "log", "sync", "add", "remove", "use", "killswitch", "status",
-            "wifi", "ap", "port", "lan", "https", "ssh", "reboot", "undo"]
+            "wifi", "ap", "port", "lan", "https", "pucknet", "ssh", "reboot", "undo"]
 AS_ROOT = 'if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S'
 HELPER = "/usr/local/sbin/wrt"
 PORT_HELPER = "/usr/local/sbin/owrt-port"      # the box's (scripts/owrt-port), tpk-ctl places the same

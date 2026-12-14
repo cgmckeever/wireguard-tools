@@ -173,6 +173,8 @@ class Bench:
 
     def normal(self, text: str) -> str:
         text = text.replace(str(self.tmp), "<T>").replace(os.path.realpath(self.tmp), "<T>")
+        # pucknet's keys come from a secret made at random on the first run: masked where sent.
+        text = re.sub(r"^.*PUCKNET_.*$", lambda m: re.sub(r"[A-Za-z0-9+/]{43}=", "<key>", m.group(0)), text, flags=re.M)
         return re.sub(r"\d{8}-\d{6}", "<STAMP>", text)
 
 

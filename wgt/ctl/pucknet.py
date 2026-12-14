@@ -28,7 +28,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .. import store
 from ..errors import WgtError
@@ -268,3 +268,62 @@ def port(repo: str) -> str:
     if not m:
         raise ValueError("the pucknet helper has no PUCKNET_PORT=")
     return m.group(1)
+
+
+# --- the command, the same in both tools: <tool> <box> pucknet [...] ---
+
+USAGE = ("pucknet                      set it up on the box, or bring it up to date (the box's slot, its\n"
+         "                               key and the others')\n"
+         "pucknet join|host on|off     join through the box's uplink / let boxes cabled into its LAN join it\n"
+         "pucknet revoke               retire the box's slot for good (a lost box): the others drop it at\n"
+         "                               their next pucknet run\n"
+         "pucknet psk new              a new fleet PresharedKey (pucknet secret new: every key new): a box\n"
+         "                               not run since can't reach one that was")
+
+
+def command(name: str, args: List[str], prog: str, apply: Callable[[], None], today: str) -> None:
+    """<prog> <name> pucknet <args>: <apply> runs the box's pucknet run (the tool's own)."""
+    from .applctl import ask_yes, die, log
+    sub = args[0] if args else ""
+    if not args:
+        apply()
+        return
+    fleet = load()
+    if fleet is None:
+        die(f"no {NAME} yet: {prog} {name} pucknet makes it, with the box's slot")
+    if sub in SWITCHES and len(args) == 2 and args[1] in ("on", "off"):
+        switch(fleet, name, sub, args[1] == "on")
+        save(fleet)
+        log(f"{name}: pucknet {sub} {args[1]}")
+        apply()
+    elif args == ["revoke"]:
+        s = fleet.slots.get(name)
+        if s is None:
+            die(f"{name} has no pucknet slot in {NAME}")
+        if not s.revoked and not ask_yes(f"Retire {name}'s pucknet slot {s.slot} for good (it's never given again)?"):
+            die("stopped; nothing was changed")
+        revoke(fleet, name, today)
+        save(fleet)
+        log(f"slot {s.slot} retired: each other box drops it at its next pucknet run ({prog} <box> pucknet; "
+            "wrt-ctl <router> sync)")
+    elif args in (["psk", "new"], ["secret", "new"]):
+        what = "every pucknet key and the PresharedKey" if sub == "secret" else "the fleet PresharedKey"
+        if not ask_yes(f"Replace {what}? Each box takes it at its next pucknet run; till then, a box not run "
+                       "since can't reach one that was"):
+            die("stopped; nothing was changed")
+        if sub == "secret":
+            fleet.secret = new_fleet().secret
+        else:
+            fleet.psk += 1
+        save(fleet)
+        log(f"replaced {what}: run each box's pucknet ({prog} <box> pucknet; wrt-ctl <router> sync)")
+    else:
+        die(f"{prog} {name} " + USAGE.replace("\n", f"\n{prog} {name} "))
+
+
+def settings(fleet: Fleet, name: str, repo: str) -> Dict[str, str]:
+    """What a box's pucknet run sends it on stdin, as shell settings (openwrt-lib.sh's
+    owrt_pucknet, puck-debian.sh's pucknet): the keys, the peers file, the port."""
+    files = box_files(fleet, name)
+    return {"PUCKNET_KEY": files["key"].strip(), "PUCKNET_PSK": files["psk"].strip(),
+            "PUCKNET_PEERS": files["peers"], "PUCKNET_PORT": port(repo)}

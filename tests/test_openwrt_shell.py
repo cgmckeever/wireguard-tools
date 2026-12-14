@@ -295,9 +295,9 @@ def test_sync_makes_the_tunnel_and_the_kill_switch_rules_first(tmp_path):
     # The private key went through uci batch's stdin, never a command line.
     assert b.get("network.wg_dengar_wp.private_key").startswith("cHJpdmF0")
     assert not any("private_key" in c and c.startswith("uci set") for c in b.calls())
-    # wr_tun_ok then wr_block, the firewall's first two rules; the kill switch as it was (off).
+    # wr_pucknet_ok, wr_tun_ok then wr_block, the firewall's first three rules; the kill switch as it was (off).
     rules = [s["name"] for s in b.committed("firewall") if s["type"] == "rule"]
-    assert rules[:2] == ["wr_tun_ok", "wr_block"] and "Allow-Ping" not in rules[:2]
+    assert rules[:3] == ["wr_pucknet_ok", "wr_tun_ok", "wr_block"] and "Allow-Ping" not in rules[:3]
     assert b.get("firewall.wr_block.enabled") == "0"
     assert "tunnels: wg_dengar_wp" in err
 

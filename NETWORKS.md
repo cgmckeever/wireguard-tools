@@ -86,7 +86,8 @@ wrt has no ranges of its own. A router's tunnels use the client addresses their
 servers give them (from that server's `WG_SUBNET`, and its `10.9.S.x`); table `2600`
 and its rules are routing, not addresses. The router's LAN is its own. On a router
 that's a puck too, tunnel-puck's rule at priority `2590` (to `10.98.0.0/16`) sends
-replies to its jumps back over them, ahead of wrt's.
+replies to its jumps back over them, ahead of wrt's. wrt's rule at priority `2580` (to
+`10.102.0.0/16`, the main table) keeps pucknet's addresses off the tunnels, ahead of both.
 
 ## pucknet (between the boxes)
 

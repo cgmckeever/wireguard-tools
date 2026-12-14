@@ -14,6 +14,8 @@
 #   sync                  TUNNELS (the device's configs) become the router's wg_* tunnels, in
 #                         zone wr_tun; ones no longer there go; the router's own DNS through
 #                         the tunnel in use; the services and hook
+#   pucknet               pucknet, the link between the boxes (PUCKNET_*: openwrt-lib.sh's
+#                         owrt_pucknet), after sync and with its helper placed
 #   names                 "<tunnel> <key fingerprint> <description>" for each of wrt's
 #                         tunnels (reads only: wrt-ctl keeps their names)
 #   status | use <tunnel>|none | killswitch [on|off]   the installed wrt helper's
@@ -329,7 +331,7 @@ EOF
 # wrt: when an uplink comes up, the tunnel in use comes back if it's down (its endpoint may
 # not have resolved at boot), unless wrt-tunnel is disabled or stopped.
 [ "$ACTION" = ifup ] || exit 0
-case "$INTERFACE" in wg_*|loopback|lan) exit 0 ;; esac
+case "$INTERFACE" in wg_*|loopback|lan|pucknet) exit 0 ;; esac
 /etc/init.d/wrt-tunnel enabled && [ ! -e /var/run/wrt.stopped ] || exit 0
 a=$(cat /etc/wrt/active 2>/dev/null || echo none)
 [ "$a" != none ] || exit 0
@@ -396,16 +398,18 @@ do_undo() {
     uci -q delete network.wr_lan6 || true
     uci -q delete network.wr_dns || true
     uci -q delete network.wr_dns6 || true
+    uci -q delete network.wr_pucknet || true
     uci commit network
     rm -f "${DNS_NFT:?}"
     restore_lan_wan
-    for s in wr_tun_zone wr_fwd_lan wr_bypass wr_block wr_block_up wr_tun_ok wr_devnet_ssh wr_devnet_ping wr_fwd_up_tun; do uci -q delete "firewall.$s" || true; done
+    for s in wr_tun_zone wr_fwd_lan wr_bypass wr_block wr_block_up wr_tun_ok wr_devnet_ssh wr_devnet_ping wr_fwd_up_tun wr_pucknet_ok; do uci -q delete "firewall.$s" || true; done
     uci commit firewall
     /etc/init.d/firewall reload >/dev/null 2>&1
     for x in wrt-tunnel wrt-killswitch; do [ ! -x "/etc/init.d/$x" ] || { "/etc/init.d/$x" disable; rm -f "/etc/init.d/$x"; }; done
     rm -f "${HOTPLUG:?}" "${HELPER:?}" "${KEEP_DIR:?}/wrt" /usr/local/sbin/wrt-status /www/luci-static/resources/view/wrt.js \
           /usr/share/luci/menu.d/luci-app-wrt.json /usr/share/rpcd/acl.d/luci-app-wrt.json
     owrt_port_undo /usr/local/sbin/tunnel-puck-exit    # the box's port: as it's set (its helper too, unless unused)
+    owrt_pucknet_undo /usr/local/sbin/tunnel-puck-exit # pucknet: kept while tunnel-puck is here
     rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache "${DIR:?}/tunnels" "$DIR/active" "$DIR/killswitch"
     [ ! -x /etc/init.d/rpcd ] || /etc/init.d/rpcd reload
     ubus call network reload
@@ -418,6 +422,7 @@ main() {
     umask 077
     [ "$(id -u)" = 0 ] || die "run as root"
     : "${WIFI_SSID:=}" "${WIFI_PSK:=}" "${WIFI_LIST:=}" "${AP_LIST:=}" "${AP_SSID:=}" "${TUNNELS:=}" "${WANT_WIFI:=}"
+    : "${PUCKNET_KEY:=}" "${PUCKNET_PSK:=}" "${PUCKNET_PEERS:=}" "${PUCKNET_PORT:=}"
     : "${UCI_BATCH:=}" "${TUNNEL_BATCH:=}" "${BOX_HTTPS:=}" "${BOX_PROACTIVE:=}" "${BOX_WG_WATCHDOG:=}" "${BOX_LOG_KB:=}" "${WIFI_EXACT:=}"
     FW_CHANGED=0
     step="${1:-}"; [ $# -gt 0 ] && shift
@@ -427,6 +432,7 @@ main() {
         settings) owrt_settings ;;
         log-show) if [ -f "$OWRT_LOG" ]; then cat "$OWRT_LOG.old" "$OWRT_LOG" 2>/dev/null || true; else logread; fi ;;
         sync) do_sync ;;
+        pucknet) owrt_pucknet ;;             # after sync, with the helper placed (wrt-ctl)
         # "<tunnel> <key fingerprint> <description>": the fingerprint is the first 16 hex of
         # the private key's SHA-256 (never the key), how wrt-ctl knows a config it has
         # whatever its name now.

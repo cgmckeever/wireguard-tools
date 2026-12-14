@@ -1207,6 +1207,7 @@ owrt_hostname() {
 # owrt_lan [<address/bits>]: none: LAN=<the lan network's address/bits>. Else set it:
 # LAN=<new> and WAS=<old>; netifd applies it two seconds after this returns, so a session
 # over the LAN ends then, and the LAN's devices need a new DHCP lease. Undo leaves it.
+# shellcheck disable=SC2120    # the tools' steps pass it; pn_map, here, doesn't
 owrt_lan() {
     now=$(uci -q get network.lan.ipaddr || true)
     case "$now" in
@@ -1225,9 +1226,179 @@ owrt_lan() {
     uci set "network.lan.ipaddr=$1"
     uci -q delete network.lan.netmask || true
     uci commit network
+    pn_map "$1"                      # pucknet's map of the LAN follows it (when the box has one)
     # Detached, after this session has said its piece: the reload moves the address under it.
     ( sleep 2; /etc/init.d/network reload ) </dev/null >/dev/null 2>&1 &
     echo "LAN=$1"
     echo "WAS=$now"
     log "the LAN moves from $now to $1 in two seconds"
+}
+
+# --- pucknet: the dormant link between the boxes (NETWORKS.md) ---
+#
+# The box's, not a tool's (as its port is): wrt-ctl sync and tpk-ctl pucknet set it up the
+# same way from what the Mac sends on stdin (PUCKNET_KEY and PUCKNET_PSK, each alone in its
+# file under PN_DIR; PUCKNET_PEERS, the peers file; PUCKNET_PORT), after placing the
+# helper (appliances/pucknet/pucknet) at PN_HELPER, so a box that's both a puck and a
+# router has one. The interface pucknet (10.102.0.<slot>/32, a peer per slot, a route that
+# makes the rest of 10.102.0.0/16 unreachable), its zone pn_zone (input accepted: SSH and
+# LuCI on its address; the LAN's traffic masqueraded into it), the port open on the uplink
+# (join on) and the LAN (host on), the LAN's /24 mapped at 10.102.<slot>.0/24 (fw4's
+# includes: dnat to the LAN, and nothing else forwarded in from pucknet), the hotplug that
+# joins through an uplink and lets go when it's down, and the minute check (cron).
+# wrt's own two rules (ahead of its kill switch and policy routing) are rules.py's.
+PN_DIR=/etc/pucknet
+PN_HELPER=/usr/local/sbin/pucknet
+PN_HOOK=/etc/hotplug.d/iface/95-pucknet
+PN_NFT=/usr/share/nftables.d/chain-pre
+PN_CRON="* * * * * $PN_HELPER check"
+
+# pn_field <n>: the peers file's slot line, field n (2 the slot, 3 map|nomap, 4 join|nojoin,
+# 5 host|nohost).
+pn_field() { awk -v i="$1" '$1 == "slot" {print $i}' "$PN_DIR/peers" 2>/dev/null; }
+
+# pn_map [<address/bits>]: the LAN's /24 holding the box's address (else the lan network's
+# now) at 10.102.<slot>.0/24, for a box that has pucknet and a map; none: nothing.
+pn_map() {
+    [ -f "$PN_DIR/peers" ] && [ "$(pn_field 3)" = map ] || return 0
+    # shellcheck disable=SC2119
+    pm=${1:-$(owrt_lan | sed -n 's/^LAN=//p')}
+    p24=$(printf '%s\n' "$pm" | sed -n 's|^\([0-9]*\.[0-9]*\.[0-9]*\)\.[0-9]*/.*|\1.0/24|p')
+    [ -n "$p24" ] || { log "pucknet: no LAN address to map"; return 0; }
+    printf 'iifname "pucknet" ip daddr 10.102.%s.0/24 dnat ip prefix to %s\n' "$(pn_field 2)" "$p24" \
+        | put 644 "$PN_NFT/dstnat/30-pucknet.nft"
+}
+
+owrt_pucknet() {
+    need PUCKNET_KEY PUCKNET_PSK PUCKNET_PEERS PUCKNET_PORT
+    [ -x "$PN_HELPER" ] || die "$PN_HELPER is missing (the tool places it first)"
+    has_proto wireguard || die "no WireGuard here (init installs it)"
+    mkdir -p "$PN_DIR"; chmod 700 "$PN_DIR"
+    printf '%s\n' "$PUCKNET_KEY" | put 600 "$PN_DIR/key"
+    printf '%s\n' "$PUCKNET_PSK" | put 600 "$PN_DIR/psk"
+    printf '%s' "$PUCKNET_PEERS" | put 600 "$PN_DIR/peers"
+    ps=$(pn_field 2)
+    case "$ps" in ''|*[!0-9]*) die "pucknet: the peers file has no slot line" ;; esac
+    # The interface, set in place: a run that changes nothing leaves the same config, so
+    # netifd doesn't restart it (and drop a box joined now). Its peers and route made afresh,
+    # in the same order each time. One uci batch (keys on its stdin, never a command line).
+    {
+        echo "set network.pucknet=interface"
+        echo "set network.pucknet.proto=wireguard"
+        echo "set network.pucknet.private_key='$PUCKNET_KEY'"
+        echo "set network.pucknet.listen_port='$PUCKNET_PORT'"
+        echo "set network.pucknet.addresses=x"
+        echo "delete network.pucknet.addresses"
+        echo "add_list network.pucknet.addresses='10.102.0.$ps/32'"
+        for pp in $(uci -q show network | sed -n 's/^network\.\([^.=]*\)=wireguard_pucknet$/\1/p') pucknet_none; do
+            echo "set network.$pp=x"; echo "delete network.$pp"
+        done
+        awk -v psk="$PUCKNET_PSK" '$1 == "peer" {
+            s = "network.pucknet_" $2
+            print "set " s "=wireguard_pucknet"
+            print "set " s ".description=\047pucknet: slot " $2 "\047"
+            print "set " s ".public_key=\047" $3 "\047"
+            print "set " s ".preshared_key=\047" psk "\047"
+            print "set " s ".route_allowed_ips=1"
+            n = split($4, ips, ","); for (i = 1; i <= n; i++) print "add_list " s ".allowed_ips=\047" ips[i] "\047"
+        }' "$PN_DIR/peers"
+        echo "set network.pucknet_none=route"
+        echo "set network.pucknet_none.interface=pucknet"
+        echo "set network.pucknet_none.type=unreachable"
+        echo "set network.pucknet_none.target=10.102.0.0/16"
+    } | uci batch >/dev/null
+    uci commit network
+    # Its zone, the LAN into it, and the port where the switches have it.
+    fw_zone pn_zone pucknet ACCEPT
+    uci -q get firewall.pn_zone.network | tr ' ' '\n' | grep -qx pucknet || { uci add_list firewall.pn_zone.network=pucknet; FW_CHANGED=1; }
+    [ "$(uci -q get firewall.pn_zone.masq)" = 1 ] || { uci set firewall.pn_zone.masq=1; FW_CHANGED=1; }
+    fw_forward pn_fwd_lan lan pucknet
+    for pw in wan:4:join lan:5:host; do
+        pz=${pw%%:*} pf=$(printf '%s' "$pw" | cut -d: -f2) pon=${pw##*:}
+        if [ "$(pn_field "$pf")" = "$pon" ]; then
+            [ "$(uci -q get "firewall.pn_port_$pz.dest_port")" = "$PUCKNET_PORT" ] && continue
+            uci set "firewall.pn_port_$pz=rule"
+            uci set "firewall.pn_port_$pz.name=pucknet: boxes join here ($pz)"
+            uci set "firewall.pn_port_$pz.src=$pz"
+            uci set "firewall.pn_port_$pz.proto=udp"
+            uci set "firewall.pn_port_$pz.dest_port=$PUCKNET_PORT"
+            uci set "firewall.pn_port_$pz.target=ACCEPT"
+        else
+            uci -q get "firewall.pn_port_$pz" >/dev/null || continue
+            uci delete "firewall.pn_port_$pz"
+        fi
+        FW_CHANGED=1
+    done
+    # The LAN mapped, and nothing else forwarded in from pucknet (fw4 reads both at reload).
+    if [ "$(pn_field 3)" = map ]; then pn_map; else rm -f "$PN_NFT/dstnat/30-pucknet.nft"; fi
+    printf '%s\n' 'iifname "pucknet" ct status dnat accept' 'iifname "pucknet" ct state new drop' \
+        | put 644 "$PN_NFT/forward/30-pucknet.nft"
+    FW_CHANGED=1
+    # SSH on its address too, when dropbear is bound to one interface (by default it isn't).
+    di=$(uci -q get 'dropbear.@dropbear[0].Interface' || true)
+    if [ -n "$di" ] && [ "$di" != pucknet ] && ! uci -q get dropbear.pn >/dev/null; then
+        uci set dropbear.pn=dropbear
+        uci set dropbear.pn.Interface=pucknet
+        uci set "dropbear.pn.Port=$(uci -q get 'dropbear.@dropbear[0].Port' || echo 22)"
+        uci commit dropbear
+        /etc/init.d/dropbear restart >/dev/null 2>&1 || true
+    fi
+    put 755 "$PN_HOOK" <<'PNHOOK'
+#!/bin/sh
+# pucknet: an uplink (a network in the wan zone) up: join through it; down: let go of the
+# boxes joined through it. Detached: the join waits for answers. (openwrt-lib.sh's owrt_pucknet)
+[ "$INTERFACE" != pucknet ] || exit 0
+case "$ACTION" in ifup|ifdown) ;; *) exit 0 ;; esac
+wz=""
+for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)=zone$/\1/p"); do
+    [ "$(uci -q get "firewall.$z.name")" = wan ] && { wz=$z; break; }
+done
+[ -n "$wz" ] && uci -q get "firewall.$wz.network" | tr ' ' '\n' | grep -qx "$INTERFACE" || exit 0
+if [ "$ACTION" = ifdown ]; then
+    ( /usr/local/sbin/pucknet down "$INTERFACE" ) </dev/null >/dev/null 2>&1 &
+    exit 0
+fi
+st=$(ifstatus "$INTERFACE" 2>/dev/null)
+gw=$(printf '%s' "$st" | jsonfilter -e '@.route[@.target="0.0.0.0"].nexthop' 2>/dev/null | head -n 1)
+ds=$(printf '%s' "$st" | jsonfilter -e '@.data.dhcpserver' 2>/dev/null)
+[ "$ds" != "$gw" ] || ds=""
+[ -n "$gw$ds" ] || exit 0
+# shellcheck disable=SC2086    # an empty one drops out
+( /usr/local/sbin/pucknet join "$INTERFACE" $gw $ds ) </dev/null >/dev/null 2>&1 &
+PNHOOK
+    if ! grep -qxF "$PN_CRON" /etc/crontabs/root 2>/dev/null; then
+        mkdir -p /etc/crontabs; echo "$PN_CRON" >> /etc/crontabs/root
+        /etc/init.d/cron enable; /etc/init.d/cron restart >/dev/null 2>&1 || true
+    fi
+    owrt_keep pucknet "$PN_DIR/" "$PN_HELPER" "$PN_HOOK" "$PN_NFT/dstnat/30-pucknet.nft" \
+        "$PN_NFT/forward/30-pucknet.nft" /etc/crontabs/root
+    fw_commit
+    ifup pucknet >/dev/null 2>&1 || true
+    log "pucknet: slot $ps, 10.102.0.$ps ($(pn_field 4), $(pn_field 5))"
+}
+
+# owrt_pucknet_undo <the other tool's helper>: a tool going. pucknet stays while the other
+# tool is on the box (its helper there); the last one takes it all. The slot stays the box's.
+owrt_pucknet_undo() {
+    if [ -x "$1" ]; then log "kept: pucknet, the other tool's too"; return 0; fi
+    uci -q get network.pucknet >/dev/null || [ -d "$PN_DIR" ] || return 0
+    ifdown pucknet >/dev/null 2>&1 || true
+    for pp in $(uci -q show network | sed -n 's/^network\.\([^.=]*\)=wireguard_pucknet$/\1/p'); do uci delete "network.$pp"; done
+    uci -q delete network.pucknet || true
+    uci -q delete network.pucknet_none || true
+    uci commit network
+    for pw in pn_zone pn_fwd_lan pn_port_wan pn_port_lan; do uci -q delete "firewall.$pw" || true; done
+    uci commit firewall
+    if uci -q get dropbear.pn >/dev/null; then
+        uci delete dropbear.pn; uci commit dropbear; /etc/init.d/dropbear restart >/dev/null 2>&1 || true
+    fi
+    if [ -f /etc/crontabs/root ]; then
+        grep -vxF "$PN_CRON" /etc/crontabs/root > /etc/crontabs/root.new || true
+        mv -f /etc/crontabs/root.new /etc/crontabs/root
+        /etc/init.d/cron restart >/dev/null 2>&1 || true
+    fi
+    rm -rf "${PN_DIR:?}" /var/run/pucknet
+    rm -f "$PN_HELPER" "$PN_HOOK" "$PN_NFT/dstnat/30-pucknet.nft" "$PN_NFT/forward/30-pucknet.nft" "${KEEP_DIR:?}/pucknet"
+    /etc/init.d/firewall reload >/dev/null 2>&1
+    log "pucknet gone (its slot stays this box's: pucknet revoke retires it)"
 }

@@ -4,6 +4,8 @@ $ WRT_YES=1 wrt-ctl r1 remove dengar r1 --allow-empty
 --- stdout
 --- stderr
 ==> router: r1 (<T>/store/fleet/appliances/r1/router/router.conf)
+==> made <T>/store/fleet/pucknet.json: pucknet's secret; back it up, it never leaves this machine
+==> r1 is pucknet slot 1: 10.102.0.1
 --- calls
 wgt-ctl dengar client remove r1 --yes
 ssh root@r1.lan ()
@@ -22,4 +24,8 @@ ssh root@r1.lan ()
   on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c '[ -d /www/luci-static ] || exit 0; rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload'
 ssh root@r1.lan ()
   on root@r1.lan: router.sh sync  [DEVICE='r1' TUNNELS='@@@ wg_dengar dengar on dengar]
+ssh root@r1.lan ()
+  on root@r1.lan: if [ "$(id -u)" = 0 ]; then S=; else S=sudo; fi; $S sh -c 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/pucknet.new && chmod 755 /usr/local/sbin/pucknet.new && mv -f /usr/local/sbin/pucknet.new /usr/local/sbin/pucknet'
+ssh root@r1.lan ()
+  on root@r1.lan: router.sh pucknet  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128' PUCKNET_KEY='<key>' PUCKNET_PSK='<key>' PUCKNET_PEERS='slot 1 map join host PUCKNET_PORT='52100']
 --- files

@@ -13,9 +13,10 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from typing import List, Optional
 
-from ..ctl import applwifi, home
+from ..ctl import applwifi, home, pucknet
 from ..ctl import menu as ctl_menu
 from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, pick_one, private_dir, set_prog, watch
 from ..errors import WgtError
@@ -68,6 +69,13 @@ Settings
   {PROG} <router> port [lan|wan]      the ethernet port: the LAN or the uplink (wan on a one-port
                                     box asks first); no word: which it is
   {PROG} <router> lan [<address>/<bits>]   its LAN address, or change it (asks first)
+
+pucknet, the link to your other boxes when one is cabled into another (sync sets it up)
+  {PROG} <router> pucknet             bring it up to date on the router
+  {PROG} <router> pucknet join|host on|off   join through its uplink / let boxes cabled into its
+                                    LAN join it
+  {PROG} <router> pucknet revoke      retire its slot for good (a lost router)
+  {PROG} <router> pucknet psk new     a new fleet PresharedKey (secret new: every key new)
 
 Maintenance
   {PROG} <router> check               reads only: what's there, and what would clash
@@ -173,6 +181,8 @@ def dispatch(args: List[str], repo: str) -> int:
         applwifi.cmd_port(w, rest)
     elif cmd == "lan":
         applwifi.cmd_lan(w, rest)
+    elif cmd == "pucknet":
+        pucknet.command(w.name, rest, PROG, w.pucknet_run, time.strftime("%Y-%m-%d"))
     elif cmd == "ssh":
         if w.dry:
             log(f"[dry-run] ssh {w.ssh} {' '.join(rest)}")

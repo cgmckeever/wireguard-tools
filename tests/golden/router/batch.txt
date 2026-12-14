@@ -16,8 +16,25 @@ set firewall.wr_tun_ok.src='lan'
 set firewall.wr_tun_ok.dest='wr_tun'
 set firewall.wr_tun_ok.proto='all'
 set firewall.wr_tun_ok.target='ACCEPT'
+set firewall.wr_pucknet_ok=rule
+delete firewall.wr_pucknet_ok
+set firewall.wr_pucknet_ok=rule
+set firewall.wr_pucknet_ok.name='wrt: the LAN into pucknet'
+set firewall.wr_pucknet_ok.src='lan'
+set firewall.wr_pucknet_ok.dest='pucknet'
+set firewall.wr_pucknet_ok.proto='all'
+set firewall.wr_pucknet_ok.target='ACCEPT'
 reorder firewall.wr_block=0
 reorder firewall.wr_tun_ok=0
+reorder firewall.wr_pucknet_ok=0
+set network.wr_pucknet=rule
+set network.wr_pucknet.dest='10.102.0.0/16'
+set network.wr_pucknet.lookup='main'
+set network.wr_pucknet.priority='2580'
+set network.wr_pucknet.in=x
+delete network.wr_pucknet.in
+set network.wr_pucknet.src=x
+delete network.wr_pucknet.src
 set network.wr_lan=rule
 set network.wr_lan.in='lan'
 set network.wr_lan.lookup='2600'

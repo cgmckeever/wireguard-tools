@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Dict, List, Optional, Tuple
 
-from ..ctl import appliance, home
+from ..ctl import appliance, home, pucknet
 from ..ctl.applctl import (
     die,
     dry_run,
@@ -198,6 +198,25 @@ class Wrt:
         if not self.dry:
             refresh = "rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache; /etc/init.d/rpcd reload"
             self.must(self.to(f"{AS_ROOT} sh -c '[ -d /www/luci-static ] || exit 0; {refresh}'").returncode)
+
+    def pucknet_run(self) -> None:
+        """pucknet on the router (openwrt-lib.sh's owrt_pucknet): its slot (given now if it has
+        none), the helper, then its keys and the peers file on stdin (rule 6)."""
+        if self.dry:
+            log(f"[dry-run] pucknet: {self.name}'s slot from {shown(home.pucknet_file())}, the helper, "
+                "router.sh pucknet")
+            return
+        fleet, _, notes = pucknet.slot_for(self.name, True, time.strftime("%Y-%m-%d"))
+        for n in notes:
+            log(n)
+        self.place(os.path.join(self.repo, *pucknet.HELPER), pucknet.HELPER_PATH, "755")
+        sent = pucknet.settings(fleet, self.name, self.repo)
+        self.extra.update(sent)
+        try:
+            self.must(self.run("pucknet")[0])
+        finally:
+            for k in sent:
+                self.extra.pop(k, None)
 
     def wgt(self, server: str, *args: str) -> int:
         if self.dry:

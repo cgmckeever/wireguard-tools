@@ -1,7 +1,8 @@
 """What a router's sync gives it, rendered here as two `uci batch` scripts that router.sh
-applies as they are. UCI_BATCH: the kill switch's two rules (wr_tun_ok, wr_block, the
-firewall's first two), and the rules that send the LAN's traffic and the router's own DNS to
-wrt's table (wr_lan, wr_lan6, wr_dns, wr_dns6). TUNNEL_BATCH: each tunnel's interface and
+applies as they are. UCI_BATCH: the kill switch's rules (wr_pucknet_ok, wr_tun_ok, wr_block,
+the firewall's first three), the rules that send the LAN's traffic and the router's own DNS
+to wrt's table (wr_lan, wr_lan6, wr_dns, wr_dns6), and the one that keeps pucknet's
+addresses off it (wr_pucknet). TUNNEL_BATCH: each tunnel's interface and
 peer, written whole from its config (keys too: the batch goes over ssh's stdin, as the
 configs do), its place in the zone wr_tun, and the device network's ssh and ping rules.
 
@@ -31,7 +32,10 @@ import os
 import re
 from typing import Iterable, List, Tuple
 
+from ..const import PUCKNET_NET
+
 Options = List[Tuple[str, str]]
+PUCKNET_BELOW = 20               # wr_pucknet's priority: wrt's table's number less this (2580)
 
 # Written whole each sync (and then put first): uci keeps them as they were for everything
 # but the kill switch's state.
@@ -40,6 +44,10 @@ KILL_RULES: Tuple[Tuple[str, Options], ...] = (
                   ("proto", "all"), ("target", "REJECT")]),
     ("wr_tun_ok", [("name", "wrt: the LAN into a tunnel"), ("src", "lan"), ("dest", "wr_tun"), ("proto", "all"),
                    ("target", "ACCEPT")]),
+    # pucknet, the link between the boxes (openwrt-lib.sh's owrt_pucknet makes its zone):
+    # the LAN reaches the boxes cabled to this one with the kill switch on, too.
+    ("wr_pucknet_ok", [("name", "wrt: the LAN into pucknet"), ("src", "lan"), ("dest", "pucknet"), ("proto", "all"),
+                       ("target", "ACCEPT")]),
 )
 GONE_FIREWALL = (("wr_block_up", "rule"),)       # an older wrt's
 
@@ -68,7 +76,11 @@ def network_rules(table: str, mark: str) -> Tuple[Tuple[str, str, Options, Tuple
     looks it up too, just ahead."""
     lan: Options = [("in", "lan"), ("lookup", table), ("priority", table)]
     dns: Options = [("mark", mark), ("lookup", table), ("priority", str(int(table) - 1))]
-    return (("wr_lan", "rule", lan, ("src",)), ("wr_lan6", "rule6", lan, ("src",)),
+    # pucknet's addresses stay off the tunnels, ahead of both: the boxes cabled to this one,
+    # and a LAN device's replies to them (NETWORKS.md).
+    pn: Options = [("dest", PUCKNET_NET), ("lookup", "main"), ("priority", str(int(table) - PUCKNET_BELOW))]
+    return (("wr_pucknet", "rule", pn, ("in", "src")),
+            ("wr_lan", "rule", lan, ("src",)), ("wr_lan6", "rule6", lan, ("src",)),
             ("wr_dns", "rule", dns, ()), ("wr_dns6", "rule6", dns, ()))
 
 
@@ -81,9 +93,9 @@ def rules_batch(scripts: str) -> str:
     for sec, opts in KILL_RULES:
         ref = f"firewall.{sec}"
         lines += _gone(ref, "rule") + [f"set {ref}=rule"] + [f"set {ref}.{k}={_q(v)}" for k, v in opts]
-    # The firewall's first two, so no rule or forwarding of the router's own lets the LAN out
+    # The firewall's first three, so no rule or forwarding of the router's own lets the LAN out
     # ahead of them.
-    lines += ["reorder firewall.wr_block=0", "reorder firewall.wr_tun_ok=0"]
+    lines += ["reorder firewall.wr_block=0", "reorder firewall.wr_tun_ok=0", "reorder firewall.wr_pucknet_ok=0"]
     for sec, kind, opts, unwanted in network_rules(table, mark):
         ref = f"network.{sec}"
         lines.append(f"set {ref}={kind}")                       # in place where it is
