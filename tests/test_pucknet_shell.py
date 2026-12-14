@@ -320,3 +320,19 @@ def test_rejoin_forgets_the_old_joins_and_joins_through_each_default_route(tmp_p
     assert (b.root / "var/run/pucknet/joined").read_text() == "key2 eth0.1\n"
     assert b.peer(2)["endpoint"] == "192.168.100.1:52100" and b.peer(2)["keepalive"] == "25"
     assert "endpoint" not in b.peer(4) or not b.peer(4)["endpoint"]
+
+
+def test_down_by_either_name_lets_go_what_rejoin_recorded_by_its_device(tmp_path):
+    """OpenWrt's hook says an uplink went down by its network (owrt_wan) and its device
+    (eth0.1): join records the one, rejoin (from the default routes) the other."""
+    b = Pn(tmp_path)
+    s = b.state()
+    for n in (2, 3):
+        s["peers"][f"key{n}"].update(endpoint="192.168.100.1:52100", keepalive="25")
+    b.save(s)
+    (b.root / "var/run/pucknet").mkdir(parents=True)
+    (b.root / "var/run/pucknet/joined").write_text("key2 eth0.1\nkey3 owrt_wan\n")
+    rc, _, err = b.run("down", "owrt_wan", "eth0.1")
+    assert rc == 0, err
+    assert "endpoint" not in b.peer(2) and "endpoint" not in b.peer(3)
+    assert (b.root / "var/run/pucknet/joined").read_text() == ""

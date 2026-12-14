@@ -7,7 +7,9 @@
 #   join <device> <address> ...  the uplink on <device> came up (the hooks run this,
 #                    detached): try each <address> (its gateway, then its DHCP server)
 #                    for the peers not already live elsewhere, and keep the ones that answer
-#   down <device>    that uplink went down: the peers joined through it are let go
+#   down <name> ...  that uplink went down: the peers joined through it are let go (its
+#                    names: OpenWrt's hook gives the network and its device, as join and
+#                    rejoin record one or the other)
 #   rejoin           the interface (re)started, so its peers are fresh and none is joined:
 #                    join again through each uplink with a default route, at its gateway
 #                    (the box's hook runs this when pucknet comes up: a restart, a boot)
@@ -108,8 +110,11 @@ join() {
 down() {
     [ -f "$RUN/joined" ] || return 0
     lock down || return 0
-    for k in $(awk -v d="$1" '$2 == d {print $1}' "$RUN/joined"); do
-        let_go "$k"; say "let go of $(address_of "$k"): $1 went down"
+    for d in "$@"; do
+        [ -n "$d" ] || continue
+        for k in $(awk -v d="$d" '$2 == d {print $1}' "$RUN/joined"); do
+            let_go "$k"; say "let go of $(address_of "$k"): $1 went down"
+        done
     done
 }
 
@@ -155,11 +160,11 @@ status() {
 
 case "$1" in
     join) shift; [ $# -ge 1 ] || { echo "usage: pucknet join <device> <address> ..." >&2; exit 2; }; join "$@" ;;
-    down) [ -n "$2" ] || { echo "usage: pucknet down <device>" >&2; exit 2; }; down "$2" ;;
+    down) shift; [ -n "${1:-}" ] || { echo "usage: pucknet down <name> ..." >&2; exit 2; }; down "$@" ;;
     check) check ;;
     rejoin) rejoin ;;
     watch) watch ;;
     status) status ;;
     port) echo "$PUCKNET_PORT" ;;
-    *) echo "usage: pucknet join <device> <address> ... | down <device> | rejoin | check | watch | status | port" >&2; exit 2 ;;
+    *) echo "usage: pucknet join <device> <address> ... | down <name> ... | rejoin | check | watch | status | port" >&2; exit 2 ;;
 esac

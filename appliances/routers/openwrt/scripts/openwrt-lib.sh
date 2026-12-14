@@ -1361,7 +1361,8 @@ for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)=zone$/\1/p"); 
 done
 [ -n "$wz" ] && uci -q get "firewall.$wz.network" | tr ' ' '\n' | grep -qx "$INTERFACE" || exit 0
 if [ "$ACTION" = ifdown ]; then
-    ( /usr/local/sbin/pucknet down "$INTERFACE" ) </dev/null >/dev/null 2>&1 &
+    # shellcheck disable=SC2086    # its device too: rejoin records that (none: drops out)
+    ( /usr/local/sbin/pucknet down "$INTERFACE" ${DEVICE:-} ) </dev/null >/dev/null 2>&1 &
     exit 0
 fi
 st=$(ifstatus "$INTERFACE" 2>/dev/null)
