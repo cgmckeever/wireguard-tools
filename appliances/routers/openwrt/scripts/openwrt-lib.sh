@@ -1347,9 +1347,14 @@ owrt_pucknet() {
     put 755 "$PN_HOOK" <<'PNHOOK'
 #!/bin/sh
 # pucknet: an uplink (a network in the wan zone) up: join through it; down: let go of the
-# boxes joined through it. Detached: the join waits for answers. (openwrt-lib.sh's owrt_pucknet)
-[ "$INTERFACE" != pucknet ] || exit 0
+# boxes joined through it; pucknet itself up (a restart, a boot): join again through every
+# uplink. Detached: the join waits for answers. (openwrt-lib.sh's owrt_pucknet)
 case "$ACTION" in ifup|ifdown) ;; *) exit 0 ;; esac
+if [ "$INTERFACE" = pucknet ]; then
+    [ "$ACTION" = ifup ] || exit 0
+    ( /usr/local/sbin/pucknet rejoin ) </dev/null >/dev/null 2>&1 &
+    exit 0
+fi
 wz=""
 for z in $(uci -q show firewall | sed -n "s/^firewall\.\([^.=]*\)=zone$/\1/p"); do
     [ "$(uci -q get "firewall.$z.name")" = wan ] && { wz=$z; break; }
@@ -1385,7 +1390,12 @@ PNSERVICE
     owrt_keep pucknet "$PN_DIR/" "$PN_HELPER" "$PN_HOOK" "$PN_NFT/dstnat/30-pucknet.nft" \
         "$PN_NFT/forward/30-pucknet.nft" "$PN_SERVICE" '/etc/rc.d/*pucknet'
     fw_commit
-    ifup pucknet >/dev/null 2>&1 || true
+    # A reload, not ifup: ifup takes it down and up even unchanged, dropping a box joined now.
+    # netifd restarts it only when its config changed (then the hook rejoins), and it's
+    # brought up only when it isn't.
+    ubus call network reload >/dev/null 2>&1 || true
+    [ "$(ubus call network.interface.pucknet status 2>/dev/null | jsonfilter -e '@.up' 2>/dev/null)" = true ] \
+        || ubus call network.interface.pucknet up >/dev/null 2>&1 || true
     log "pucknet: slot $ps, 10.102.0.$ps ($(pn_field 4), $(pn_field 5))"
 }
 

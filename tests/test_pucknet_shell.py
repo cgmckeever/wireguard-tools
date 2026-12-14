@@ -39,6 +39,8 @@ elif me == "sleep":
         s["sleeps"] -= 1
     save()
 elif me == "ip":
+    if a[:4] == ["-4", "route", "show", "default"]:
+        print(s.get("routes", ""), end="")
     sys.exit(0 if s.get("link", True) else 1)
 elif me == "ping":
     addr = a[-1]
@@ -298,3 +300,23 @@ def test_status_names_each_box_and_which_way_it_joined(tmp_path):
     assert [x for x in out.splitlines() if x.startswith("PEER=")] == [
         "PEER=10.102.0.2 5 192.168.100.1:52100 mcnugget eth0.1",
         "PEER=10.102.0.3 9 - fruit -"]
+
+
+def test_rejoin_forgets_the_old_joins_and_joins_through_each_default_route(tmp_path):
+    """pucknet restarted (a setup that changed it, a boot): its peers are fresh, so what
+    joined is stale and nothing would join again until an uplink came up. rejoin joins
+    through every uplink with a default route; one with no gateway (a tunnel) is skipped."""
+    b = Pn(tmp_path)
+    (b.root / "var/run/pucknet").mkdir()
+    (b.root / "var/run/pucknet/joined").write_text("key4 gone0\n")
+    s = b.state()
+    s["routes"] = ("default via 172.20.0.1 dev phy0-sta0 proto static metric 100\n"
+                   "default via 192.168.100.1 dev eth0.1 proto static metric 1000\n"
+                   "default dev wg0 scope link\n")
+    s["answers"] = {"2": "192.168.100.1"}
+    b.save(s)
+    rc, _, err = b.run("rejoin")
+    assert rc == 0, err
+    assert (b.root / "var/run/pucknet/joined").read_text() == "key2 eth0.1\n"
+    assert b.peer(2)["endpoint"] == "192.168.100.1:52100" and b.peer(2)["keepalive"] == "25"
+    assert "endpoint" not in b.peer(4) or not b.peer(4)["endpoint"]

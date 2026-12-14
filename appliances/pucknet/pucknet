@@ -8,6 +8,9 @@
 #                    detached): try each <address> (its gateway, then its DHCP server)
 #                    for the peers not already live elsewhere, and keep the ones that answer
 #   down <device>    that uplink went down: the peers joined through it are let go
+#   rejoin           the interface (re)started, so its peers are fresh and none is joined:
+#                    join again through each uplink with a default route, at its gateway
+#                    (the box's hook runs this when pucknet comes up: a restart, a boot)
 #   check            a peer with no handshake for LIVE seconds is let go, so nothing is
 #                    sent towards a box that's gone
 #   watch            check every EVERY seconds, for good: the box's service runs this
@@ -129,6 +132,15 @@ watch() {
     done
 }
 
+rejoin() {
+    rm -f "$RUN/joined"
+    ip -4 route show default 2>/dev/null | awk '{d = ""; g = ""
+        for (i = 1; i < NF; i++) { if ($i == "dev") d = $(i + 1); if ($i == "via") g = $(i + 1) }
+        if (d != "" && g != "") print d, g}' | while read -r d g; do
+        ( join "$d" "$g" ) || true
+    done
+}
+
 status() {
     awk '$1 == "slot" {print "SLOT=" $2; print "MAP=" $3; print "JOIN=" $4; print "HOST=" $5}' "$DIR/peers" 2>/dev/null
     now=$(date +%s)
@@ -145,8 +157,9 @@ case "$1" in
     join) shift; [ $# -ge 1 ] || { echo "usage: pucknet join <device> <address> ..." >&2; exit 2; }; join "$@" ;;
     down) [ -n "$2" ] || { echo "usage: pucknet down <device>" >&2; exit 2; }; down "$2" ;;
     check) check ;;
+    rejoin) rejoin ;;
     watch) watch ;;
     status) status ;;
     port) echo "$PUCKNET_PORT" ;;
-    *) echo "usage: pucknet join <device> <address> ... | down <device> | check | watch | status | port" >&2; exit 2 ;;
+    *) echo "usage: pucknet join <device> <address> ... | down <device> | rejoin | check | watch | status | port" >&2; exit 2 ;;
 esac

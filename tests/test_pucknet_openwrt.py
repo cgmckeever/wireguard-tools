@@ -68,7 +68,10 @@ def test_a_box_gets_its_interface_peers_zone_map_hook_and_check(tmp_path):
     assert oct((b.root / "etc/pucknet/key").stat().st_mode & 0o777) == "0o600"
     assert oct((b.root / "etc/pucknet").stat().st_mode & 0o777) == "0o700"
     assert b.file("etc/pucknet/peers") == pucknet.peers_text(f, "nug")
-    assert "/usr/local/sbin/pucknet join" in b.file("etc/hotplug.d/iface/95-pucknet")
+    hook = b.file("etc/hotplug.d/iface/95-pucknet")
+    assert "/usr/local/sbin/pucknet join" in hook and "/usr/local/sbin/pucknet rejoin" in hook
+    assert "ubus call network reload" in b.calls() and "ifup pucknet" not in b.calls()
+    assert "ubus call network.interface.pucknet up" in b.calls()        # not up yet: brought up
     assert "/usr/local/sbin/pucknet watch\n    procd_set_param respawn" in b.file("etc/init.d/pucknet")
     assert "init.d/pucknet enable" in b.calls() and "init.d/pucknet restart" in b.calls()
     assert b.file("etc/crontabs/root") is None                  # quiet: no cron line each minute
@@ -150,3 +153,19 @@ def test_no_helper_no_setup(tmp_path):
     (b.root / "usr/local/sbin/pucknet").unlink()
     rc, _, err = b.router("pucknet", **settings(fleet(), "nug"))
     assert rc == 1 and "pucknet is missing" in err
+
+
+def test_a_run_that_changes_nothing_never_restarts_pucknet(tmp_path):
+    """Seen on mcnugget: each sync ran ifup pucknet, which takes it down and up even
+    unchanged, so a box joined through it lost the link (and, its keepalive gone, didn't
+    come back). Now a reload (netifd restarts only a changed config), and up only when down."""
+    b = box(tmp_path)
+    b.router("pucknet", **settings(fleet(), "nug"))
+    (b.root / "state/up").mkdir(parents=True, exist_ok=True)
+    (b.root / "state/up/pucknet").write_text("")
+    (b.root / "calls.log").write_text("")
+    rc, _, err = b.router("pucknet", **settings(fleet(), "nug"))
+    assert rc == 0, err
+    calls = b.calls()
+    assert "ifup pucknet" not in calls and "ubus call network.interface.pucknet up" not in calls
+    assert "ifdown pucknet" not in calls

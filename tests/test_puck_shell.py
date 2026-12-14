@@ -764,6 +764,7 @@ def test_a_pi_gets_pucknet_with_its_address_only_and_nothing_forwarded(puck):
     assert "ListenPort = 52100" in conf
     assert "iptables -I FORWARD -i %i -j DROP; iptables -I FORWARD -o %i -j DROP" in conf
     assert "ip route replace unreachable 10.102.0.0/16" in conf
+    assert "/usr/local/sbin/pucknet rejoin </dev/null >/dev/null 2>&1 &\n" in conf    # a restart rejoins
     assert f"PublicKey = {pucknet.slot_public_key(f, 1)}" in conf and "AllowedIPs = 10.102.0.1/32,10.102.1.0/24" in conf
     assert oct((puck.root / "etc/wireguard/pucknet.conf").stat().st_mode & 0o777) == "0o600"
     assert "pucknet join" in puck.file("etc/NetworkManager/dispatcher.d/91-pucknet")

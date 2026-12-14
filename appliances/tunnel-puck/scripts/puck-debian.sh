@@ -363,6 +363,7 @@ EOF
         printf '[Interface]\nPrivateKey = %s\nListenPort = %s\nAddress = 10.102.0.%s/32\n' "$PUCKNET_KEY" "$PUCKNET_PORT" "$ps"
         echo "PostUp = ip route replace unreachable 10.102.0.0/16"
         echo "PostUp = iptables -I INPUT -i %i -j ACCEPT; iptables -I FORWARD -i %i -j DROP; iptables -I FORWARD -o %i -j DROP"
+        echo "PostUp = /usr/local/sbin/pucknet rejoin </dev/null >/dev/null 2>&1 &"
         echo "PreDown = ip route del unreachable 10.102.0.0/16 || true"
         echo "PreDown = iptables -D INPUT -i %i -j ACCEPT; iptables -D FORWARD -i %i -j DROP; iptables -D FORWARD -o %i -j DROP"
         awk -v psk="$PUCKNET_PSK" '$1 == "peer" {

@@ -134,7 +134,9 @@ answers a packet without a key, so it looks closed to anyone scanning.
 
 A box that did join lets go when its uplink goes down, or after three minutes without a
 handshake (a check every minute, by a quiet service that logs nothing each time), so
-nothing is sent towards a box that's gone.
+nothing is sent towards a box that's gone. When pucknet itself restarts (a run that changed
+its settings, a boot), the box joins again through its uplinks by itself; a run that
+changes nothing leaves it running, so a box joined now stays.
 
 ## The Secret
 
@@ -161,7 +163,7 @@ cuts it off once the others are run. Undoing a tool on a box keeps its slot.
 
 | What | Where |
 |---|---|
-| the helper (join, let go, the minute check and its loop, status) | `/usr/local/sbin/pucknet` (this folder's `pucknet`) |
+| the helper (join, let go, rejoin after a restart, the minute check and its loop, status) | `/usr/local/sbin/pucknet` (this folder's `pucknet`) |
 | its key, the PresharedKey (mode 600), the peers | `/etc/pucknet/` (also in the interface's config, as for any WireGuard interface) |
 | OpenWrt: the interface and its peers, the unreachable route for the rest of `10.102.0.0/16` | uci `network.pucknet`, `pucknet_<slot>`, `pucknet_none` |
 | OpenWrt: its zone (input accepted, masqueraded from the LAN), the LAN's way in, the port | uci `firewall.pn_zone`, `pn_fwd_lan`, `pn_port_wan` (join), `pn_port_lan` (host): ACCEPT when on, DROP when off |
