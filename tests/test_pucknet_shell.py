@@ -32,7 +32,11 @@ def save():
 if me == "date":
     print(s["now"])
 elif me == "sleep":
+    if s.get("sleeps") == 0:                # the test's way to end watch: a sleep that fails
+        sys.exit(1)
     s["now"] += int(a[0])
+    if "sleeps" in s:
+        s["sleeps"] -= 1
     save()
 elif me == "ip":
     sys.exit(0 if s.get("link", True) else 1)
@@ -191,6 +195,21 @@ def test_the_check_lets_go_a_peer_quiet_for_three_minutes_and_keeps_a_live_one(t
     assert "endpoint" not in b.peer(2) and "keepalive" not in b.peer(2)
     assert b.peer(3)["endpoint"] == "10.0.0.9:52100"
     assert "endpoint" not in b.peer(4)
+
+
+def test_watch_checks_every_minute_until_its_sleep_fails(tmp_path):
+    """The box's service: a check, a minute's sleep, again; a peer gone quiet is let go on
+    the check after it passes three minutes. A sleep that fails (killed) ends it, cleanly."""
+    b = Pn(tmp_path)
+    s = b.state()
+    s["peers"]["key2"].update(endpoint="192.168.100.1:52100", keepalive="25")
+    s["hs"]["key2"] = NOW - 100
+    s["sleeps"] = 2
+    b.save(s)
+    rc, _, err = b.run("watch")
+    assert rc == 0, err
+    assert [line for line in b.log() if line.startswith("sleep")] == ["sleep 60"] * 3
+    assert "endpoint" not in b.peer(2)                   # 100 s, 160 s: kept; 220 s: let go
 
 
 def test_a_run_waits_for_the_lock_and_the_check_gives_way(tmp_path):

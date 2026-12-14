@@ -8,8 +8,10 @@
 #                    detached): try each <address> (its gateway, then its DHCP server)
 #                    for the peers not already live elsewhere, and keep the ones that answer
 #   down <device>    that uplink went down: the peers joined through it are let go
-#   check            every minute (cron, a systemd timer): a peer with no handshake for
-#                    LIVE seconds is let go, so nothing is sent towards a box that's gone
+#   check            a peer with no handshake for LIVE seconds is let go, so nothing is
+#                    sent towards a box that's gone
+#   watch            check every EVERY seconds, for good: the box's service runs this
+#                    (procd on OpenWrt, systemd on a Pi), so nothing is logged each time
 #   status           this box's slot and each peer heard from: <slot> <seconds ago> <endpoint>
 # The tools' switches, in the peers file's slot line: nojoin (this box never joins through
 # its uplink: join does nothing) and nohost (the box's setup keeps the port shut on its LAN).
@@ -23,6 +25,7 @@ RUN=/var/run/pucknet            # the lock, and "joined": "<public key> <device>
 LIVE=180                        # seconds since a handshake for a peer to count as live
 WAIT=5                          # seconds an answer gets after the pings
 KEEPALIVE=25
+EVERY=60                        # seconds between watch's checks
 
 say() { logger -t pucknet "$*" 2>/dev/null || true; }
 
@@ -115,6 +118,15 @@ check() {
     done
 }
 
+# watch: each check in a subshell (its lock let go, its variables gone); a sleep that fails
+# (killed) ends it, and the service starts it again.
+watch() {
+    while :; do
+        ( check ) || true
+        sleep "$EVERY" || exit 0
+    done
+}
+
 status() {
     awk '$1 == "slot" {print "SLOT=" $2; print "MAP=" $3; print "JOIN=" $4; print "HOST=" $5}' "$DIR/peers" 2>/dev/null
     now=$(date +%s)
@@ -128,7 +140,8 @@ case "$1" in
     join) shift; [ $# -ge 1 ] || { echo "usage: pucknet join <device> <address> ..." >&2; exit 2; }; join "$@" ;;
     down) [ -n "$2" ] || { echo "usage: pucknet down <device>" >&2; exit 2; }; down "$2" ;;
     check) check ;;
+    watch) watch ;;
     status) status ;;
     port) echo "$PUCKNET_PORT" ;;
-    *) echo "usage: pucknet join <device> <address> ... | down <device> | check | status | port" >&2; exit 2 ;;
+    *) echo "usage: pucknet join <device> <address> ... | down <device> | check | watch | status | port" >&2; exit 2 ;;
 esac

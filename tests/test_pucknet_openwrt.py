@@ -34,7 +34,6 @@ def box(tmp_path: Path, lan: str = "192.168.100.1/24") -> Box:
     b.uci("set network.lan=interface", "set network.lan.device=br-lan", f"set network.lan.ipaddr={lan}",
           "set network.wan=interface", "add firewall zone", "set firewall.@zone[0].name=lan",
           "add firewall zone", "set firewall.@zone[1].name=wan", "add_list firewall.@zone[1].network=wan")
-    b.write("etc/init.d/cron", (b.root / "etc/init.d/firewall").read_text(), 0o755)
     b.write("etc/init.d/dropbear", (b.root / "etc/init.d/firewall").read_text(), 0o755)
     b.write("usr/local/sbin/pucknet", rooted((REPO / "appliances/pucknet/pucknet").read_text(), b.root), 0o755)
     return b
@@ -70,23 +69,23 @@ def test_a_box_gets_its_interface_peers_zone_map_hook_and_check(tmp_path):
     assert oct((b.root / "etc/pucknet").stat().st_mode & 0o777) == "0o700"
     assert b.file("etc/pucknet/peers") == pucknet.peers_text(f, "nug")
     assert "/usr/local/sbin/pucknet join" in b.file("etc/hotplug.d/iface/95-pucknet")
-    cron = b.file("etc/crontabs/root").splitlines()
-    assert len(cron) == 1 and cron[0].startswith("* * * * * ") and cron[0].endswith("/usr/local/sbin/pucknet check")
+    assert "/usr/local/sbin/pucknet watch\n    procd_set_param respawn" in b.file("etc/init.d/pucknet")
+    assert "init.d/pucknet enable" in b.calls() and "init.d/pucknet restart" in b.calls()
+    assert b.file("etc/crontabs/root") is None                  # quiet: no cron line each minute
     keep = b.file("lib/upgrade/keep.d/pucknet")
     for p in ("/etc/pucknet/", "/usr/local/sbin/pucknet", "/etc/hotplug.d/iface/95-pucknet",
-              "/usr/share/nftables.d/chain-pre/dstnat/30-pucknet.nft", "/etc/crontabs/root"):
+              "/usr/share/nftables.d/chain-pre/dstnat/30-pucknet.nft", "/etc/init.d/pucknet", "/etc/rc.d/*pucknet"):
         assert p in keep
     assert b.get("dropbear.pn") is None                    # dropbear bound to nothing: it answers on pucknet already
 
 
-def test_a_second_run_changes_nothing_and_keeps_one_cron_line(tmp_path):
+def test_a_second_run_changes_nothing(tmp_path):
     b = box(tmp_path)
     b.router("pucknet", **settings(fleet(), "nug"))
     show = b.show("network") + b.show("firewall")
     rc, _, err = b.router("pucknet", **settings(fleet(), "nug"))
     assert rc == 0, err
     assert b.show("network") + b.show("firewall") == show
-    assert b.file("etc/crontabs/root").count("pucknet check") == 1
 
 
 def test_the_switches_open_the_port_only_where_on(tmp_path):
@@ -141,7 +140,7 @@ def test_undo_takes_it_all_unless_tunnel_puck_is_still_here(tmp_path):
               "usr/share/nftables.d/chain-pre/dstnat/30-pucknet.nft",
               "usr/share/nftables.d/chain-pre/forward/30-pucknet.nft", "lib/upgrade/keep.d/pucknet"):
         assert not (b.root / p).exists(), p
-    assert "pucknet" not in (b.file("etc/crontabs/root") or "")
+    assert not (b.root / "etc/init.d/pucknet").exists() and "init.d/pucknet disable" in b.calls()
 
 
 def test_no_helper_no_setup(tmp_path):

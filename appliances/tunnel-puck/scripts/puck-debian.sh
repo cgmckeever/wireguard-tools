@@ -341,7 +341,7 @@ target_undo_link() {
 PN_DIR=/etc/pucknet
 PN_HELPER=/usr/local/sbin/pucknet
 PN_DISPATCHER=/etc/NetworkManager/dispatcher.d/91-pucknet
-PN_UNITS=/etc/systemd/system/pucknet-check
+PN_UNIT=/etc/systemd/system/pucknet-watch.service
 
 target_pucknet() {
     need PUCKNET_KEY PUCKNET_PSK PUCKNET_PEERS PUCKNET_PORT
@@ -392,36 +392,31 @@ EOF
     else
         log "no NetworkManager: pucknet won't join through the uplink by itself"
     fi
-    put 644 "$PN_UNITS.service" <<'EOF'
+    put 644 "$PN_UNIT" <<'EOF'
 [Unit]
-Description=pucknet: let go of boxes not heard from in three minutes
+Description=pucknet: let go of boxes not heard from in three minutes (the minute check)
 
 [Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/pucknet check
-EOF
-    put 644 "$PN_UNITS.timer" <<'EOF'
-[Unit]
-Description=pucknet: the minute check
-
-[Timer]
-OnBootSec=1min
-OnUnitActiveSec=1min
+ExecStart=/usr/local/sbin/pucknet watch
+Restart=always
+RestartSec=10
 
 [Install]
-WantedBy=timers.target
+WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
-    systemctl enable -q --now pucknet-check.timer
+    systemctl enable -q pucknet-watch.service
+    systemctl restart pucknet-watch.service      # the helper just placed may be new; watch keeps nothing
     log "pucknet: slot $ps, 10.102.0.$ps ($(awk '$1 == "slot" {print $4}' "$PN_DIR/peers"); a Pi hosts no box)"
 }
 
 pucknet_undo() {
     [ -f "$WG/pucknet.conf" ] || [ -d "$PN_DIR" ] || return 0
     target_wg_down pucknet
-    systemctl disable -q --now pucknet-check.timer 2>/dev/null || true
+    systemctl disable -q --now pucknet-watch.service 2>/dev/null || true
     rm -rf "${PN_DIR:?}" /var/run/pucknet
-    rm -f "$WG/pucknet.conf" "$PN_HELPER" "$PN_DISPATCHER" "$PN_UNITS.service" "$PN_UNITS.timer"
+    rm -f "$WG/pucknet.conf" "$PN_HELPER" "$PN_DISPATCHER" "$PN_UNIT"
+    systemctl daemon-reload
     log "pucknet gone (its slot stays this box's: pucknet revoke retires it)"
 }
 

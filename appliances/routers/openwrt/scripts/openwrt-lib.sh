@@ -1252,7 +1252,7 @@ PN_DIR=/etc/pucknet
 PN_HELPER=/usr/local/sbin/pucknet
 PN_HOOK=/etc/hotplug.d/iface/95-pucknet
 PN_NFT=/usr/share/nftables.d/chain-pre
-PN_CRON="* * * * * $PN_HELPER check"
+PN_SERVICE=/etc/init.d/pucknet     # procd's: the helper's watch, the minute check
 
 # pn_field <n>: the peers file's slot line, field n (2 the slot, 3 map|nomap, 4 join|nojoin,
 # 5 host|nohost).
@@ -1367,12 +1367,23 @@ ds=$(printf '%s' "$st" | jsonfilter -e '@.data.dhcpserver' 2>/dev/null)
 # shellcheck disable=SC2086    # an empty one drops out
 ( /usr/local/sbin/pucknet join "$INTERFACE" $gw $ds ) </dev/null >/dev/null 2>&1 &
 PNHOOK
-    if ! grep -qxF "$PN_CRON" /etc/crontabs/root 2>/dev/null; then
-        mkdir -p /etc/crontabs; echo "$PN_CRON" >> /etc/crontabs/root
-        /etc/init.d/cron enable; /etc/init.d/cron restart >/dev/null 2>&1 || true
-    fi
+    put 755 "$PN_SERVICE" <<'PNSERVICE'
+#!/bin/sh /etc/rc.common
+# pucknet: the minute check (pucknet watch), kept running by procd: a box not heard from in
+# three minutes is let go. Quiet: nothing in the log each minute, as a cron job would be.
+START=99
+USE_PROCD=1
+start_service() {
+    procd_open_instance
+    procd_set_param command /usr/local/sbin/pucknet watch
+    procd_set_param respawn
+    procd_close_instance
+}
+PNSERVICE
+    "$PN_SERVICE" enabled || "$PN_SERVICE" enable
+    "$PN_SERVICE" restart >/dev/null 2>&1 || true     # the helper just placed may be new; watch keeps nothing
     owrt_keep pucknet "$PN_DIR/" "$PN_HELPER" "$PN_HOOK" "$PN_NFT/dstnat/30-pucknet.nft" \
-        "$PN_NFT/forward/30-pucknet.nft" /etc/crontabs/root
+        "$PN_NFT/forward/30-pucknet.nft" "$PN_SERVICE" '/etc/rc.d/*pucknet'
     fw_commit
     ifup pucknet >/dev/null 2>&1 || true
     log "pucknet: slot $ps, 10.102.0.$ps ($(pn_field 4), $(pn_field 5))"
@@ -1393,11 +1404,7 @@ owrt_pucknet_undo() {
     if uci -q get dropbear.pn >/dev/null; then
         uci delete dropbear.pn; uci commit dropbear; /etc/init.d/dropbear restart >/dev/null 2>&1 || true
     fi
-    if [ -f /etc/crontabs/root ]; then
-        grep -vxF "$PN_CRON" /etc/crontabs/root > /etc/crontabs/root.new || true
-        mv -f /etc/crontabs/root.new /etc/crontabs/root
-        /etc/init.d/cron restart >/dev/null 2>&1 || true
-    fi
+    if [ -x "$PN_SERVICE" ]; then "$PN_SERVICE" stop >/dev/null 2>&1 || true; "$PN_SERVICE" disable; rm -f "$PN_SERVICE"; fi
     rm -rf "${PN_DIR:?}" /var/run/pucknet
     rm -f "$PN_HELPER" "$PN_HOOK" "$PN_NFT/dstnat/30-pucknet.nft" "$PN_NFT/forward/30-pucknet.nft" "${KEEP_DIR:?}/pucknet"
     /etc/init.d/firewall reload >/dev/null 2>&1

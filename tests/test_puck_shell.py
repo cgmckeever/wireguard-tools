@@ -767,13 +767,15 @@ def test_a_pi_gets_pucknet_with_its_address_only_and_nothing_forwarded(puck):
     assert f"PublicKey = {pucknet.slot_public_key(f, 1)}" in conf and "AllowedIPs = 10.102.0.1/32,10.102.1.0/24" in conf
     assert oct((puck.root / "etc/wireguard/pucknet.conf").stat().st_mode & 0o777) == "0o600"
     assert "pucknet join" in puck.file("etc/NetworkManager/dispatcher.d/91-pucknet")
-    assert "/usr/local/sbin/pucknet check" in puck.file("etc/systemd/system/pucknet-check.service")
-    assert "systemctl enable -q --now pucknet-check.timer" in puck.calls()
+    unit = puck.file("etc/systemd/system/pucknet-watch.service")
+    assert "/usr/local/sbin/pucknet watch" in unit and "Restart=always" in unit
+    assert "systemctl enable -q pucknet-watch.service" in puck.calls()
+    assert "systemctl restart pucknet-watch.service" in puck.calls()
     assert "systemctl restart wg-quick@pucknet" in puck.calls()
     rc, _, err = puck._run([*SHELL, "-s"], stdin=text + "target_undo\n")
     assert rc == 0, err
     for p in ("etc/wireguard/pucknet.conf", "etc/pucknet", "usr/local/sbin/pucknet",
-              "etc/NetworkManager/dispatcher.d/91-pucknet", "etc/systemd/system/pucknet-check.timer"):
+              "etc/NetworkManager/dispatcher.d/91-pucknet", "etc/systemd/system/pucknet-watch.service"):
         assert not (puck.root / p).exists(), p
 
 
