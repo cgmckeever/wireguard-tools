@@ -570,6 +570,44 @@ def test_status_says_each_gateways_switch(tmp_path):
     assert r.stdout.splitlines() == ["GATEWAY bossk on", "GATEWAY dengar clients"], r.stderr
 
 
+UBUS = r'''#!/bin/sh
+# list: the interfaces; call <if> status: its JSON, from a file the test writes
+case "$1" in
+    list) for f in "$OWRT_ROOT"/ubus/*; do echo "network.interface.${f##*/}"; done ;;
+    call) cat "$OWRT_ROOT/ubus/${2#network.interface.}" ;;
+esac
+'''
+JSONFILTER = r'''#!/usr/bin/env python3
+import json, sys
+d, path = json.load(sys.stdin), sys.argv[2][2:].split(".")
+for k in path:
+    d = d.get(k) if isinstance(d, dict) else None
+if d is None:
+    sys.exit(1)
+print(d)
+'''
+
+
+def test_status_names_the_uplinks_dhcp_server(tmp_path):
+    """The page's line for who gave the uplink its address: the interface carrying the
+    default route, its IPv4 one (its IPv6 twin, the same device, has no DHCP server)."""
+    root, bin_ = tmp_path / "box", tmp_path / "bin"
+    (root / "ubus").mkdir(parents=True)
+    bin_.mkdir()
+    for name, body in (("ubus", UBUS), ("jsonfilter", JSONFILTER),
+                       ("ip", "#!/bin/sh\necho 'default via 192.168.100.1 dev eth0.1 proto static'\n")):
+        (bin_ / name).write_text(body)
+        (bin_ / name).chmod(0o755)
+    (root / "ubus/lan").write_text('{"l3_device": "br-lan"}')
+    (root / "ubus/owrt_wan").write_text('{"l3_device": "eth0.1", "data": {"dhcpserver": "192.168.100.1"}}')
+    (root / "ubus/owrt_wan6").write_text('{"l3_device": "eth0.1", "data": {}}')
+    text = (TPK / "luci" / "tunnel-puck-status").read_text()
+    part = text[text.index("up=$(ip -4 route show default"):text.index("owrt_wifi_state\n", text.index("up=$("))]
+    env = {"PATH": f"{bin_}:/usr/bin:/bin", "OWRT_ROOT": str(root)}
+    r = subprocess.run(["sh", "-c", part], capture_output=True, text=True, env=env)
+    assert r.stdout.splitlines() == ["UPLINK=eth0.1", "UPLINK_DHCP=192.168.100.1"], r.stderr
+
+
 def test_test_link_skips_a_link_switched_off_on_the_page(puck):
     gw_puck(puck)
     puck.write("etc/tunnel-puck/off/bossk", "link\n")

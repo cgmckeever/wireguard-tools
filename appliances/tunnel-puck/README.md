@@ -1045,8 +1045,9 @@ gateway's IP). For one device, take its address out of `CLIENT_IPS` and run
 
 LuCI, Services > **Tunnel Puck**, shows:
 
-- **The puck:** whether it's on and starts at boot, the ethernet port's role, the uplink,
-  and the Wi-Fi uplink as Travelmate reports it (the network it's on and its status;
+- **The puck:** whether it's on and starts at boot, the ethernet port's role, the uplink
+  and the DHCP server that gave it its address (the network's router, or the box this one is
+  cabled into), and the Wi-Fi uplink as Travelmate reports it (the network it's on and its status;
   `net cp` is a captive portal).
 - **One section per gateway:** **The link**, this router's own connection to that gateway
   (last handshake; traffic received and sent; how long it's been up; its address). Under

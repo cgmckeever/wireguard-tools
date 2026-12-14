@@ -264,6 +264,7 @@ return view.extend({
 						? [ E('strong', {}, _('On')), _(': devices use the tunnel puck\'s DNS (this network\'s), which works where outside DNS is blocked') ]
 						: [ E('strong', {}, _('Off')), _(': devices use their own DNS, which some networks block') ]), dns),
 					row(_('Uplink now'), s.UPLINK || _('none')),
+					s.UPLINK_DHCP ? row(_('Uplink\'s DHCP server'), s.UPLINK_DHCP) : '',
 					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
 				])
 			])

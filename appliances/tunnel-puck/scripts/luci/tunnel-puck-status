@@ -53,5 +53,15 @@ echo "RUNNING=$running"
 /usr/local/sbin/tunnel-puck-exit dns 2>/dev/null || echo "DNS=off"
 if /etc/init.d/tunnel-puck enabled 2>/dev/null; then echo "ENABLED=yes"; else echo "ENABLED=no"; fi
 /usr/local/sbin/owrt-port 2>/dev/null || echo "PORT=lan"
-echo "UPLINK=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}')"
+up=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i+1); exit}}')
+echo "UPLINK=$up"
+# UPLINK_DHCP: the DHCP server that gave the uplink its address, as netifd has it (the
+# network's router, or the box this one is cabled into); none for a static address.
+for i in $(ubus list 'network.interface.*' 2>/dev/null); do
+    [ -n "$up" ] || break
+    st=$(ubus call "$i" status 2>/dev/null)
+    [ "$(echo "$st" | jsonfilter -e '@.l3_device' 2>/dev/null)" = "$up" ] || continue
+    ds=$(echo "$st" | jsonfilter -e '@.data.dhcpserver' 2>/dev/null)
+    [ -z "$ds" ] || { echo "UPLINK_DHCP=$ds"; break; }
+done
 owrt_wifi_state
