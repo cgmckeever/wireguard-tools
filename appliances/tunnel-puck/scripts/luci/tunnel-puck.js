@@ -16,7 +16,7 @@ var STATUS = '/usr/local/sbin/tunnel-puck-status',
 
 function readStatus() {
 	return fs.exec(STATUS).then(function(r) {
-		var s = { links: [], stats: {}, roles: {}, off: {} };
+		var s = { links: [], stats: {}, roles: {}, off: {}, pucknet: [] };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
 			if (f[0] == 'STATS')
@@ -25,6 +25,8 @@ function readStatus() {
 				s.roles[f[1]] = { mode: f[2], map: f[3], net: f[4] };
 			else if (f[0] == 'GATEWAY')
 				s.off[f[1]] = f[2];          // on, link (its link off) or clients (its jumps off)
+			else if (f[0] == 'PUCKNET' && f.length == 6)
+				s.pucknet.push({ addr: f[1], age: f[2], ep: f[3], name: f[4], via: f[5] });
 			else if (f[0] == 'LINK')
 				s.links.push({ name: f[1], up: f[2], age: f[3], kind: f[4], peer: f.slice(5).join(' ') });
 			else if (line.indexOf('=') > 0)
@@ -186,14 +188,42 @@ function row(label, value, actions) {
 	]);
 }
 
-// The Wi-Fi uplink as Travelmate reports it (TRM_SSID, TRM_STATE: openwrt-lib.sh's
-// owrt_wifi_state). Kept in step by hand with the other OpenWrt page's (wrt.js,
-// tunnel-puck.js) and wrt-ctl status (wgt/wrt/status.py).
 // The one port's priority as an uplink (owrt-port's PRIORITY): low, the default, behind Wi-Fi.
 function portPriority(s) {
 	return s.PRIORITY == 'high' ? _(', priority high: ahead of Wi-Fi') : s.PRIORITY ? _(', priority low: Wi-Fi first') : '';
 }
 
+// pucknet: which boxes this one is linked with, and which way (PUCKNET_SLOT=, then a
+// PUCKNET line per box heard from: the pucknet helper's status). Kept in step by hand with
+// the other OpenWrt page's (wrt.js, tunnel-puck.js) and the CLI's, the source of truth
+// (wgt/ctl/pucknet.py, status_words).
+function pucknetWho(p) {
+	return p.name != '-' ? p.name + ' (' + p.addr + ')' : _('a box at %s').format(p.addr);
+}
+
+function pucknetWords(s) {
+	if (!s.PUCKNET_SLOT) return '';
+	var links = s.pucknet.map(function(p) {
+		var at = p.ep != '-' ? p.ep.replace(/:[0-9]+$/, '') : '';
+		return pucknetWho(p) + (p.via == '-'
+			? _(', cabled into this one') + (at ? ' (' + at + ')' : '')
+			: _(', the box this one is cabled into') + ' (' + p.via + (at ? ', ' + at : '') + ')')
+			+ ', ' + _('handshake') + ' ' + ago(p.age);
+	});
+	var slot = /^[0-9]+$/.test(s.PUCKNET_SLOT) ? _('slot') + ' ' + s.PUCKNET_SLOT + ' (10.102.0.' + s.PUCKNET_SLOT + ')'
+		: _('slot') + ' ' + s.PUCKNET_SLOT;
+	return slot + ': ' + (links.length ? links.join('; ') : _('no box linked now'));
+}
+
+// The uplink's DHCP server, and the box it is when it's one this box joined over pucknet.
+function uplinkDhcp(s) {
+	var box = s.pucknet.filter(function(p) { return p.via != '-' && p.ep.replace(/:[0-9]+$/, '') == s.UPLINK_DHCP; })[0];
+	return s.UPLINK_DHCP + (box ? ' \u2014 ' + _('%s, over pucknet').format(pucknetWho(box)) : '');
+}
+
+// The Wi-Fi uplink as Travelmate reports it (TRM_SSID, TRM_STATE: openwrt-lib.sh's
+// owrt_wifi_state). Kept in step by hand with the other OpenWrt page's (wrt.js,
+// tunnel-puck.js) and wrt-ctl status (wgt/wrt/status.py).
 function wifiUplink(s) {
 	if (!s.TRM_STATE) return _('no status from Travelmate');
 	return s.TRM_SSID ? '%s (%s)'.format(s.TRM_SSID, s.TRM_STATE) : s.TRM_STATE;
@@ -269,8 +299,9 @@ return view.extend({
 						? [ E('strong', {}, _('On')), _(': devices use the tunnel puck\'s DNS (this network\'s), which works where outside DNS is blocked') ]
 						: [ E('strong', {}, _('Off')), _(': devices use their own DNS, which some networks block') ]), dns),
 					row(_('Uplink now'), s.UPLINK || _('none')),
-					s.UPLINK_DHCP ? row(_('Uplink\'s DHCP server'), s.UPLINK_DHCP) : '',
-					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
+					s.UPLINK_DHCP ? row(_('Uplink\'s DHCP server'), uplinkDhcp(s)) : '',
+					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : '',
+					s.PUCKNET_SLOT ? row(_('pucknet'), pucknetWords(s)) : ''
 				])
 			])
 		].concat(links));

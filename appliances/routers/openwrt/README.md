@@ -51,8 +51,9 @@ Once the router is set up ([Steps](#steps) above), from the repository's top
   (Proton, chi-us) → WARP), state, last handshake and traffic, the one in use, the kill switch, the
   uplink, the tunnel that's up, the web page (HTTPS or not), and the Wi-Fi uplink as
   Travelmate reports it (the network it's on and its status;
-  `net cp` is a captive portal). LuCI's **Services > WireGuard Routing** page shows the tunnels, the kill switch, the
-  ethernet port (with its button), the uplink and the Wi-Fi uplink.
+  `net cp` is a captive portal), then [pucknet](../../pucknet/README.md#checking-it): the boxes it's linked with, by name.
+  LuCI's **Services > WireGuard Routing** page shows the tunnels, the kill switch, the
+  ethernet port (with its button), the uplink, the Wi-Fi uplink and pucknet.
 - **Switch tunnels:** `use <tunnel>`, or `use none`. On that page it's **Start** on a tunnel
   (`use <tunnel>`) and **Stop** on the one that's up (`use none`; how that differs from
   Startup's Stop: [In LuCI](#in-luci)). Do it here or there, not under Network > Interfaces.

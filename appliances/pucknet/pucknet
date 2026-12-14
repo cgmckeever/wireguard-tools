@@ -12,7 +12,9 @@
 #                    sent towards a box that's gone
 #   watch            check every EVERY seconds, for good: the box's service runs this
 #                    (procd on OpenWrt, systemd on a Pi), so nothing is logged each time
-#   status           this box's slot and each peer heard from: <slot> <seconds ago> <endpoint>
+#   status           this box's slot and switches, then each peer heard from: PEER=<address>
+#                    <seconds since its handshake> <endpoint> <its name> <the device this box
+#                    joined it through, or - when it joined this box>
 # The tools' switches, in the peers file's slot line: nojoin (this box never joins through
 # its uplink: join does nothing) and nohost (the box's setup keeps the port shut on its LAN).
 # Letting a peer go puts it back as the peers file has it: no endpoint, no keepalive, so
@@ -132,7 +134,10 @@ status() {
     now=$(date +%s)
     for k in $(peers); do
         h=$(handshake "$k"); [ "$h" != 0 ] || continue
-        echo "PEER=$(address_of "$k") $((now - h)) $(endpoint "$k")"
+        name=$(awk -v k="$k" '$1 == "peer" && $3 == k {print $5}' "$DIR/peers")
+        via=$(awk -v k="$k" '$1 == k {print $2; exit}' "$RUN/joined" 2>/dev/null)
+        ep=$(endpoint "$k")
+        echo "PEER=$(address_of "$k") $((now - h)) ${ep:--} ${name:--} ${via:--}"
     done
 }
 

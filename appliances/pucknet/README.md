@@ -90,15 +90,25 @@ answers. The tunnel-puck page shows that DHCP server, so you can see which box i
 
 ## Checking It
 
-```sh
-wrt-ctl <router> ssh /usr/local/sbin/pucknet status
-tpk-ctl <puck> ssh sudo /usr/local/sbin/pucknet status     # a Pi: as root
+`wrt-ctl <router> status` and `tpk-ctl <puck> status` have a pucknet line, and the
+box's pages (WireGuard Routing, Tunnel Puck) have a **pucknet** row saying the same: the
+box's slot, then each box it's linked with, by name, and which way:
+
+```
+pucknet: slot 2 (10.102.0.2): mcnugget (10.102.0.1), the box this one is cabled into (eth0.1, 192.168.100.1), handshake 5s ago
+pucknet: slot 1 (10.102.0.1): fruitsalad-tm (10.102.0.2), cabled into this one (192.168.100.218), handshake 40s ago
 ```
 
-It prints the box's slot and switches, then a `PEER=` line per box it has heard from: its
-address, the seconds since its last handshake, and where it is
-(`PEER=10.102.0.2 39 192.168.100.218:52100`). Nothing listed after
-cabling: check the switches below, and that both boxes have had their pucknet run.
+When the box it's cabled into also gave its uplink its address, the Tunnel Puck page's
+**Uplink's DHCP server** row names it too (`192.168.100.1 — mcnugget (10.102.0.1), over
+pucknet`). Names come with each box's pucknet run: a box on a spare slot shows as
+`a box at 10.102.0.<slot>` until the others are run again.
+
+The helper itself, on the box: `/usr/local/sbin/pucknet status` (as root) prints the slot
+and switches, then a `PEER=` line per box heard from: its address, the seconds since its
+handshake, where it is, its name, and the device this box joined it through (`-`: it
+joined this box). Nothing listed after cabling: check the switches below, and that both
+boxes have had their pucknet run.
 
 ## The Switches
 

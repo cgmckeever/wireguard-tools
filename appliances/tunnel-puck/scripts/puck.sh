@@ -247,6 +247,8 @@ do_status() {
         else age=$(handshake_age "$ifc"); if [ "$age" = 99999 ]; then echo "HS $ifc none"; else echo "HS $ifc $age"; fi; fi
         case "$ifc" in wgpk_*) off=$(gw_off "${ifc#wgpk_}"); [ -z "$off" ] || echo "OFF ${ifc#wgpk_} $off" ;; esac
     done
+    # pucknet, which boxes it's linked with (PUCKNET_SLOT=, PUCKNET <the helper's PEER words>)
+    [ ! -x /usr/local/sbin/pucknet ] || /usr/local/sbin/pucknet status 2>/dev/null | sed -n 's/^SLOT=/PUCKNET_SLOT=/p; s/^PEER=/PUCKNET /p'
 }
 
 # do_test_link: one link (TPK_LINK) and its rtuns. A link or jumps switched off on the

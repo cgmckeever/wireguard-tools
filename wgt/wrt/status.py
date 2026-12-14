@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, List
 
+from ..ctl import pucknet
 from ..ctl.applctl import (
     ago,
     size,
@@ -67,6 +68,9 @@ def status_text(text: str) -> str:
         state, ssid = keys["TRM_STATE"], keys.get("TRM_SSID", "")
         out_lines.append("Wi-Fi uplink: " + (f"{ssid} ({state})" if ssid and state else state
                                              or "no status from Travelmate"))
+    pn = pucknet.status_words(text)               # the page's pucknet row says the same
+    if pn:
+        out_lines.append("pucknet: " + pn)
     return "\n".join(out_lines)
 
 

@@ -277,4 +277,24 @@ def test_status_says_the_slot_and_switches(tmp_path):
     b.save(s)
     rc, out, _ = b.run("status")
     assert out.splitlines() == ["SLOT=1", "MAP=map", "JOIN=join", "HOST=nohost",
-                                "PEER=10.102.0.3 7 192.168.100.1:52100"]
+                                "PEER=10.102.0.3 7 192.168.100.1:52100 - -"]
+
+
+def test_status_names_each_box_and_which_way_it_joined(tmp_path):
+    """For the pages: the box's name from the peers file, and the device this box joined it
+    through (the box it's cabled into), or - (a box cabled into this one joined it)."""
+    b = Pn(tmp_path)
+    peers = b.root / "etc/pucknet/peers"
+    peers.write_text(peers.read_text().replace("10.102.2.0/24\n", "10.102.2.0/24 mcnugget\n")
+                     .replace("10.102.3.0/24\n", "10.102.3.0/24 fruit\n"))
+    (b.root / "var/run/pucknet").mkdir()
+    (b.root / "var/run/pucknet/joined").write_text("key2 eth0.1\n")
+    s = b.state()
+    s["hs"].update(key2=NOW - 5, key3=NOW - 9)
+    s["peers"]["key2"]["endpoint"] = "192.168.100.1:52100"
+    b.save(s)
+    rc, out, _ = b.run("status")
+    assert rc == 0
+    assert [x for x in out.splitlines() if x.startswith("PEER=")] == [
+        "PEER=10.102.0.2 5 192.168.100.1:52100 mcnugget eth0.1",
+        "PEER=10.102.0.3 9 - fruit -"]

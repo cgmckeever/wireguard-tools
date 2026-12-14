@@ -1058,8 +1058,9 @@ LuCI, Services > **Tunnel Puck**, shows:
 
 - **The puck:** whether it's on and starts at boot, the ethernet port's role, the uplink
   and the DHCP server that gave it its address (the network's router, or the box this one is
-  cabled into), and the Wi-Fi uplink as Travelmate reports it (the network it's on and its status;
-  `net cp` is a captive portal).
+  cabled into, named when it's one of yours over pucknet), the Wi-Fi uplink as Travelmate
+  reports it (the network it's on and its status; `net cp` is a captive portal), and
+  [pucknet](../pucknet/README.md#checking-it): the boxes it's linked with, by name, and which way.
 - **One section per gateway:** **The link**, this router's own connection to that gateway
   (last handshake; traffic received and sent; how long it's been up; its address). Under
   it is each jump, named for what that gateway's devices get through it:

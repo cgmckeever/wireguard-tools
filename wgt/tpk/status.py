@@ -12,6 +12,7 @@ import sys
 import time
 from typing import List
 
+from ..ctl import pucknet
 from .core import Stop, ago, die, lan_as, out, size
 from .gateway_cmds import STATE_WORDS, GatewayCmds
 
@@ -93,6 +94,9 @@ class Status(GatewayCmds):
         if get("DNS") in ("on", "off"):     # Puck DNS (tunnel-puck-exit dns; a Pi's is off)
             out(f"  Puck DNS: {get('DNS')}" + (": devices use the puck's DNS" if get("DNS") == "on"
                                                 else ": devices use their own DNS (an OpenWrt puck: tpk-ctl dns on)"))
+        pn = pucknet.status_words(st)               # the page's pucknet row says the same
+        if pn:
+            out(f"  pucknet: {pn}")
         names = self.the_gateways()
         if not names:
             out(f"  serves no gateway yet (tpk-ctl {self.puck_name} gateway add <gateway>)")

@@ -130,7 +130,9 @@ def test_a_new_box_on_a_spare_slot_is_already_held_by_the_others():
     f = pucknet.Fleet(SECRET, slots={"a": pucknet.Slot(1), "b": pucknet.Slot(2)})
     before = pucknet.peers(f, "a")
     pucknet.assign(f, "new", True)
-    assert pucknet.peers(f, "a")[1] == before[1]            # slot 3: the same key and addresses
+    after = pucknet.peers(f, "a")[1]                        # slot 3: the same key and addresses
+    assert (after.slot, after.public_key, after.allowed) == (before[1].slot, before[1].public_key, before[1].allowed)
+    assert (before[1].name, after.name) == ("-", "new")      # its name only once the others are run
     assert len(pucknet.peers(f, "a")) == 2 + pucknet.SPARE   # topped back up at its next run
 
 
@@ -149,7 +151,8 @@ def test_the_peers_file_names_the_box_and_holds_no_private_key():
     text = pucknet.peers_text(f, "pi")
     lines = text.splitlines()
     assert lines[0] == "slot 2 nomap join host"
-    assert lines[1] == f"peer 1 {pucknet.slot_public_key(f, 1)} 10.102.0.1/32,10.102.1.0/24"
+    assert lines[1] == f"peer 1 {pucknet.slot_public_key(f, 1)} 10.102.0.1/32,10.102.1.0/24 a"
+    assert lines[2].startswith("peer 3 ") and lines[2].endswith(" -")      # a spare slot: no name
     assert pucknet.private_key(f, 2) not in text and SECRET not in text and pucknet.psk(f) not in text
 
 
@@ -213,3 +216,27 @@ def test_a_switch_needs_a_known_box_and_name():
         pucknet.switch(f, "a", "both", False)
     with pytest.raises(WgtError, match="no pucknet slot"):
         pucknet.switch(f, "b", "join", False)
+
+
+# --- what status says of it (wrt-ctl and tpk-ctl status; the pages say the same) ---
+
+def test_status_words_say_each_box_and_which_way():
+    text = ("UPLINK=phy0-sta0\nPUCKNET_SLOT=2\n"
+            "PUCKNET 10.102.0.1 5 192.168.100.1:52100 mcnugget eth0.1\n"
+            "PUCKNET 10.102.0.3 200 10.20.30.140:52100 - -\n")
+    assert pucknet.status_words(text) == (
+        "slot 2 (10.102.0.2): mcnugget (10.102.0.1), the box this one is cabled into (eth0.1, 192.168.100.1), "
+        "handshake 5s ago; a box at 10.102.0.3, cabled into this one (10.20.30.140), handshake 3m ago")
+
+
+def test_status_words_with_no_box_linked_and_with_no_pucknet():
+    assert pucknet.status_words("PUCKNET_SLOT=1\n") == "slot 1 (10.102.0.1): no box linked now"
+    assert pucknet.status_words("UPLINK=eth0\n") == ""          # not set up: status says nothing
+
+
+def test_wrt_status_ends_with_pucknet():
+    from wgt.wrt.status import status_text
+    out = status_text("ACTIVE=none\nKILLSWITCH=off\nUPLINK=eth0.1\nPUCKNET_SLOT=2\n"
+                      "PUCKNET 10.102.0.1 5 192.168.100.1:52100 mcnugget eth0.1\n")
+    assert out.splitlines()[-1].startswith("pucknet: slot 2 (10.102.0.2): mcnugget (10.102.0.1), the box this")
+    assert "pucknet" not in status_text("ACTIVE=none\nKILLSWITCH=off\n")

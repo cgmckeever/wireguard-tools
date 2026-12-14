@@ -184,6 +184,7 @@ class Peer:
     slot: int
     public_key: str
     allowed: List[str]
+    name: str = "-"                 # the box's name, for its pages; "-": a spare slot
 
 
 def address(slot: int) -> str:
@@ -212,27 +213,27 @@ def peers(fleet: Fleet, name: str) -> List[Peer]:
     not given yet (a box that takes one is reached with no sync here). A slot whose box has
     no map (a Pi puck) carries its address only; a spare one carries both."""
     own = fleet.slots[name].slot
-    live = sorted((s.slot, s.map) for n, s in fleet.slots.items() if not s.revoked and n != name)
+    live = sorted((s.slot, s.map, n) for n, s in fleet.slots.items() if not s.revoked and n != name)
     used = {s.slot for s in fleet.slots.values()}
     spare = [n for n in range(SLOT_FIRST, SLOT_LAST + 1) if n not in used][:SPARE]
     out = []
-    for slot, has_map in live + [(n, True) for n in spare]:
+    for slot, has_map, box in live + [(n, True, "-") for n in spare]:
         if slot == own:
             continue
         allowed = [f"{address(slot)}/32"] + ([lan_map(slot)] if has_map else [])
-        out.append(Peer(slot, slot_public_key(fleet, slot), allowed))
+        out.append(Peer(slot, slot_public_key(fleet, slot), allowed, box))
     return sorted(out, key=lambda p: p.slot)
 
 
 def peers_text(fleet: Fleet, name: str) -> str:
     """The peers file a box is given (/etc/pucknet/peers): its own slot, whether its LAN is
     mapped, and its switches (slot <n> map|nomap join|nojoin host|nohost), then one line per
-    peer: peer <slot> <public key> <allowed IPs, comma-separated>. No private key in it:
-    those go apart (rule 6)."""
+    peer: peer <slot> <public key> <allowed IPs, comma-separated> <the box's name, or - for
+    a spare slot: only its pages read it>. No private key in it: those go apart (rule 6)."""
     s = fleet.slots[name]
     lines = [f"slot {s.slot} {'map' if s.map else 'nomap'} {'join' if s.join else 'nojoin'} "
              f"{'host' if s.host else 'nohost'}"]
-    lines += [f"peer {p.slot} {p.public_key} {','.join(p.allowed)}" for p in peers(fleet, name)]
+    lines += [f"peer {p.slot} {p.public_key} {','.join(p.allowed)} {p.name}" for p in peers(fleet, name)]
     return "\n".join(lines) + "\n"
 
 
@@ -340,3 +341,30 @@ def settings(fleet: Fleet, name: str, repo: str) -> Dict[str, str]:
     files = box_files(fleet, name)
     return {"PUCKNET_KEY": files["key"].strip(), "PUCKNET_PSK": files["psk"].strip(),
             "PUCKNET_PEERS": files["peers"], "PUCKNET_PORT": port(repo)}
+
+
+# --- what a box's status says of it (wrt-ctl and tpk-ctl status; their LuCI pages say the
+# same, kept in step by hand: luci/wrt.js and luci/tunnel-puck.js, pucknetWords) ---
+
+def status_words(text: str) -> str:
+    """The box's pucknet from its status lines (the helper's status, as each status script
+    passes it on: PUCKNET_SLOT=<n>, then PUCKNET <address> <seconds> <endpoint> <name> <via>
+    per box heard from): which boxes it's linked with, and which way. "" when it has none
+    set up."""
+    from .applctl import ago
+    slot, links = "", []
+    for line in text.splitlines():
+        if line.startswith("PUCKNET_SLOT="):
+            slot = line.split("=", 1)[1]
+        f = line.split()
+        if len(f) == 6 and f[0] == "PUCKNET":
+            addr, age, ep, name, via = f[1:]
+            who = f"{name} ({addr})" if name != "-" else f"a box at {addr}"
+            at = ep.rsplit(":", 1)[0] if ep != "-" else ""
+            links.append(f"{who}, cabled into this one" + (f" ({at})" if at else "") if via == "-"
+                         else f"{who}, the box this one is cabled into ({via}" + (f", {at})" if at else ")"))
+            links[-1] += f", handshake {ago(age)}"
+    if not slot:
+        return ""
+    head = f"slot {slot} ({address(int(slot))})" if slot.isdigit() else f"slot {slot}"
+    return f"{head}: " + ("; ".join(links) if links else "no box linked now")

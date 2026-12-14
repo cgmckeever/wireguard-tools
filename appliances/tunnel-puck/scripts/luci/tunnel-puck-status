@@ -64,4 +64,6 @@ for i in $(ubus list 'network.interface.*' 2>/dev/null); do
     ds=$(echo "$st" | jsonfilter -e '@.data.dhcpserver' 2>/dev/null)
     [ -z "$ds" ] || { echo "UPLINK_DHCP=$ds"; break; }
 done
+# pucknet, which boxes it's linked with (PUCKNET_SLOT=, PUCKNET <the helper's PEER words>)
+[ ! -x /usr/local/sbin/pucknet ] || /usr/local/sbin/pucknet status 2>/dev/null | sed -n 's/^SLOT=/PUCKNET_SLOT=/p; s/^PEER=/PUCKNET /p'
 owrt_wifi_state

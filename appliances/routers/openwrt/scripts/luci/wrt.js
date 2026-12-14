@@ -13,7 +13,7 @@ var WRT = '/usr/local/sbin/wrt',
 
 function readStatus() {
 	return fs.exec(WRT, [ 'status' ]).then(function(r) {
-		var s = { tunnels: [], stats: {}, paths: {}, splits: {} };
+		var s = { tunnels: [], stats: {}, paths: {}, splits: {}, pucknet: [] };
 		(r.stdout || '').trim().split('\n').forEach(function(line) {
 			var f = line.split(' ');
 			if (f[0] == 'STATS')
@@ -22,6 +22,8 @@ function readStatus() {
 				s.splits[f[1]] = f.slice(2).join(' ');
 			else if (f[0] == 'PATH')
 				s.paths[f[1]] = f.slice(2).join(' ').replace(/ -> /g, ' \u2192 ');
+			else if (f[0] == 'PUCKNET' && f.length == 6)
+				s.pucknet.push({ addr: f[1], age: f[2], ep: f[3], name: f[4], via: f[5] });
 			else if (f[0] == 'TUNNEL')
 				s.tunnels.push({ name: f[1], up: f[2], age: f[3], active: f[4] == 'active', desc: f.slice(5).join(' ').replace(/^wrt: /, '') });
 			else if (line.indexOf('=') > 0)
@@ -66,6 +68,28 @@ function ago(age) {
 	if (n < 120) return n + 's ' + _('ago');
 	if (n < 7200) return Math.floor(n / 60) + 'm ' + _('ago');
 	return Math.floor(n / 3600) + 'h ' + _('ago');
+}
+
+// pucknet: which boxes this one is linked with, and which way (PUCKNET_SLOT=, then a
+// PUCKNET line per box heard from: the pucknet helper's status). Kept in step by hand with
+// the other OpenWrt page's (wrt.js, tunnel-puck.js) and the CLI's, the source of truth
+// (wgt/ctl/pucknet.py, status_words).
+function pucknetWho(p) {
+	return p.name != '-' ? p.name + ' (' + p.addr + ')' : _('a box at %s').format(p.addr);
+}
+
+function pucknetWords(s) {
+	if (!s.PUCKNET_SLOT) return '';
+	var links = s.pucknet.map(function(p) {
+		var at = p.ep != '-' ? p.ep.replace(/:[0-9]+$/, '') : '';
+		return pucknetWho(p) + (p.via == '-'
+			? _(', cabled into this one') + (at ? ' (' + at + ')' : '')
+			: _(', the box this one is cabled into') + ' (' + p.via + (at ? ', ' + at : '') + ')')
+			+ ', ' + _('handshake') + ' ' + ago(p.age);
+	});
+	var slot = /^[0-9]+$/.test(s.PUCKNET_SLOT) ? _('slot') + ' ' + s.PUCKNET_SLOT + ' (10.102.0.' + s.PUCKNET_SLOT + ')'
+		: _('slot') + ' ' + s.PUCKNET_SLOT;
+	return slot + ': ' + (links.length ? links.join('; ') : _('no box linked now'));
 }
 
 // The Wi-Fi uplink as Travelmate reports it (TRM_SSID, TRM_STATE: openwrt-lib.sh's
@@ -179,7 +203,8 @@ return view.extend({
 						}, set ? _('Turn off') : _('Turn on'))),
 					portRow,
 					row(_('Uplink now'), s.UPLINK || _('none')),
-					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : ''
+					s.TRM_STATE !== undefined ? row(_('Wi-Fi uplink'), wifiUplink(s)) : '',
+					s.PUCKNET_SLOT ? row(_('pucknet'), pucknetWords(s)) : ''
 				])
 			]),
 			E('div', { 'class': 'cbi-section' }, [
