@@ -82,8 +82,8 @@ function uplinkWords(s) {
 // The one port set as an uplink (owrt-port's PRIORITY; applctl.py PORT_AS_UPLINK): set as
 // one isn't in use, which uplinkWords says.
 function portRole(s) {
-	return s.PRIORITY == 'high' ? _('an uplink, ahead of Wi-Fi (priority high)')
-		: s.PRIORITY ? _('an uplink, behind Wi-Fi (priority low): used when Wi-Fi isn\'t connected') : _('the uplink');
+	return s.PRIORITY == 'high' ? _('a WAN uplink, ahead of Wi-Fi (priority high)')
+		: s.PRIORITY ? _('a WAN uplink, behind Wi-Fi (priority low): used when Wi-Fi isn\'t connected') : _('the uplink');
 }
 
 // pucknet: which boxes this one is linked with, and which way (PUCKNET_SLOT=, then a

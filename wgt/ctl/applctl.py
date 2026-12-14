@@ -476,5 +476,5 @@ def uplink_words(dev: str, port: str = "") -> str:
 
 # The one ethernet port set as an uplink (owrt-port's PRIORITY), as port, status and the
 # pages say it (portRole there): set as one is not the same as in use, which uplink_words says.
-PORT_AS_UPLINK = {"low": "an uplink, behind Wi-Fi (priority low): used when Wi-Fi isn't connected",
-                  "high": "an uplink, ahead of Wi-Fi (priority high)"}
+PORT_AS_UPLINK = {"low": "a WAN uplink, behind Wi-Fi (priority low): used when Wi-Fi isn't connected",
+                  "high": "a WAN uplink, ahead of Wi-Fi (priority high)"}
