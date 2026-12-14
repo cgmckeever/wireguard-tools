@@ -2,14 +2,17 @@
 
 Cable one of your boxes' WAN into another's LAN, and the two reach each other with no
 setup: each box's own pages and SSH, and the devices on its LAN. On any other uplink, a
-hotel's say, it stays silent. Every box the tools manage has it: the OpenWrt routers
-(`wrt-ctl`), the OpenWrt pucks and the Pi pucks (`tpk-ctl`).
+hotel's say, it stays all but silent ([What a Hotel Sees](#what-a-hotel-sees)). Every box
+the tools manage has it: the OpenWrt routers (`wrt-ctl sync`), the OpenWrt pucks and the Pi
+pucks (`tpk-ctl init`). A Pi puck only ever joins: it has no LAN to cable into.
 
-Why it exists: plug fruitsalad-tm's port into mcnugget's LAN with the port in `lan`
-mode and the two LANs become one (a device on fruit's Wi-Fi can take mcnugget's lease
-and leave through mcnugget's tunnel, outside fruit's kill switch). With the port in
-`wan` mode fruit stays itself, but its wan zone refuses connections to the router, so
-there's no LuCI or SSH from mcnugget's side. pucknet is the way in for the second case.
+Why it exists: plug one router's port into another's LAN with the port in `lan` mode (part
+of that router's LAN), and the two LANs become one: a device on the first router's Wi-Fi can
+take the second's address and leave through its tunnel, outside the first's kill switch.
+Put the port in `wan` mode (its uplink) instead, and each router stays itself, but a
+router's wan side refuses connections to it, so there's no LuCI or SSH from the other side.
+pucknet is the way in for that case. (fruitsalad-tm cabled into mcnugget's LAN is the
+example below.)
 
 ## Addresses
 
@@ -20,8 +23,8 @@ there's no LuCI or SSH from mcnugget's side. pucknet is the way in for the secon
 
 Each box has a **slot**, 1 to 254, given by the tools counting up the first time
 pucknet is set up on it, and never given to another box
-([NETWORKS.md](../../NETWORKS.md)). `tpk-ctl <box> pucknet` and `wrt-ctl <router> sync`
-say it.
+([NETWORKS.md](../../NETWORKS.md)). `tpk-ctl <puck> pucknet` and `wrt-ctl <router> pucknet`
+(or `sync`) say it.
 
 The tools use it too: when a box's usual address doesn't answer, `tpk-ctl` and `wrt-ctl`
 try its pucknet address (after a puck's links, before its emergency door), and say so.
@@ -48,7 +51,8 @@ bin/pucknet remove            # take it away again
 ```
 
 It lists this computer's links that have a router, and names the ones that are your
-boxes (by `router.conf`'s `SSH` and `puck.conf`'s `SSH_LAN`) and the one that's the internet:
+boxes (by `router.conf`'s `SSH` and `puck.conf`'s `SSH_LAN`, when those hold its address,
+not a hostname) and the one that's the internet:
 
 ```
 Through which link does 10.102.0.0/16 go?
@@ -68,15 +72,33 @@ never changes a box.
 ## Setting It Up
 
 There's nothing to do beyond the usual: `wrt-ctl <router> sync` sets it up on a router,
-and `tpk-ctl <puck> pucknet` (or `all`) on a puck. A box that's both has one, from
-either. Run each box once; after that, a new box is known to the others already (each
-holds 8 spare slots' keys), so they need no sync to reach it.
+and `tpk-ctl <puck> init` on a puck. To bring it up to date alone: `wrt-ctl <router>
+pucknet` or `tpk-ctl <puck> pucknet` (`tpk-ctl <puck> all` runs it too). A box that's both
+has one, from either. A puck set up before pucknet existed needs that `pucknet` run once.
+
+Run each box once; after that, a new box is known to the others already (each holds 8
+spare slots' keys), so they need no run to reach it. Past 8 new boxes, run the others
+again.
 
 Then cable one box's WAN into another's LAN (on a one-port box, `port wan` first: see
 [the router's README](../routers/openwrt/README.md)). The cable comes behind the box's Wi-Fi
 (`port priority low`, the default), so the box keeps its own internet and the cable is only
-the way through to the other box; `port priority high` makes the other box its internet. When the cabled box's uplink comes
-up, it tries the other boxes through its new gateway, and the one there answers.
+the way through to the other box; `port priority high` makes the other box its internet.
+When the cabled box's uplink comes up, it tries the other boxes at its new gateway, then at
+the DHCP server that gave it its address (when that's another address), and the one there
+answers. The tunnel-puck page shows that DHCP server, so you can see which box it is.
+
+## Checking It
+
+```sh
+wrt-ctl <router> ssh /usr/local/sbin/pucknet status
+tpk-ctl <puck> ssh sudo /usr/local/sbin/pucknet status     # a Pi: as root
+```
+
+It prints the box's slot and switches, then a `PEER=` line per box it has heard from: its
+address, the seconds since its last handshake, and where it is
+(`PEER=10.102.0.2 39 192.168.100.218:52100`). Nothing listed after
+cabling: check the switches below, and that both boxes have had their pucknet run.
 
 ## The Switches
 
@@ -85,17 +107,19 @@ Each box can turn off either side, kept with its slot (both on unless turned off
 | Command | Off means |
 |---|---|
 | `<tool> <box> pucknet join on\|off` | the box never joins through its uplink: not a packet when its uplink comes up |
-| `<tool> <box> pucknet host on\|off` | boxes cabled into its LAN can't join it: the port stays shut on its LAN |
+| `<tool> <box> pucknet host on\|off` | boxes cabled into its LAN can't join it: the port is dropped on its LAN |
 
 `<tool>` is `tpk-ctl` or `wrt-ctl`; the switch is the box's, whichever sets it. Each
-applies the change to the box at once.
+applies the change to the box at once. A Pi puck has no LAN, so `host` means nothing
+there.
 
 ## What a Hotel Sees
 
-When a box's uplink comes up, it sends one ping to each other box's address, which goes
-out as a WireGuard handshake to the network's gateway, and waits 5 seconds. Nobody there
-holds a box's key, so nothing answers, and the box lets every peer go: about two
-handshake packets per box, then nothing. The port every box listens on (52100) never
+When a box's uplink comes up, it pings each peer it holds: the other boxes, and 8 spare
+slots for boxes not made yet. Each ping goes out as a WireGuard handshake to the network's
+gateway, then to its DHCP server if that's another address, with 5 seconds to answer
+after each. Nobody there holds a box's key, so nothing answers, and the box lets every
+peer go: a handshake or two per peer per address, then nothing. The port every box listens on (52100) never
 answers a packet without a key, so it looks closed to anyone scanning.
 
 A box that did join lets go when its uplink goes down, or after three minutes without a
@@ -107,13 +131,18 @@ nothing is sent towards a box that's gone.
 Every box's pucknet key is worked out from one secret, in `fleet/pucknet.json` on this
 computer. It never goes to a box: each box gets only its own private key, the fleet's
 PresharedKey and the others' public keys. **Back the file up**: without it, the tools
-make a new secret, and every box needs `pucknet` run again.
+make a new secret, and every box needs `pucknet` run again. The slots are lost with it,
+so the boxes may come back at different addresses.
 
 | Command | What it does |
 |---|---|
 | `<tool> <box> pucknet revoke` | a lost box: its slot is retired for good, and each other box drops it at its next pucknet run |
 | `<tool> <box> pucknet psk new` | a new fleet PresharedKey: a box not run since (a stolen one) can't reach the boxes that were |
 | `<tool> <box> pucknet secret new` | every key new, the same way |
+
+`psk new` and `secret new` are the fleet's, whichever box you name: they change only this
+computer's file. Then run each box's pucknet (`wrt-ctl <router> pucknet`, `tpk-ctl <puck>
+pucknet`), starting with any box you can reach only over pucknet, while you still can.
 
 A lost box holds only its own key, so it can't pass for another box; revoking its slot
 cuts it off once the others are run. Undoing a tool on a box keeps its slot.
@@ -123,9 +152,9 @@ cuts it off once the others are run. Undoing a tool on a box keeps its slot.
 | What | Where |
 |---|---|
 | the helper (join, let go, the minute check and its loop, status) | `/usr/local/sbin/pucknet` (this folder's `pucknet`) |
-| its key, the PresharedKey (mode 600), the peers | `/etc/pucknet/` |
+| its key, the PresharedKey (mode 600), the peers | `/etc/pucknet/` (also in the interface's config, as for any WireGuard interface) |
 | OpenWrt: the interface and its peers, the unreachable route for the rest of `10.102.0.0/16` | uci `network.pucknet`, `pucknet_<slot>`, `pucknet_none` |
-| OpenWrt: its zone (input accepted, masqueraded from the LAN), the LAN's way in, the port | uci `firewall.pn_zone`, `pn_fwd_lan`, `pn_port_wan` (join on), `pn_port_lan` (host on) |
+| OpenWrt: its zone (input accepted, masqueraded from the LAN), the LAN's way in, the port | uci `firewall.pn_zone`, `pn_fwd_lan`, `pn_port_wan` (join), `pn_port_lan` (host): ACCEPT when on, DROP when off |
 | OpenWrt: the LAN's map, and nothing else forwarded in | `/usr/share/nftables.d/chain-pre/dstnat/30-pucknet.nft`, `.../forward/30-pucknet.nft` |
 | OpenWrt: the hook, the minute check (procd keeps `pucknet watch` running), the backup list | `/etc/hotplug.d/iface/95-pucknet`, `/etc/init.d/pucknet` (System > Startup), `/lib/upgrade/keep.d/pucknet` |
 | OpenWrt with dropbear bound to one interface | uci `dropbear.pn` (SSH on pucknet too) |

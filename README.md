@@ -812,6 +812,7 @@ and nothing in your clone:
       log/         wrt-ctl log: its log as fetched, the newest LOG_KEEP (10)
     device-list.json each device's static number, across servers
     server-list.json each server's number (its device network), never given twice
+    pucknet.json     pucknet's secret (never leaves here: back it up) and each box's slot
 ```
 
 A server is listed when its folder has a `login` file, in name order (the
@@ -1209,7 +1210,8 @@ has both lists).
 
 Every box also gets **[pucknet](appliances/pucknet/README.md)**: cable one box's WAN into
 another's LAN, and each reaches the other at `10.102.0.<slot>` (its LuCI, SSH) and the devices
-on its LAN at `10.102.<slot>.x`, with no setup; on any other uplink it stays silent. Its keys
+on its LAN at `10.102.<slot>.x`, with no setup once each box has had its `sync` (a router)
+or `init` (a puck); on any other uplink it stays all but silent. Its keys
 come from one secret in `fleet/pucknet.json`, which never leaves this machine: back it up.
 `bin/pucknet` gives this computer its route there when its internet comes from
 another network ([Reaching the Boxes](appliances/pucknet/README.md#reaching-the-boxes-from-this-computer)).

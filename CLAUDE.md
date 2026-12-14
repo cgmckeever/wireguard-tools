@@ -103,7 +103,7 @@ server, bossk too.
   as a given number. `clients.resend` lists configs whose `# device-network:`
   changed. Archives without the key are refused, naming `PRE_NUMBER_COMMIT`.
 - The address ranges in `NETWORKS.md` (each server's `WG_SUBNET`, the devices'
-  `10.9.S.0/24` in `10.9.0.0/16`, tunnel-puck's `10.98.n`, `10.99.0`, `10.100.n`, `10.101.n`): running servers and
+  `10.9.S.0/24` in `10.9.0.0/16`, tunnel-puck's `10.98.n`, `10.99.0`, `10.100.n`, `10.101.n`, pucknet's `10.102.0`, `10.102.n`): running servers and
   pucks hold them. A new range goes there first, kept clear of the others by a check.
 
 ## Rules

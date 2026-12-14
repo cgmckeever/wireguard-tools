@@ -390,6 +390,10 @@ yet, restarts the router's network once (its network daemon loads WireGuard only
 starts): the session pauses, and the router is back in about 30
 seconds. No `reboot` is needed there.
 
+**Both:** `init` ends by setting up [pucknet](../pucknet/README.md), the link to your other
+boxes when one is cabled into another (a puck set up before it: `tpk-ctl <puck> pucknet`
+once).
+
 **Check:** `check` says `nothing on the puck clashes with tunnel-puck` (then notes the box in its `README.md`). `config` ends with `settings look complete` and, with the emergency door, prints no note about `CF_TOKEN_FILE`. `init` ends with `init done`, and on Debian/Pi `reboot` ends with `<puck> is back`. With the emergency door: the dashboard shows the tunnel
 **Healthy**, and `ssh SSH_CLOUDFLARE` opens a browser login once **[Browser]**,
 then a shell.
@@ -870,7 +874,8 @@ bin/tpk-ctl wifi sync                                 # the puck's Wi-Fi becomes
 ```
 
 Among networks in range, the puck joins the highest on the list, and moves on
-to the next if one fails to connect; ethernet still wins when plugged in.
+to the next if one fails to connect. On a Pi, ethernet still wins when plugged in; on an
+OpenWrt puck the port comes behind Wi-Fi unless `port priority high`.
 `sync` removes the networks tunnel-puck saved earlier that aren't on the list
 (not the one in use right now) and leaves others alone (on Debian/Pi, one Imager saved;
 on OpenWrt, the router's own). Edit the file and sync again to change it; `tpk-ctl all` syncs it
@@ -908,6 +913,7 @@ The port's commands, for reference:
 bin/tpk-ctl port          # which it is now
 bin/tpk-ctl port lan      # back in the router's LAN (a two-port's wan port: a second LAN port)
 bin/tpk-ctl port wan      # the uplink again
+bin/tpk-ctl port priority high   # as the uplink, ahead of Wi-Fi (low, the default: behind it)
 ```
 
 Or in LuCI, System > Startup: `owrt-port`'s **Start** (the uplink) and
