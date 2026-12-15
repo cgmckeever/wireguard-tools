@@ -1,7 +1,8 @@
 #!/bin/sh
-# owrt-port [wan|lan] | priority [high|low] | zone <network>: an OpenWrt box's ethernet
-# port, and its uplinks' firewall zone. The box's, not a tool's (as its Wi-Fi is): installed as
-# /usr/local/sbin/owrt-port by tpk-ctl (link) and wrt-ctl (sync), the same file; run by
+# owrt-port [wan|lan] | priority [high|low] | zone <network> | endpoints: an OpenWrt box's
+# ethernet port, its uplinks' firewall zone, and its tunnels on the best uplink. The box's,
+# not a tool's (as its Wi-Fi is): installed as /usr/local/sbin/owrt-port by tpk-ctl (link)
+# and wrt-ctl (sync), the same file; run by
 # openwrt-lib.sh's owrt_port (tpk-ctl port, wrt-ctl port), LuCI's Tunnel Puck and
 # WireGuard Routing pages, and System > Startup: owrt-port's Start makes the port the
 # uplink, Stop puts it back in the LAN.
@@ -20,6 +21,8 @@
 #             only; wan and wan6 noted in WAN_SAVED, then off). A one-port router: the
 #             bridge back as it was
 #   zone <n>  network <n> in the router's wan zone, where every uplink is
+#   endpoints a tunnel whose server is routed through another uplink than the best one now
+#             (it came up while that one was down) is brought up again through the best
 # Changes apply two seconds later, detached: the cable may be the session running this.
 set -e
 SAVED=/etc/owrt/port-lan
@@ -99,6 +102,60 @@ wan_live() {
         [ "$(ifstatus "$n" 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null)" = "$u" ] && return 0
     done
     return 1
+}
+
+# best_uplink: the device of the uplink the box goes out through now: of the wan zone's
+# networks up with a default route, the one at the lowest metric (netifd's own word, not
+# the main table: a tunnel taking the default route moves an uplink's out of it).
+best_uplink() {
+    z=$(wan_zone); [ -n "$z" ] || return 0
+    for n in $(uci -q get "firewall.$z.network"); do
+        st=$(ubus call "network.interface.$n" status 2>/dev/null) || continue
+        [ "$(printf '%s' "$st" | jsonfilter -e '@.up' 2>/dev/null)" = true ] || continue
+        printf '%s' "$st" | jsonfilter -e '@.route[@.target="0.0.0.0"].target' >/dev/null 2>&1 || continue
+        d=$(printf '%s' "$st" | jsonfilter -e '@.l3_device' 2>/dev/null) || continue
+        m=$(printf '%s' "$st" | jsonfilter -e '@.metric' 2>/dev/null) || m=0
+        echo "${m:-0} $d"
+    done | sort -n | head -n 1 | cut -d' ' -f2
+}
+
+# routes_to <address>: its host routes, "<metric> <device> <gateway, or ->" each, best first.
+routes_to() {
+    ip -4 route show "$1" 2>/dev/null | awk '{m = 0; d = ""; g = "-"
+        for (i = 1; i < NF; i++) {if ($i == "dev") d = $(i + 1); if ($i == "via") g = $(i + 1); if ($i == "metric") m = $(i + 1)}
+        if (d != "") print m, d, g}' | sort -n
+}
+
+# endpoints: each WireGuard tunnel up whose server is routed through another uplink than the
+# best one now, brought up again through the best one. netifd routes a tunnel's server
+# through the uplink that was best when the tunnel came up, and keeps that route: a tunnel
+# that came up while Wi-Fi was off stays on the cable (priority low) once Wi-Fi is back, and
+# a cable without internet (a box chained to another) leaves it dead, the LAN cut off behind
+# a kill switch. The route stays after the tunnel goes down, so it's taken away between the
+# two. pucknet's peers have no fixed server: left alone. Run by the hook when an uplink
+# comes up (openwrt-lib.sh's owrt_port_service).
+endpoints() {
+    b=$(best_uplink); [ -n "$b" ] || return 0
+    for i in $(wg show interfaces 2>/dev/null); do
+        [ "$i" != pucknet ] || continue
+        for ep in $(wg show "$i" endpoints 2>/dev/null | awk '{sub(/:[0-9]+$/, "", $2); if ($2 ~ /^[0-9.]+$/) print $2}'); do
+            r=$(routes_to "$ep" | head -n 1 | cut -d' ' -f2)
+            [ -n "$r" ] && [ "$r" != "$b" ] || continue
+            say "$i: its server ($ep) is routed through $r, the way out when it came up: up again through $b, the best way now"
+            ubus call "network.interface.$i" down >/dev/null 2>&1 || true
+            n=0
+            while [ $n -lt 10 ] && [ "$(ubus call "network.interface.$i" status 2>/dev/null | jsonfilter -e '@.up' 2>/dev/null)" = true ]; do
+                sleep 1; n=$((n + 1))
+            done
+            routes_to "$ep" | while read -r _ d g; do
+                [ "$d" != "$b" ] || continue
+                if [ "$g" = - ]; then ip -4 route del "$ep" dev "$d" 2>/dev/null || true
+                else ip -4 route del "$ep" via "$g" dev "$d" 2>/dev/null || true; fi
+            done
+            ubus call "network.interface.$i" up >/dev/null 2>&1 || true
+            break
+        done
+    done
 }
 
 case "${1:-}" in
@@ -203,5 +260,6 @@ case "${1:-}" in
         apply
         say "the port ($ports) is in the LAN again" ;;
     zone) [ -n "${2:-}" ] || exit 2; zone "$2" ;;
-    *) echo "usage: $0 [wan|lan] | priority [high|low] | zone <network>" >&2; exit 2 ;;
+    endpoints) endpoints ;;
+    *) echo "usage: $0 [wan|lan] | priority [high|low] | zone <network> | endpoints" >&2; exit 2 ;;
 esac

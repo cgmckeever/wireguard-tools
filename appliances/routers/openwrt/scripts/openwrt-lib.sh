@@ -900,6 +900,7 @@ owrt_ap_list() {
 # out of the LAN bridge as the uplink owrt_wan. Two: the wan port the uplink (as shipped),
 # or a second LAN port. Its notes: $WDIR/port-lan, $WDIR/wan-port.
 PORT_HELPER=/usr/local/sbin/owrt-port
+UPLINKS_HOOK=/etc/hotplug.d/iface/92-owrt-uplinks   # an uplink up: tunnels onto the best one (owrt-port endpoints)
 KEEP_DIR=/lib/upgrade/keep.d
 
 # owrt_keep <name> <path>...: what the box's backups (sysupgrade -b, LuCI's Backup) and a
@@ -921,7 +922,8 @@ owrt_port() {
     "$PORT_HELPER" "$@"
 }
 
-# owrt_port_service: System > Startup's switch for the port (with the helper, by either tool).
+# owrt_port_service: System > Startup's switch for the port, and the hook that keeps the
+# tunnels on the best uplink (with the helper, by either tool).
 owrt_port_service() {
     put 755 /etc/init.d/owrt-port <<'EOF'
 #!/bin/sh /etc/rc.common
@@ -933,7 +935,17 @@ start() { /usr/local/sbin/owrt-port wan; }
 stop() { /usr/local/sbin/owrt-port lan; }
 shutdown() { :; }    # not at power-off: the port keeps its role
 EOF
-    owrt_keep owrt "$PORT_HELPER" /etc/init.d/owrt-port '/etc/rc.d/*owrt-port' "$WDIR/"   # $WDIR: the port's and Wi-Fi's notes
+    put 755 "$UPLINKS_HOOK" <<'EOF'
+#!/bin/sh
+# owrt: an uplink up: a tunnel left on another one (it came up while this one was down) is
+# brought up again through the best one (owrt-port endpoints). Detached: it waits for the
+# tunnel to go down. (openwrt-lib.sh's owrt_port_service)
+[ "$ACTION" = ifup ] || exit 0
+case "$INTERFACE" in loopback|lan|pucknet|wg_*|wgpk*) exit 0 ;; esac
+[ -x /usr/local/sbin/owrt-port ] || exit 0
+( /usr/local/sbin/owrt-port endpoints ) </dev/null >/dev/null 2>&1 &
+EOF
+    owrt_keep owrt "$PORT_HELPER" /etc/init.d/owrt-port '/etc/rc.d/*owrt-port' "$UPLINKS_HOOK" "$WDIR/"   # $WDIR: the port's and Wi-Fi's notes
 }
 
 # owrt_port_info: what check says about the port, one line (reads only).
@@ -958,7 +970,7 @@ owrt_port_undo() {
     fi
     [ ! -x "$1" ] || return 0
     [ ! -x /etc/init.d/owrt-port ] || { /etc/init.d/owrt-port disable; rm -f /etc/init.d/owrt-port; }
-    rm -f "${PORT_HELPER:?}" "${KEEP_DIR:?}/owrt"
+    rm -f "${PORT_HELPER:?}" "${UPLINKS_HOOK:?}" "${KEEP_DIR:?}/owrt"
 }
 
 # --- the web page: HTTPS (LuCI's web server, uhttpd) ---

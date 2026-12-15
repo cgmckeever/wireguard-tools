@@ -90,6 +90,7 @@ init.d/wrt-tunnel enabled
 init.d/wrt-killswitch enable
 --- files
 0o755 etc/hotplug.d/iface/91-wrt
+0o755 etc/hotplug.d/iface/92-owrt-uplinks
 0o755 etc/init.d/wrt-killswitch
 0o755 etc/init.d/wrt-tunnel
 enabled etc/rc.d/wrt-killswitch

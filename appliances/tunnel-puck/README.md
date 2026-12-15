@@ -875,7 +875,9 @@ bin/tpk-ctl wifi sync                                 # the puck's Wi-Fi becomes
 
 Among networks in range, the puck joins the highest on the list, and moves on
 to the next if one fails to connect. On a Pi, ethernet still wins when plugged in; on an
-OpenWrt puck the port comes behind Wi-Fi unless `port priority high`.
+OpenWrt puck the port comes behind Wi-Fi unless `port priority high`; a link that came
+up during a Wi-Fi drop is restarted through Wi-Fi when it's back (the box's
+`92-owrt-uplinks` hook, wrt's too).
 `sync` removes the networks tunnel-puck saved earlier that aren't on the list
 (not the one in use right now) and leaves others alone (on Debian/Pi, one Imager saved;
 on OpenWrt, the router's own). Edit the file and sync again to change it; `tpk-ctl all` syncs it
@@ -1229,7 +1231,7 @@ and `appliances/tunnel-puck/scripts/` (on OpenWrt, also
 | `scripts/puck.sh` | on the puck, as root, sent by `tpk-ctl` after `ids.sh`, `puck-lib.sh` and the puck's own `puck-debian.sh` or `puck-openwrt.sh` (the top says how to run it by hand) |
 | `bin/wgt gateway <step>` | on the gateway, as root, from its own wireguard-tools checkout (a wgt server's login line names it; else `/opt/wireguard-tools`): `tpk-ctl` sends only the settings, on stdin. Every gateway's checkout needs a recent pull |
 | `scripts/tunnel-puck-exit` | installed on the puck: the exit's firewall rules (`exit-debian.sh` or `exit-openwrt.sh` put in) |
-| `../routers/openwrt/scripts/owrt-port` | installed on an OpenWrt puck (and by wrt-ctl): the box's ethernet (one port: LAN or uplink; two: the wan port the uplink or a LAN port), and an uplink network into the wan zone |
+| `../routers/openwrt/scripts/owrt-port` | installed on an OpenWrt puck (and by wrt-ctl): the box's ethernet (one port: LAN or uplink; two: the wan port the uplink or a LAN port), an uplink network into the wan zone, and tunnels back onto the best uplink (`endpoints`) |
 | `scripts/tunnel-puck-gateway` | installed on an OpenWrt puck: one gateway's link or clients off and on (the page's buttons; kept through reboots) |
 | `scripts/luci/` | installed on an OpenWrt puck with LuCI: the Tunnel Puck page |
 
@@ -1278,7 +1280,7 @@ the gateway through a pipe.
 | uci `firewall.tpk_zone`, `tpk_fwd_wan` | `link` | the links' and jumps' zone, and its way to wan (where every uplink is) |
 | an entry in the wan zone's networks | `wifi`, `port wan` | each uplink network it makes (the box's Wi-Fi `owrt_wwan`, its port's `owrt_wan`), in the router's wan zone as Travelmate puts its own; taken out with it |
 | `/etc/init.d/tunnel-puck`, `/etc/init.d/owrt-port` | `link` | LuCI's System > Startup switches: the links and jumps on or off (they start through it: `auto 0`), and the port's role |
-| `/usr/local/sbin/owrt-port` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, and puts an uplink network in the router's wan zone; `undo` leaves it while the port is moved, or wrt is there |
+| `/usr/local/sbin/owrt-port`, `/etc/hotplug.d/iface/92-owrt-uplinks` | `link` (wrt-ctl's `sync` too) | the box's: moves the port, puts an uplink network in the router's wan zone, and (the hook) restarts a link or tunnel left on a worse uplink when the better one comes up; `undo` leaves them while the port is moved, or wrt is there |
 | nftables table `inet tunnel_puck` | `link`, `exit` | the exit's rules (fw4's own table is left alone) |
 | `/etc/hotplug.d/iface/90-tunnel-puck` | `link` | runs each exit as its interface comes and goes, follows the uplink, restarts a link that couldn't start |
 | pucknet: uci `network.pucknet*`, `firewall.pn_*`, `/etc/pucknet/`, `/usr/local/sbin/pucknet`, `/etc/init.d/pucknet` (the minute check), its hook and fw4 includes | `pucknet`, `all` (wrt-ctl's `sync` too) | the link between the boxes, the box's: [its README](../pucknet/README.md#on-the-box) lists each; `undo` leaves it while wrt is on the box |

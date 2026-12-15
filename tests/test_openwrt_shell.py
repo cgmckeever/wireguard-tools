@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -951,6 +952,94 @@ def test_init_names_the_box_as_the_tools_store_it(tmp_path):
 def test_a_puck_names_itself_at_init_from_its_folder_not_puck_name():
     assert 'owrt_hostname "$1"' in (TPK / "puck-openwrt.sh").read_text()
     assert 'init) target_init "${1:-}"' in (TPK / "puck.sh").read_text()
+
+
+# --- a tunnel left on another uplink comes back to the best one (owrt-port endpoints) ---
+
+PINNED = "66.234.152.98 via 192.168.100.1 dev eth0.1 proto static metric 1000\n"
+
+
+def two_uplinks(tmp_path: Path, wifi_up: bool = True, route: str = PINNED) -> Box:
+    """fruit's case: the cable (owrt_wan, eth0.1, priority low: 1000, to a box without
+    internet) and Wi-Fi (wwan, phy0-sta0, 600), both in the wan zone; the tunnel wg_proton up,
+    its server's route netifd made through <route>."""
+    b = port_router(tmp_path)
+    b.uci("add_list firewall.@zone[1].network=owrt_wan", "add_list firewall.@zone[1].network=wwan")
+    default = '"route": [{"target": "0.0.0.0", "mask": 0, "nexthop": "%s"}]'
+    b.state(l3_owrt_wan="eth0.1", l3_wwan="phy0-sta0", hostroutes=route,
+            ep_wg_proton="pubkey-proton\t66.234.152.98:51820\n", ep_pucknet="pubkey-nug\t192.168.100.1:52100\n")
+    b.write("state/status/owrt_wan", "{%s, \"metric\": 1000}" % (default % "192.168.100.1"))
+    b.write("state/status/wwan", "{%s, \"metric\": 600}" % (default % "172.20.0.1"))
+    b.up("owrt_wan", "wg_proton", "pucknet", *(["wwan"] if wifi_up else []))
+    return b
+
+
+def endpoints(b: Box):
+    return b._run([*SHELL, str(b.root / "usr/local/sbin/owrt-port"), "endpoints"])
+
+
+def test_a_tunnel_left_on_the_cable_comes_back_to_wifi(tmp_path):
+    """It came up while Wi-Fi was off: netifd routed its server through the cable and kept
+    that route (it stays when the tunnel goes down too). Wi-Fi back: down, the route taken
+    away, up again (netifd then routes it through Wi-Fi). pucknet's peers are left alone."""
+    b = two_uplinks(tmp_path)
+    b.state(hostroutes=PINNED + "192.168.100.1 dev eth0.1 proto static metric 1000\n")
+    rc, _, err = endpoints(b)
+    assert rc == 0, err
+    assert "wg_proton: its server (66.234.152.98) is routed through eth0.1" in err and "through phy0-sta0" in err
+    calls = b.calls()
+    down = calls.index("ubus call network.interface.wg_proton down")
+    gone = calls.index("ip -4 route del 66.234.152.98 via 192.168.100.1 dev eth0.1")
+    assert down < gone < calls.index("ubus call network.interface.wg_proton up")
+    assert b.is_up("wg_proton")
+    assert b.file("state/hostroutes") == "192.168.100.1 dev eth0.1 proto static metric 1000\n"
+    assert not any("pucknet" in c and ("down" in c or "route del" in c) for c in calls)
+
+
+def test_a_tunnel_already_on_the_best_uplink_or_with_no_route_is_left_alone(tmp_path):
+    for case in ("on wifi", "no route", "wifi down"):
+        b = two_uplinks(tmp_path / case.replace(" ", "-"), wifi_up=case != "wifi down",
+                        route={"on wifi": "66.234.152.98 via 172.20.0.1 dev phy0-sta0 proto static metric 600\n",
+                               "no route": ""}.get(case, PINNED))
+        rc, _, err = endpoints(b)
+        assert rc == 0, (case, err)
+        assert not any("wg_proton down" in c or "route del" in c for c in b.calls()), case
+
+
+def test_the_best_uplink_is_the_lowest_metric_with_a_default_route(tmp_path):
+    """The port at priority high (10) is ahead of Wi-Fi: a tunnel on Wi-Fi moves to the cable.
+    An uplink up without a default route (no DHCP answer yet) isn't a way out."""
+    b = two_uplinks(tmp_path, route="66.234.152.98 via 172.20.0.1 dev phy0-sta0 proto static metric 600\n")
+    b.state(status_owrt_wan='{"route": [], "metric": 10}')
+    endpoints(b)
+    assert "ubus call network.interface.wg_proton down" not in b.calls()
+    b.state(status_owrt_wan='{"route": [{"target": "0.0.0.0", "nexthop": "192.168.100.1"}], "metric": 10}')
+    endpoints(b)
+    assert "ip -4 route del 66.234.152.98 via 172.20.0.1 dev phy0-sta0" in b.calls()
+
+
+def test_the_hook_runs_it_when_an_uplink_comes_up_and_goes_with_the_helper(tmp_path):
+    """Placed with the port's switch by either tool, kept in backups; an uplink up runs
+    endpoints, detached; a tunnel, pucknet or the LAN coming up doesn't; undo takes it with
+    the helper."""
+    b = two_uplinks(tmp_path)
+    rc, _, err = b.router("sync", TUNNELS="")
+    assert rc == 0, err
+    b.write("usr/local/sbin/owrt-port", rooted((OPENWRT / "owrt-port").read_text(), b.root), 0o755)
+    hook = b.root / "etc/hotplug.d/iface/92-owrt-uplinks"
+    assert "/etc/hotplug.d/iface/92-owrt-uplinks" in b.file("lib/upgrade/keep.d/owrt")
+    for i in ("wg_proton", "pucknet", "lan", "wgpk_dengar"):
+        b._run([*SHELL, str(hook)], extra={"ACTION": "ifup", "INTERFACE": i})
+    b._run([*SHELL, str(hook)], extra={"ACTION": "ifdown", "INTERFACE": "wwan"})
+    assert "ubus call network.interface.wg_proton down" not in b.calls()
+    b._run([*SHELL, str(hook)], extra={"ACTION": "ifup", "INTERFACE": "wwan"})
+    for _ in range(100):                                 # detached
+        if b.file("state/hostroutes") == "":
+            break
+        time.sleep(0.1)
+    assert b.file("state/hostroutes") == ""
+    b.router("undo")
+    assert not hook.exists()
 
 
 # --- the box's own settings (owrt_settings: init and settings, from router.conf) ---

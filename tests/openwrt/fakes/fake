@@ -8,6 +8,9 @@ box's state under $OWRT_ROOT/state/:
   hs/<if>          wg show <if> latest-handshakes
   up/<if>          present: ubus says <if> is up (ifup makes it, ifdown removes it)
   l3/<if>          ubus's l3_device for network <if> (lan: br-lan)
+  status/<if>      more of ubus's status for network <if>, JSON ({"metric": 600, "route": [...]})
+  ep/<if>          wg show <if> endpoints
+  hostroutes       ip -4 route show <address>'s lines, all addresses' (ip route del takes one away)
   rules            ip rule's added rules, one a line (ip rule add/del/show [pref N])
   df-free          df -k's free KB on the flash (600 when absent)
   logread          logread's output (the in-memory log)
@@ -17,6 +20,7 @@ $OWRT_ROOT/nft.in; sysctl reads and keeps state/sysctl/<key>. jsonfilter reads -
 
 import json
 import os
+import re
 import sys
 
 ROOT = os.environ["OWRT_ROOT"]
@@ -31,6 +35,23 @@ def read(*p, default=""):
         return default
 
 
+# jsonfilter's paths as the scripts write them: @.a.b, @.a[0], @.a[@.k="v"].b (the first match)
+STEP = re.compile(r'\.(\w+)|\[(\d+)\]|\[@\.(\w+)="([^"]*)"\]')
+
+
+def walk(v, path):
+    path = path[1:] if path.startswith("@") else path
+    for m in STEP.finditer(path):
+        if m.group(1) is not None:
+            v = v.get(m.group(1)) if isinstance(v, dict) else None
+        elif m.group(2) is not None:
+            v = v[int(m.group(2))] if isinstance(v, list) and int(m.group(2)) < len(v) else None
+        else:
+            v = next((x for x in v if isinstance(x, dict) and str(x.get(m.group(3))) == m.group(4)), None) \
+                if isinstance(v, list) else None
+    return v
+
+
 def main(me, args):
     with open(os.path.join(ROOT, "calls.log"), "a") as log:
         log.write(" ".join([me, *args]) + "\n")
@@ -41,6 +62,16 @@ def main(me, args):
         words = [a for a in args if a not in ("-4", "-o", "-br")]
         if words[:3] == ["route", "show", "default"]:
             sys.stdout.write(read("route"))
+        elif words[:2] == ["route", "show"] and len(words) > 2:
+            sys.stdout.write("".join(r + "\n" for r in read("hostroutes").splitlines() if r.split()[:1] == [words[2]]))
+        elif words[:2] == ["route", "del"] and len(words) > 2:
+            want = " ".join(words[2:]) + " "
+            rs = read("hostroutes").splitlines()
+            keep = [r for r in rs if not (r + " ").startswith(want)]
+            if len(keep) == len(rs):
+                return 2
+            with open(os.path.join(ST, "hostroutes"), "w") as f:
+                f.write("".join(r + "\n" for r in keep))
         elif words[:1] == ["rule"] and len(words) > 1:
             rules = [line for line in read("rules").splitlines() if line]
             spec = " ".join(words[2:])
@@ -97,6 +128,8 @@ def main(me, args):
     if me == "wg":
         if args[:1] == ["show"] and len(args) > 2 and args[2] == "latest-handshakes":
             sys.stdout.write(read("hs", args[1]))
+        elif args[:1] == ["show"] and len(args) > 2 and args[2] == "endpoints":
+            sys.stdout.write(read("ep", args[1]))
         elif args[:2] == ["show", "interfaces"]:
             print(" ".join(sorted(os.listdir(os.path.join(ST, "up")))) if os.path.isdir(os.path.join(ST, "up")) else "")
         return 0
@@ -114,7 +147,16 @@ def main(me, args):
             up = os.path.exists(os.path.join(ST, "up", name))
             l3 = read("l3", name).strip()
             dev = ',\n\t"l3_device": "%s"' % l3 if l3 else ""
-            print('{\n\t"up": %s,\n\t"pending": false%s\n}' % ("true" if up else "false", dev))
+            more = read("status", name).strip()
+            more = ",\n" + json.dumps(json.loads(more))[1:-1] if more else ""
+            print('{\n\t"up": %s,\n\t"pending": false%s%s\n}' % ("true" if up else "false", dev, more))
+        elif args[:1] == ["call"] and len(args) > 2 and args[1].startswith("network.interface.") and args[2] in ("up", "down"):
+            os.makedirs(os.path.join(ST, "up"), exist_ok=True)
+            f = os.path.join(ST, "up", args[1][len("network.interface."):])
+            if args[2] == "up":
+                open(f, "w").close()
+            elif os.path.exists(f):
+                os.remove(f)
         elif args[:3] == ["call", "network", "get_proto_handlers"]:
             print('{\n\t"wireguard": {\n\t}\n}')
         return 0
@@ -130,9 +172,7 @@ def main(me, args):
         found = False
         for i, a in enumerate(args):
             if a == "-e":
-                v = data
-                for k in args[i + 1].lstrip("@.").split("."):
-                    v = v.get(k) if isinstance(v, dict) else None
+                v = walk(data, args[i + 1])
                 if v is not None:
                     print(("true" if v else "false") if isinstance(v, bool) else v)    # as the box's
                     found = True
