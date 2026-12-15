@@ -104,13 +104,15 @@ class Pn:
         return p.read_text().splitlines() if p.exists() else []
 
     def run(self, *args):
-        defs = "".join(f'{n}() {{ "{sys.executable}" "{self.fake}" {n} "$@"; }}\n'
-                       for n in ("wg", "ip", "ping", "date", "sleep"))
+        # The fake's paths through the environment: in the text, rooted() would move one
+        # under /tmp (CI's temp folder) into the box, where it isn't.
+        defs = "".join(f'{n}() {{ "$PN_PY" "$PN_FAKE" {n} "$@"; }}\n' for n in ("wg", "ip", "ping", "date", "sleep"))
         defs += "logger() { :; }\n"
         body = HELPER.read_text().split("\n", 1)[1]
         text = rooted(defs + body, self.root)
         r = subprocess.run([*SHELL, "-s", "--", *args], input=text, capture_output=True, text=True,
-                           env={"PATH": "/usr/bin:/bin", "PN_ROOT": str(self.root), "LC_ALL": "C"}, timeout=60)
+                           env={"PATH": "/usr/bin:/bin", "PN_ROOT": str(self.root), "LC_ALL": "C",
+                                "PN_PY": sys.executable, "PN_FAKE": str(self.fake)}, timeout=60)
         return r.returncode, r.stdout, r.stderr
 
 
