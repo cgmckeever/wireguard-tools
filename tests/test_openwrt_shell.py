@@ -672,6 +672,70 @@ def test_a_network_marked_off_is_saved_never_joined_and_listed_so(tmp_path):
     assert """first=$(printf '%s\\n' "${WIFI_LIST:-}" | grep -v '^[#!]' | grep . | head -n 1)""" in lib
 
 
+def gave_up(b: Box, entry: str) -> None:
+    """What Travelmate does after 3 failed joins in a row."""
+    b.uci(f"set travelmate.{entry}.enabled=0")
+
+
+def revive(b: Box):
+    """The box's helper, as cron runs it."""
+    path = b.root / "usr/local/sbin/owrt-wifi"
+    b.write("tmp/owrt-wifi", rooted(path.read_text().replace(str(b.root), ""), b.root), 0o755)
+    return b._run([*SHELL, str(b.root / "tmp/owrt-wifi")])
+
+
+def test_a_network_travelmate_gave_up_on_comes_back_one_thats_off_doesnt(tmp_path):
+    """fruit, 2026-12-16: five bad minutes of the hotel's Wi-Fi, 3 failed joins, and Travelmate
+    had switched the network off for good: the box lived on its cable, and had nothing once
+    that was pulled. The helper, from cron, switches what the list has on back on."""
+    b = wifi_box(tmp_path)
+    b.write("etc/crontabs/root", "0 3 * * * /root/other\n")
+    assert wifi(b, "sync", WIFI_LIST="Marriott::\n!Cafe::")[0] == 0
+    tab = b.file("etc/crontabs/root").replace(str(b.root), "")
+    assert tab == "0 3 * * * /root/other\n*/10 * * * * /usr/local/sbin/owrt-wifi\n"
+    assert wifi(b, "sync", WIFI_LIST="Marriott::\n!Cafe::")[0] == 0
+    assert b.file("etc/crontabs/root").count("owrt-wifi") == 1
+    gave_up(b, "owrt_up_1_radio0")
+    rc, out, _ = wifi(b, "list")
+    assert rc == 0 and "  Marriott\n" in out, out       # on in the list, whatever Travelmate thinks now
+    rc, _, err = revive(b)
+    assert rc == 0, err
+    assert b.get("travelmate.owrt_up_1_radio0.enabled") == "1"
+    assert b.get("travelmate.owrt_up_2_radio0.enabled") == "0"
+    (b.root / "calls.log").write_text("")
+    revive(b)
+    assert not any("commit" in c for c in b.calls())     # nothing to do: nothing written
+    assert wifi(b, "sync", WIFI_LIST="!Marriott::\nCafe::")[0] == 0
+    revive(b)
+    assert b.get("travelmate.owrt_up_1_radio0.enabled") == "0"
+
+
+def test_the_routers_own_entry_comes_back_only_while_its_listed(tmp_path):
+    """fruit's Marriott entry is the router's own (LuCI's): marked while the list uses it; off
+    the list (removed, even after Travelmate gave up on it; a sync without it) it stays off.
+    remove all takes the helper, its cron line and the marks away."""
+    b = wifi_box(tmp_path)
+    b.uci("add travelmate uplink", "set travelmate.@uplink[0].device=radio0", "set travelmate.@uplink[0].ssid=Marriott",
+          "set travelmate.@uplink[0].enabled=0")
+    both, one = "Bespin::correct-horse\nMarriott::", "Bespin::correct-horse"
+    for leave in (lambda: wifi(b, "remove", WIFI_SSID="Marriott"), lambda: wifi(b, "sync", WIFI_LIST=one)):
+        assert wifi(b, "sync", WIFI_LIST=both)[0] == 0
+        gave_up(b, "@uplink[0]")
+        revive(b)
+        assert b.get("travelmate.@uplink[0].enabled") == "1"
+        gave_up(b, "@uplink[0]")
+        rc, _, err = leave()
+        assert rc == 0, err
+        revive(b)
+        assert b.get("travelmate.@uplink[0].enabled") == "0"
+    wifi(b, "sync", WIFI_LIST=both)
+    rc, _, err = wifi(b, "remove", WIFI_SSID="all")
+    assert rc == 0, err
+    assert b.get("travelmate.@uplink[0].owrt_on") is None
+    assert b.file("usr/local/sbin/owrt-wifi") is None and "owrt-wifi" not in (b.file("etc/crontabs/root") or "")
+    assert b.file("lib/upgrade/keep.d/owrt-wifi") is None
+
+
 def test_use_says_when_it_runs_without_its_lock(tmp_path):
     """L2 (review 1795897640): with no flock, use still works but says it has no lock; with
     one (BusyBox's applet), it says nothing about it."""

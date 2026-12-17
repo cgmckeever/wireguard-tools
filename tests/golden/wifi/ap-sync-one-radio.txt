@@ -25,6 +25,7 @@ travelmate.owrt_up_1_radio0=uplink
 travelmate.owrt_up_1_radio0.device='radio0'
 travelmate.owrt_up_1_radio0.ssid='Bespin'
 travelmate.owrt_up_1_radio0.enabled='1'
+travelmate.owrt_up_1_radio0.owrt_on='1'
 --- network
 network.lan=interface
 network.lan.device='br-lan'

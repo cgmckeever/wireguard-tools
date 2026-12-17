@@ -66,6 +66,9 @@ fleet/appliances/glmini1/
     network that's the uplink right now (`all` too: plug in ethernet first; a sync that
     drops it keeps it until it's off it). The examples'
     sample lines with a published password are refused too.
+  - **Never given up on (OpenWrt):** Travelmate switches a network off for good after 3
+    failed joins in a row (a few bad minutes of a hotel's Wi-Fi). The box switches one the
+    list has on back on, within 10 minutes. So keep a network off with `wifi off`, not in LuCI.
   - **Off, kept:** a line starting with `!` (`!hotel::password`) is saved on the box but
     never joined: Travelmate's entry for it is off (a Pi: autoconnect off). `wifi off
     <name>` and `wifi on <name>` add or take away the mark in `wifi.conf`, then sync.

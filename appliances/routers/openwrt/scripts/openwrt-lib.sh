@@ -159,6 +159,12 @@ fw_commit() {
 #   bootstrap    a bare box with no uplink: the list's first network on by itself, without
 #                Travelmate, so init can download it; sync later hands the same station
 #                (${W}_sta_1_<radio>) to Travelmate.
+# Travelmate gives up on a network after 3 failed joins in a row: it writes the entry's
+# enabled=0, for good (a bad five minutes of a hotel's Wi-Fi, and the box never joins it
+# again). So an entry the list has on is marked, owrt_on=1, and a helper (WIFI_HELPER, from
+# cron every 10 minutes) switches a marked one back on. One that's off in the list, or
+# taken off it, has no mark and stays off. (Travelmate's own "revive" loses its count at a
+# restart or reboot, then leaves the entry off, and stops after 3 rounds.)
 # Passwords go into uci through uci batch's stdin (uci_secret), never a command line, and
 # no file holds them but uci's own. A radio carrying the box's access points (ap.conf,
 # below) isn't a client radio while another radio is left.
@@ -200,6 +206,51 @@ station_on() {
     done
     return 0
 }
+# trm_on <entry>: on as the list has it: switched on, or marked so (Travelmate gave up on
+# it for now). trm_mark/trm_unmark: switched on with the mark; the mark gone.
+trm_on() { [ "$(uci -q get "travelmate.$1.enabled")" != 0 ] || [ "$(uci -q get "travelmate.$1.owrt_on")" = 1 ]; }
+trm_mark() { uci set "travelmate.$1.enabled=1"; uci set "travelmate.$1.owrt_on=1"; }
+trm_unmark() { uci -q delete "travelmate.$1.owrt_on" || true; }
+
+# wifi_helper: the helper that switches a marked entry back on, and its cron line.
+# wifi_helper_gone: both away.
+WIFI_HELPER=/usr/local/sbin/owrt-wifi
+wifi_helper() {
+    put 755 "$WIFI_HELPER" <<'EOF'
+#!/bin/sh
+# owrt-wifi: the networks the box's Wi-Fi list has on (marked owrt_on), switched back on in
+# Travelmate, which switches one off for good after 3 failed joins. From cron, every 10
+# minutes. To keep one off, take it off in the list (wifi off <name>), not in LuCI.
+# (openwrt-lib.sh's wifi_helper)
+[ "$(uci -q get travelmate.global.trm_enabled)" = 1 ] || exit 0
+c=""
+for u in $(uci -q show travelmate | sed -n "s/^travelmate\.\([^.=]*\)\.owrt_on='1'\$/\1/p"); do
+    [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] || continue
+    uci set "travelmate.$u.enabled=1"; c=1
+    logger -t owrt-wifi "Wi-Fi '$(uci -q get "travelmate.$u.ssid")': Travelmate had given up on it: on again" 2>/dev/null || true
+done
+[ -z "$c" ] || uci commit travelmate
+EOF
+    cron_line "$WIFI_HELPER" "*/10 * * * * $WIFI_HELPER"
+    owrt_keep owrt-wifi "$WIFI_HELPER" /etc/crontabs/root
+}
+wifi_helper_gone() {
+    cron_line "$WIFI_HELPER" ""
+    rm -f "${WIFI_HELPER:?}" "${KEEP_DIR:?}/owrt-wifi"
+}
+
+# cron_line <word> <line, or empty>: root's one cron line holding <word> becomes <line>
+# (empty: none), the others as they are, and cron restarts if that changed anything.
+cron_line() {
+    tab=/etc/crontabs/root
+    [ "$(grep -F -- "$1" "$tab" 2>/dev/null || true)" != "$2" ] || return 0
+    mkdir -p "${tab%/*}"
+    { grep -vF -- "$1" "$tab" 2>/dev/null || true; [ -z "$2" ] || printf '%s\n' "$2"; } > "$tab.new"
+    mv -f "$tab.new" "$tab"
+    [ -z "$2" ] || /etc/init.d/cron enable
+    /etc/init.d/cron restart >/dev/null 2>&1 || true
+}
+
 # uplinks: the box's uplink entries, "<section>:<ssid>".
 # (Read-only steps run before adopt, so an older tool's tpk_up_/wr_up_ count too.)
 uplinks() {
@@ -223,10 +274,9 @@ owrt_wifi_list() {
     need_trm
     # The list's networks: the box's own entries, and the router's own it uses (on).
     up=$(uplink) now=$(connected)
-    mine=$(uplinks | while IFS=: read -r u n; do [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] || printf '%s\n' "$n"; done
-           trm_theirs | while read -r u d n; do
-               [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] || printf '%s\n' "$n"; done)
-    offs=$(uplinks | while IFS=: read -r u n; do [ "$(uci -q get "travelmate.$u.enabled")" != 0 ] || printf '%s\n' "$n"; done)
+    mine=$(uplinks | while IFS=: read -r u n; do ! trm_on "$u" || printf '%s\n' "$n"; done
+           trm_theirs | while read -r u d n; do ! trm_on "$u" || printf '%s\n' "$n"; done)
+    offs=$(uplinks | while IFS=: read -r u n; do trm_on "$u" || printf '%s\n' "$n"; done)
     printf 'uplink now: %s\n' "$up"
     list=$(stations | cut -d: -f2- | awk '!seen[$0]++')
     if [ -z "$list" ]; then echo "saved Wi-Fi: none (the ${THING} uses ethernet only)"; return 0; fi
@@ -338,6 +388,7 @@ wifi_base() {
         wifi_exact
     else
         trm_theirs | while read -r u d n; do
+            trm_unmark "$u"
             [ "$(uci -q get "travelmate.$u.enabled")" = 0 ] && continue
             uci set "travelmate.$u.enabled=0"; log "Travelmate's own entry for '$n' ($d) off: the box's list decides what's joined"
         done
@@ -353,6 +404,7 @@ wifi_base() {
     # rebind protection, so the sign-in page loads on a LAN device.
     uci set "travelmate.global.trm_captive=${WIFI_CAPTIVE:-1}"
     uci commit travelmate
+    wifi_helper
     [ "$UPNET" = ${W}_wwan ] || log "Travelmate's uplink network: $UPNET (the router's own)"
     [ "$UPNET" = ${W}_wwan ] || uplink_net_gone      # the box's own, not needed now
 }
@@ -397,7 +449,7 @@ owrt_wifi_export() {
         x=$(station_on "$d" "$n")
         if [ -z "$x" ] && [ "$who" = router ]; then printf "GONE\tTravelmate's own entry for '%s' (%s, no saved station)\n" "$n" "$d"; continue; fi
         if [ -z "$x" ]; then printf 'NOTE\t%s: no saved station on %s, so no password to bring over\n' "$n" "$d"; continue; fi
-        en=1; [ "$(uci -q get "travelmate.$u.enabled")" != 0 ] || en=0
+        en=1; trm_on "$u" || en=0
         c=0; [ -z "$(on_now "$n")" ] || [ "$(on_now "$n")" != "$up" ] || c=1
         pw=""; [ "$(uci -q get "wireless.$x.encryption" || echo none)" = none ] || pw=$(uci -q get "wireless.$x.key" || true)
         printf 'WIFI\t%s\t%s\t%s::%s\n' "$en" "$c" "$n" "$pw"
@@ -452,14 +504,14 @@ wifi_entry() {
         # for it, so a second one of the box's beside it would never be used.
         theirs=$(trm_theirs | N="$2" awk -v r="$r" '$2 == r && substr($0, length($1) + length($2) + 3) == ENVIRON["N"] {print $1; exit}')
         if [ -n "$theirs" ]; then
-            [ "${4:-}" = off ] || uci set "travelmate.$theirs.enabled=1"
+            [ "${4:-}" = off ] || trm_mark "$theirs"
             log "Wi-Fi '$2' on $r: Travelmate's own entry for it, as it is"
             continue
         fi
         uci set "travelmate.$u=uplink"
         uci set "travelmate.$u.device=$r"
         uci set "travelmate.$u.ssid=$2"
-        if [ "${4:-}" = off ]; then uci set "travelmate.$u.enabled=0"; else uci set "travelmate.$u.enabled=1"; fi
+        if [ "${4:-}" = off ]; then uci set "travelmate.$u.enabled=0"; else trm_mark "$u"; fi
     done
     uci commit travelmate
 }
@@ -504,8 +556,10 @@ wifi_off() {
         done < "$UPLINKS_WAS"
         rm -f "${UPLINKS_WAS:?}" "$UPLINKS_WAS.now"
     fi
+    for u in $(trm_theirs | cut -d' ' -f1); do trm_unmark "$u"; done
     uci set travelmate.global.trm_enabled=0
     uci commit travelmate
+    wifi_helper_gone
     uci commit wireless
     /etc/init.d/travelmate stop >/dev/null 2>&1 || true
     /etc/init.d/travelmate disable
@@ -654,7 +708,8 @@ EOF
     # removing it switches that entry off.
     mine=$(trm_theirs | N="$WIFI_SSID" awk 'ENVIRON["N"] == "all" || substr($0, length($1) + length($2) + 3) == ENVIRON["N"] {print $1}')
     for t in $mine; do
-        [ "$(uci -q get "travelmate.$t.enabled")" = 0 ] && continue
+        trm_on "$t" || continue
+        trm_unmark "$t"
         uci set "travelmate.$t.enabled=0"; log "Wi-Fi '$(uci -q get "travelmate.$t.ssid")': Travelmate's own entry off"
         found="$found -"
     done
@@ -1116,11 +1171,7 @@ settings_watchdog() {
     if [ "$now" = "$line" ]; then
         log "WireGuard watchdog: ${line:+every $BOX_WG_WATCHDOG min}${line:-off}"; return 0
     fi
-    mkdir -p "${tab%/*}"
-    { grep -vF wireguard_watchdog "$tab" 2>/dev/null || true; [ -z "$line" ] || printf '%s\n' "$line"; } > "$tab.new"
-    mv -f "$tab.new" "$tab"
-    [ -z "$line" ] || /etc/init.d/cron enable
-    /etc/init.d/cron restart >/dev/null 2>&1 || true
+    cron_line wireguard_watchdog "$line"
     if [ -n "$line" ]; then log "WireGuard watchdog: every $BOX_WG_WATCHDOG min (cron)"
     else log "WireGuard watchdog: off (its cron line is gone)"; fi
 }

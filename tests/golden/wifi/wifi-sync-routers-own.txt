@@ -26,6 +26,7 @@ travelmate.@uplink[0]=uplink
 travelmate.@uplink[0].device='radio0'
 travelmate.@uplink[0].ssid='Bespin'
 travelmate.@uplink[0].enabled='1'
+travelmate.@uplink[0].owrt_on='1'
 travelmate.@uplink[1]=uplink
 travelmate.@uplink[1].device='radio0'
 travelmate.@uplink[1].ssid='MedallionNet'
@@ -34,6 +35,7 @@ travelmate.owrt_up_1_radio1=uplink
 travelmate.owrt_up_1_radio1.device='radio1'
 travelmate.owrt_up_1_radio1.ssid='Bespin'
 travelmate.owrt_up_1_radio1.enabled='1'
+travelmate.owrt_up_1_radio1.owrt_on='1'
 --- network
 network.lan=interface
 network.lan.device='br-lan'
