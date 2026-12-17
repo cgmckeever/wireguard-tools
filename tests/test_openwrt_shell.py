@@ -1020,16 +1020,18 @@ def test_the_best_uplink_is_the_lowest_metric_with_a_default_route(tmp_path):
 
 def test_the_hook_runs_it_when_an_uplink_comes_up_and_goes_with_the_helper(tmp_path):
     """Placed with the port's switch by either tool, kept in backups; an uplink up runs
-    endpoints, detached; a tunnel, pucknet or the LAN coming up doesn't; undo takes it with
-    the helper."""
+    endpoints, detached; pucknet or the LAN coming up doesn't, nor a tunnel but for itself;
+    undo takes it with the helper."""
     b = two_uplinks(tmp_path)
     rc, _, err = b.router("sync", TUNNELS="")
     assert rc == 0, err
     b.write("usr/local/sbin/owrt-port", rooted((OPENWRT / "owrt-port").read_text(), b.root), 0o755)
     hook = b.root / "etc/hotplug.d/iface/92-owrt-uplinks"
     assert "/etc/hotplug.d/iface/92-owrt-uplinks" in b.file("lib/upgrade/keep.d/owrt")
-    for i in ("wg_proton", "pucknet", "lan", "wgpk_dengar"):
+    b.uci("set network.wgpk_dengar=interface", "set network.wgpk_dengar.proto=wireguard")
+    for i in ("pucknet", "lan", "wgpk_dengar"):
         b._run([*SHELL, str(hook)], extra={"ACTION": "ifup", "INTERFACE": i})
+    time.sleep(0.5)
     b._run([*SHELL, str(hook)], extra={"ACTION": "ifdown", "INTERFACE": "wwan"})
     assert "ubus call network.interface.wg_proton down" not in b.calls()
     b._run([*SHELL, str(hook)], extra={"ACTION": "ifup", "INTERFACE": "wwan"})
@@ -1040,6 +1042,52 @@ def test_the_hook_runs_it_when_an_uplink_comes_up_and_goes_with_the_helper(tmp_p
     assert b.file("state/hostroutes") == ""
     b.router("undo")
     assert not hook.exists()
+
+
+def test_a_tunnel_that_comes_up_after_the_uplinks_check_is_moved_too(tmp_path):
+    """fruit, 2026-12-17: Wi-Fi came back, its check moved Proton, and the dengar link, still
+    starting then, came up 3 s later onto the cable's old route. Its own ifup moves it, and
+    only it."""
+    b = two_uplinks(tmp_path)
+    b.state(hostroutes=PINNED + PINNED.replace("66.234.152.98", "192.3.63.161"),
+            ep_wgpk_dengar="pubkey-dengar\t192.3.63.161:51821\n")
+    b.up("wgpk_dengar")
+    b.uci("set network.wgpk_dengar=interface", "set network.wgpk_dengar.proto=wireguard")
+    assert b.router("sync", TUNNELS="")[0] == 0
+    b.write("usr/local/sbin/owrt-port", rooted((OPENWRT / "owrt-port").read_text(), b.root), 0o755)
+    b._run([*SHELL, str(b.root / "etc/hotplug.d/iface/92-owrt-uplinks")],
+           extra={"ACTION": "ifup", "INTERFACE": "wgpk_dengar"})
+    for _ in range(100):                                 # detached
+        if "ubus call network.interface.wgpk_dengar up" in b.calls():
+            break
+        time.sleep(0.1)
+    assert b.file("state/hostroutes") == PINNED and b.is_up("wgpk_dengar")
+    assert "ubus call network.interface.wg_proton down" not in b.calls()
+
+
+def test_a_tunnel_that_keeps_coming_up_on_the_wrong_uplink_isnt_restarted_forever(tmp_path):
+    """Its restart runs the hook again: three in a row, then it's left, said, until an uplink
+    comes up; one that's on the best uplink starts the count afresh."""
+    b = two_uplinks(tmp_path)
+
+    def tunnel_up() -> str:
+        b.state(hostroutes=PINNED)                       # netifd picked the cable again
+        rc, _, err = b._run([*SHELL, str(b.root / "usr/local/sbin/owrt-port"), "endpoints", "wg_proton"])
+        assert rc == 0, err
+        return err
+
+    def downs() -> int:
+        return b.calls().count("ubus call network.interface.wg_proton down")
+    said = [tunnel_up() for _ in range(5)]
+    assert downs() == 3 and "left as it is" in said[3] and "left as it is" in said[4]
+    b.state(hostroutes=PINNED)
+    endpoints(b)                                         # an uplink up
+    assert downs() == 4
+    b.state(hostroutes="66.234.152.98 via 172.20.0.1 dev phy0-sta0 proto static metric 600\n")
+    b._run([*SHELL, str(b.root / "usr/local/sbin/owrt-port"), "endpoints", "wg_proton"])
+    for _ in range(5):
+        tunnel_up()
+    assert downs() == 7
 
 
 # --- the box's own settings (owrt_settings: init and settings, from router.conf) ---

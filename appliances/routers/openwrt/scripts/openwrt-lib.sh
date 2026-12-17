@@ -900,7 +900,7 @@ owrt_ap_list() {
 # out of the LAN bridge as the uplink owrt_wan. Two: the wan port the uplink (as shipped),
 # or a second LAN port. Its notes: $WDIR/port-lan, $WDIR/wan-port.
 PORT_HELPER=/usr/local/sbin/owrt-port
-UPLINKS_HOOK=/etc/hotplug.d/iface/92-owrt-uplinks   # an uplink up: tunnels onto the best one (owrt-port endpoints)
+UPLINKS_HOOK=/etc/hotplug.d/iface/92-owrt-uplinks   # an uplink or a tunnel up: tunnels onto the best uplink (owrt-port endpoints)
 KEEP_DIR=/lib/upgrade/keep.d
 
 # owrt_keep <name> <path>...: what the box's backups (sysupgrade -b, LuCI's Backup) and a
@@ -938,12 +938,14 @@ EOF
     put 755 "$UPLINKS_HOOK" <<'EOF'
 #!/bin/sh
 # owrt: an uplink up: a tunnel left on another one (it came up while this one was down) is
-# brought up again through the best one (owrt-port endpoints). Detached: it waits for the
-# tunnel to go down. (openwrt-lib.sh's owrt_port_service)
+# brought up again through the best one (owrt-port endpoints). A tunnel up: the same, for
+# that one (it can come up onto a worse uplink's old route after the uplink's own check).
+# Detached: it waits for the tunnel to go down. (openwrt-lib.sh's owrt_port_service)
 [ "$ACTION" = ifup ] || exit 0
-case "$INTERFACE" in loopback|lan|pucknet|wg_*|wgpk*) exit 0 ;; esac
+case "$INTERFACE" in loopback|lan|pucknet) exit 0 ;; esac
 [ -x /usr/local/sbin/owrt-port ] || exit 0
-( /usr/local/sbin/owrt-port endpoints ) </dev/null >/dev/null 2>&1 &
+only=""; [ "$(uci -q get "network.$INTERFACE.proto")" != wireguard ] || only=$INTERFACE
+( /usr/local/sbin/owrt-port endpoints $only ) </dev/null >/dev/null 2>&1 &
 EOF
     owrt_keep owrt "$PORT_HELPER" /etc/init.d/owrt-port '/etc/rc.d/*owrt-port' "$UPLINKS_HOOK" "$WDIR/"   # $WDIR: the port's and Wi-Fi's notes
 }

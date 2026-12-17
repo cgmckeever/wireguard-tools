@@ -297,7 +297,8 @@ router's own traffic, and wrt's tunnels with it, into that VPN.
   Wi-Fi drop during a sync) is routed to its server through the other one, and OpenWrt
   keeps it there; when the better one comes back, the box restarts that tunnel through it
   (`owrt-port endpoints`, from `/etc/hotplug.d/iface/92-owrt-uplinks`), so a tunnel
-  doesn't stay dead on a cable to a box with no internet.
+  doesn't stay dead on a cable to a box with no internet. A tunnel that comes up onto the
+  worse one after that check is moved as it comes up.
 - **A router set up by hand first:** rename a hand-made `wg_` tunnel whose name a
   config's tunnel would take (`sync` refuses it; `check` says CLASH if it takes the default route, else INFO), and set any other
   that takes the default route to stay off at boot (`check` WARNs; starting a tunnel takes it down
@@ -394,7 +395,7 @@ for now, another WireGuard interface that takes the default route
 | uci `travelmate.owrt_up_*`, `wireless.owrt_sta_*`, `/etc/owrt/stations-was`, `/etc/owrt/uplinks-was` | `wifi`, `init` | the box's Wi-Fi: the same names whichever tool syncs it ([shared code](#the-shared-code)) |
 | uci `wireless.owrt_ap_*`, `/etc/owrt/aps-was` | `ap sync`, `ap use` | the box's access points, and how the router's own of the same name were (on/off) |
 | uci `network.owrt_wwan`, an entry in the wan zone's networks | `wifi`, `init` | only on a router without an uplink network of its own: Travelmate's, in the router's wan zone as Travelmate puts its own (`wifi remove all` takes both away) |
-| `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port`, `/etc/hotplug.d/iface/92-owrt-uplinks` | `sync` (tunnel-puck's `link` too) | the box's port helper, its Startup switch, and the hook that restarts a tunnel left on a worse uplink when the better one comes up; `undo` leaves them while the port is moved, or the other tool is there |
+| `/usr/local/sbin/owrt-port`, `/etc/init.d/owrt-port`, `/etc/hotplug.d/iface/92-owrt-uplinks` | `sync` (tunnel-puck's `link` too) | the box's port helper, its Startup switch, and the hook that restarts a tunnel left on a worse uplink when the better one, or that tunnel, comes up; `undo` leaves them while the port is moved, or the other tool is there |
 | uci `network.owrt_wan` (in the wan zone), `/etc/owrt/port-lan` | `port wan` | a one-port router: the port as the uplink (metric 1000, behind Wi-Fi; 10 at priority high), and the port it took from the LAN bridge |
 | `/etc/owrt/port-priority` | `port priority high` | the port's priority as an uplink: there, `high`; gone, `low` |
 | `wan`/`wan6` off, the wan port in `br-lan`, `/etc/owrt/wan-port` | `port lan` | a two-port router: its wan port as a LAN port, and how wan and wan6 were |

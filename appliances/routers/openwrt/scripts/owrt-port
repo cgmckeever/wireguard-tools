@@ -1,5 +1,5 @@
 #!/bin/sh
-# owrt-port [wan|lan] | priority [high|low] | zone <network> | endpoints: an OpenWrt box's
+# owrt-port [wan|lan] | priority [high|low] | zone <network> | endpoints [<tunnel>]: an OpenWrt box's
 # ethernet port, its uplinks' firewall zone, and its tunnels on the best uplink. The box's,
 # not a tool's (as its Wi-Fi is): installed as /usr/local/sbin/owrt-port by tpk-ctl (link)
 # and wrt-ctl (sync), the same file; run by
@@ -22,7 +22,8 @@
 #             bridge back as it was
 #   zone <n>  network <n> in the router's wan zone, where every uplink is
 #   endpoints a tunnel whose server is routed through another uplink than the best one now
-#             (it came up while that one was down) is brought up again through the best
+#             (it came up while that one was down) is brought up again through the best;
+#             with <tunnel>, only that one, which just came up
 # Changes apply two seconds later, detached: the cable may be the session running this.
 set -e
 SAVED=/etc/owrt/port-lan
@@ -133,14 +134,29 @@ routes_to() {
 # a cable without internet (a box chained to another) leaves it dead, the LAN cut off behind
 # a kill switch. The route stays after the tunnel goes down, so it's taken away between the
 # two. pucknet's peers have no fixed server: left alone. Run by the hook when an uplink
-# comes up (openwrt-lib.sh's owrt_port_service).
+# comes up, for every tunnel, and when a tunnel does, for that one: one still starting at the
+# uplink's check comes up after it, onto the old route. Bringing a tunnel up runs the hook
+# again, so each is restarted at most TRIES times in a row (counted in RUN_TRIES.<tunnel>,
+# gone once it's on the best uplink) until an uplink next comes up.
+TRIES=3 RUN_TRIES=/var/run/owrt-port.tries
 endpoints() {
+    only=${1:-}
+    [ -n "$only" ] || rm -f "${RUN_TRIES:?}".*
     b=$(best_uplink); [ -n "$b" ] || return 0
     for i in $(wg show interfaces 2>/dev/null); do
         [ "$i" != pucknet ] || continue
+        [ -z "$only" ] || [ "$i" = "$only" ] || continue
+        moved=""
         for ep in $(wg show "$i" endpoints 2>/dev/null | awk '{sub(/:[0-9]+$/, "", $2); if ($2 ~ /^[0-9.]+$/) print $2}'); do
             r=$(routes_to "$ep" | head -n 1 | cut -d' ' -f2)
             [ -n "$r" ] && [ "$r" != "$b" ] || continue
+            moved=1
+            t=$(cat "$RUN_TRIES.$i" 2>/dev/null || echo 0)
+            if [ "$t" -ge "$TRIES" ]; then
+                say "$i: its server ($ep) is still routed through $r, not $b, after $t restarts: left as it is until an uplink comes up"
+                break
+            fi
+            echo $((t + 1)) > "$RUN_TRIES.$i"
             say "$i: its server ($ep) is routed through $r, the way out when it came up: up again through $b, the best way now"
             ubus call "network.interface.$i" down >/dev/null 2>&1 || true
             n=0
@@ -155,6 +171,7 @@ endpoints() {
             ubus call "network.interface.$i" up >/dev/null 2>&1 || true
             break
         done
+        [ -n "$moved" ] || rm -f "${RUN_TRIES:?}.$i"
     done
 }
 
@@ -260,6 +277,6 @@ case "${1:-}" in
         apply
         say "the port ($ports) is in the LAN again" ;;
     zone) [ -n "${2:-}" ] || exit 2; zone "$2" ;;
-    endpoints) endpoints ;;
-    *) echo "usage: $0 [wan|lan] | priority [high|low] | zone <network> | endpoints" >&2; exit 2 ;;
+    endpoints) endpoints "${2:-}" ;;
+    *) echo "usage: $0 [wan|lan] | priority [high|low] | zone <network> | endpoints [<tunnel>]" >&2; exit 2 ;;
 esac
