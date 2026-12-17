@@ -974,6 +974,13 @@ def two_uplinks(tmp_path: Path, wifi_up: bool = True, route: str = PINNED) -> Bo
     return b
 
 
+def wait_for(done) -> None:
+    """Until what the hook runs detached is done: a minute at most (a loaded machine is slow)."""
+    end = time.monotonic() + 60
+    while not done() and time.monotonic() < end:
+        time.sleep(0.1)
+
+
 def endpoints(b: Box):
     return b._run([*SHELL, str(b.root / "usr/local/sbin/owrt-port"), "endpoints"])
 
@@ -1035,10 +1042,7 @@ def test_the_hook_runs_it_when_an_uplink_comes_up_and_goes_with_the_helper(tmp_p
     b._run([*SHELL, str(hook)], extra={"ACTION": "ifdown", "INTERFACE": "wwan"})
     assert "ubus call network.interface.wg_proton down" not in b.calls()
     b._run([*SHELL, str(hook)], extra={"ACTION": "ifup", "INTERFACE": "wwan"})
-    for _ in range(100):                                 # detached
-        if b.file("state/hostroutes") == "":
-            break
-        time.sleep(0.1)
+    wait_for(lambda: b.file("state/hostroutes") == "")
     assert b.file("state/hostroutes") == ""
     b.router("undo")
     assert not hook.exists()
@@ -1057,10 +1061,7 @@ def test_a_tunnel_that_comes_up_after_the_uplinks_check_is_moved_too(tmp_path):
     b.write("usr/local/sbin/owrt-port", rooted((OPENWRT / "owrt-port").read_text(), b.root), 0o755)
     b._run([*SHELL, str(b.root / "etc/hotplug.d/iface/92-owrt-uplinks")],
            extra={"ACTION": "ifup", "INTERFACE": "wgpk_dengar"})
-    for _ in range(100):                                 # detached
-        if "ubus call network.interface.wgpk_dengar up" in b.calls():
-            break
-        time.sleep(0.1)
+    wait_for(lambda: "ubus call network.interface.wgpk_dengar up" in b.calls())
     assert b.file("state/hostroutes") == PINNED and b.is_up("wgpk_dengar")
     assert "ubus call network.interface.wg_proton down" not in b.calls()
 
