@@ -14,6 +14,9 @@ box's state under $OWRT_ROOT/state/:
   rules            ip rule's added rules, one a line (ip rule add/del/show [pref N])
   df-free          df -k's free KB on the flash (600 when absent)
   logread          logread's output (the in-memory log)
+  apk-missing      packages apk info -e says aren't installed, until an apk add of them works
+  apk-fails        how many more apk adds fail
+  no-wireguard     how many more times netifd says it has no WireGuard handler
 wg genkey prints a new key, and wg pubkey its public key ("pub-" and a digest of it), so
 a key and its pair can be told apart and matched; nft -f -'s stdin is kept in
 $OWRT_ROOT/nft.in; sysctl reads and keeps state/sysctl/<key>. jsonfilter reads -i's file (else stdin) for each -e '@.a.b'. Anything else succeeds and prints nothing."""
@@ -50,6 +53,15 @@ def walk(v, path):
             v = next((x for x in v if isinstance(x, dict) and str(x.get(m.group(3))) == m.group(4)), None) \
                 if isinstance(v, list) else None
     return v
+
+
+def countdown(name):
+    """True, and one less, while state/<name>'s count lasts."""
+    n = int(read(name).strip() or 0)
+    if n > 0:
+        with open(os.path.join(ST, name), "w") as f:
+            f.write(str(n - 1))
+    return n > 0
 
 
 def main(me, args):
@@ -97,6 +109,15 @@ def main(me, args):
     if me == "df":
         print("Filesystem           1K-blocks      Used Available Use% Mounted on")
         print(f"/dev/mtdblock4            1792      1160 {read('df-free').strip() or '600':>9}  65% /overlay")
+        return 0
+    if me == "apk" and args[:2] == ["info", "-e"]:
+        return 1 if args[2] in read("apk-missing").split() else 0
+    if me == "apk" and args[:1] == ["add"]:
+        if countdown("apk-fails"):
+            return 1
+        left = [p for p in read("apk-missing").split() if p not in args]
+        with open(os.path.join(ST, "apk-missing"), "w") as f:
+            f.write(" ".join(left))
         return 0
     if me == "logread":
         sys.stdout.write(read("logread"))
@@ -158,7 +179,7 @@ def main(me, args):
             elif os.path.exists(f):
                 os.remove(f)
         elif args[:3] == ["call", "network", "get_proto_handlers"]:
-            print('{\n\t"wireguard": {\n\t}\n}')
+            print("{\n}" if countdown("no-wireguard") else '{\n\t"wireguard": {\n\t}\n}')
         return 0
     if me == "jsonfilter":              # -i <file> -e '@.a.b' ...: each value found, a line; none: exit 1
         try:

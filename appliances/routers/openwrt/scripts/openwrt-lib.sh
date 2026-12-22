@@ -41,18 +41,28 @@ pkg_has() {
     else opkg status "$1" 2>/dev/null | grep -q '^Status:.* installed'; fi
 }
 
-# pkg_add <package>...: install the ones that are missing.
+# pkg_install <package>...: one try, by the router's package manager.
+pkg_install() {
+    if command -v apk >/dev/null; then apk update >/dev/null && apk add "$@" >/dev/null
+    else opkg update >/dev/null && opkg install "$@" >/dev/null; fi
+}
+
+# pkg_add <package>...: install the ones that are missing. Three tries, 20s apart: a
+# Wi-Fi uplink can drop for that long while they download.
 pkg_add() {
     missing=""
     for p in "$@"; do pkg_has "$p" || missing="$missing $p"; done
     [ -n "$missing" ] || return 0
     sync_clock
     log "installing$missing"
-    if command -v apk >/dev/null; then
-        apk update >/dev/null && apk add $missing >/dev/null || die "apk add$missing failed"
-    else
-        opkg update >/dev/null && opkg install $missing >/dev/null || die "opkg install$missing failed"
-    fi
+    tries=1
+    # shellcheck disable=SC2086
+    until pkg_install $missing; do
+        [ "$tries" -lt 3 ] || die "installing$missing failed, $tries times (is the router online? free flash?)"
+        tries=$((tries + 1))
+        log "that failed (the uplink dropped for a moment?): try $tries of 3 in 20s"
+        sleep 20
+    done
 }
 
 # has_proto <name>: netifd has that protocol's handler (it reads them when it starts).

@@ -1414,3 +1414,23 @@ def test_a_clock_that_isnt_known_to_be_behind_is_left_to_the_time_server(tmp_pat
                                       (DEC_22, "PASS  clock: 2026-12-22")])
 def test_check_says_when_the_clock_is_months_behind(tmp_path, at, line):
     assert line in clock_box(tmp_path, at, str(DEC_22), "check_clock")[0]
+
+
+def test_packages_are_tried_again_after_a_short_drop(tmp_path):
+    """A Wi-Fi uplink that drops while they download: init goes on once it's back."""
+    b = fresh_router(tmp_path)
+    b.uci("add system system")
+    b.state(**{"apk-missing": "wireguard-tools kmod-wireguard", "apk-fails": "2"})
+    rc, _, err = b.router("init", DEVICE="mcnugget")
+    assert rc == 0, err
+    adds = [c for c in b.calls() if c.startswith("apk add")]
+    assert adds == ["apk add wireguard-tools kmod-wireguard"] * 3 and b.calls().count("sleep 20") == 2
+
+
+def test_packages_that_never_install_stop_init_after_three_tries(tmp_path):
+    b = fresh_router(tmp_path)
+    b.uci("add system system")
+    b.state(**{"apk-missing": "wireguard-tools", "apk-fails": "9"})
+    rc, _, err = b.router("init", DEVICE="mcnugget")
+    assert rc != 0 and "installing wireguard-tools failed, 3 times" in err
+    assert len([c for c in b.calls() if c.startswith("apk add")]) == 3 and "init done" not in err
