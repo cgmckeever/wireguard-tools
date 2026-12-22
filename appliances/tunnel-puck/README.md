@@ -789,6 +789,8 @@ ig88         wgt      serving  ig88                     10.99.0.4/30    wgpk_ig8
   every later change, `tpk-ctl` commands and updates included, unless you
   turn it off first. If you use it, turn it on in 4.2, after 4.1.
 - **Updates (Debian/Pi):** `init` turned on automatic security updates.
+- **tunnel-puck itself:** after pulling a new version of this repo, `tpk-ctl <puck> update` puts
+  its scripts on the puck.
 - **OpenWrt:** nothing to do here: it runs from flash, procd runs the watchdog, and a new
   release is a reflash ([An OpenWrt Puck](#an-openwrt-puck)).
 
@@ -1166,6 +1168,7 @@ asks):
 | `ssh-config install` | every puck's entry into your ssh config (its own file, plus one `Include` line); not needed by `tpk-ctl` itself |
 | `check` | reads only, on the puck: what's there (OS, packages, flash, the LAN, Wi-Fi, the port) and anything that would clash with tunnel-puck (PASS, INFO, WARN, CLASH; fails on a CLASH); then notes what it found in the box's `README.md` block |
 | `init` | the puck: package updates, automatic security updates, the hardware watchdog, and with the door, cloudflared (OpenWrt: its hostname set to its folder's name, as stored (`fleet/appliances/<puck>`, not `PUCK_NAME`), each time; with no uplink yet, `wifi.conf`'s first network joined; WireGuard, Travelmate and curl, then the network restarts once if netifd hasn't WireGuard yet) |
+| `update` | the puck: tunnel-puck's own scripts, service, hooks and web page as this checkout has them, whether or not it has a gateway (`link`, `exit` and `all` place them too, for a gateway); on OpenWrt the Wi-Fi helper where `wifi sync` put it, and pucknet where the puck has it. No packages, links, keys or settings change. A running link isn't restarted: `all` redoes the links |
 | `port [wan\|lan]` | the ethernet ports: which they are; on OpenWrt, one port: the uplink or the LAN (`wan` asks first); two ports: the wan port the uplink or a second LAN port ([4.1](#41-network-connectivity-computer)) |
 | `port priority [high\|low]` | OpenWrt, one port: as the uplink, behind Wi-Fi (`low`, the default: a backup, and the way to chain boxes with [pucknet](../pucknet/README.md)) or ahead of it while its cable is live (`high`). The box's, the same as wrt-ctl's ([its README](../routers/openwrt/README.md)) |
 | `gateway add <gateway>` | serve a gateway: its settings file if missing (`wgt`, ready, for a server in `bin/wgt-ctl list`; else `tpk`, to fill in), then `link`, `exit` and `test` for it |

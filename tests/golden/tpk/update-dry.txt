@@ -1,0 +1,12 @@
+# update-dry
+$ TPK_DRY_RUN=1 tpk-ctl home update
+--- exit 0
+--- stdout
+--- stderr
+==> puck: home (<T>/store/fleet/appliances/home/puck/puck.conf)
+==> puck: pi@home.local, via SSH_LAN (dry run: not tried)
+==> [dry-run] on pi@home.local: install tunnel-puck-exit
+==> [dry-run] on pi@home.local: puck.sh update
+==> no pucknet on home yet: tpk-ctl home pucknet sets it up
+--- calls
+--- files

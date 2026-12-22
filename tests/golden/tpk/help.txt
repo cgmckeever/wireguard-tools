@@ -70,6 +70,8 @@ Set up, take down
   tpk-ctl new [<puck>] [--wifi]         a new puck's settings file (and a Wi-Fi list), to fill in
   tpk-ctl <puck> init                   on the puck: packages, updates, watchdog (and cloudflared,
                                         with SSH_CLOUDFLARE), then pucknet
+  tpk-ctl <puck> update                 its tunnel-puck scripts and web page as this checkout has
+                                        them, gateway or not; packages, links and settings stay
   tpk-ctl <puck> ssh-config             the ~/.ssh/config entry for SSH_CLOUDFLARE
   tpk-ctl ssh-config install            add every puck's entry to your ssh config
   tpk-ctl <puck> undo [all]             take it off every gateway and the puck (all: cloudflared

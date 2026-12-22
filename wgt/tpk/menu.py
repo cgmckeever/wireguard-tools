@@ -86,6 +86,7 @@ def sections(puck: str) -> List[menu.Section]:
         ]),
         ("Set up, take down — set up, remove, ssh config, add a puck", [
             A("Set up this puck", lambda: p + ["init"]),
+            A("Update its tunnel-puck scripts", lambda: p + ["update"]),
             A("Remove tunnel-puck from it (settings stay)", lambda: p + ["undo"],
               confirm=f"Remove tunnel-puck from {puck}? Its links and jumps stop until it's set up again."),
             A("Remove tunnel-puck and cloudflared", lambda: p + ["undo", "all"],

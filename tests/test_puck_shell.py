@@ -168,6 +168,27 @@ def test_mode_switches_an_exit_and_refuses_what_it_cant(puck):
 
 
 
+def test_update_replaces_old_files_without_a_gateway_and_touches_no_link(puck):
+    """A puck with no gateway: link and exit never run there, so its service and hook stayed old."""
+    service, hook = "etc/init.d/tunnel-puck", "etc/hotplug.d/iface/90-tunnel-puck"
+    puck.write(service, "#!/bin/sh\n# old\n", 0o755)
+    puck.write(hook, "#!/bin/sh\n# old\n", 0o755)
+    puck.uci("set network.lan=interface", "set network.lan.proto=static")
+    network = puck._uci(["show", "network"])
+    assert "network.lan" in network[1]
+    rc, _, err = puck.step("update", GATEWAY_NAME="", TPK_LINK="", TPK_ROUTING="")
+    assert rc == 0, err
+    assert "tunnel-puck-gateway held" in puck.file(service) and "ifup|ifdown|ifupdate" in puck.file(hook)
+    assert puck.file("etc/hotplug.d/iface/92-owrt-uplinks") and puck.file("lib/upgrade/keep.d/tunnel-puck")
+    assert puck.file("usr/local/sbin/owrt-wifi") is None                  # wifi sync's to put there
+    assert puck._uci(["show", "network"]) == network
+    disruptive = [c for c in puck.calls() if re.match(r"(ifup|ifdown|apk|opkg|wifi)\b", c) or "restart" in c]
+    assert not disruptive, puck.calls()
+    puck.write("usr/local/sbin/owrt-wifi", "#!/bin/sh\n# old\n", 0o755)
+    assert puck.step("update", GATEWAY_NAME="", TPK_LINK="", TPK_ROUTING="")[0] == 0
+    assert "had given up on it" in puck.file("usr/local/sbin/owrt-wifi")
+
+
 def test_link_again_keeps_a_tpk_links_lan_map(puck):
     """TPK_ROUTING=tpk: the link is the exit. link wrote its PostUp with the mode alone, so a
     link after mode egress+lan dropped the 10.100.n map (the README: it moves with the puck)."""

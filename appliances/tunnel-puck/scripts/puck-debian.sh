@@ -76,6 +76,10 @@ target_link_setup() {
 net.ipv4.ip_forward=1
 EOF
     sysctl -q --system
+    target_files
+}
+
+target_files() {
     # At power-on DHCP or DNS may not be ready: keep retrying instead of staying down.
     put 644 /etc/systemd/system/wg-quick@.service.d/tunnel-puck-retry.conf <<'EOF'
 [Unit]

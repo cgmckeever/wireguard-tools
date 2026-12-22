@@ -192,6 +192,17 @@ class PuckCmds(Status):
         self.extra["CF_TOKEN"] = ""
         self.pucknet_run()      # every box has pucknet from the start, a puck too
 
+    def cmd_update(self) -> None:
+        """tunnel-puck's own files on the puck, as this checkout has them, with or without a
+        gateway (link and exit place them too, but only for one). No packages, links or
+        settings; pucknet only where the puck has it already."""
+        self.install_exit_script()
+        self.must(self.run("puck", "puck.sh", "update")[0])
+        if pucknet.reach_address(self.puck_name):
+            self.pucknet_run()
+        else:
+            log(f"no pucknet on {self.puck_name} yet: tpk-ctl {self.puck_name} pucknet sets it up")
+
     # --- Wi-Fi ---
 
     # --- the box, as the shared Wi-Fi and access-point commands see it (wgt/ctl/applwifi.py) ---

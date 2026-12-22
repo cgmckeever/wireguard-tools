@@ -54,6 +54,9 @@ def dispatch(t: Tpk, args: List[str]) -> int:
         t.cmd_ssh_config()
     elif cmd == "init":
         t.cmd_init()
+    elif cmd == "update":
+        t.pick_puck()
+        t.cmd_update()
     elif cmd == "gateway":
         return t.cmd_gateway(rest)
     elif cmd in ("link", "exit", "mode"):

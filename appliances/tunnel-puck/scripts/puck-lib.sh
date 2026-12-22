@@ -9,8 +9,9 @@
 #
 # A target file defines, each one taking over what differs:
 #   target_init <box>            packages, updates, watchdog; cloudflared with CF_TOKEN (OpenWrt: <box> as the hostname)
-#   target_link_setup            WireGuard's packages, forwarding, restart on failure, the
-#                                hook that moves the exit when the uplink changes
+#   target_link_setup            WireGuard's packages, forwarding, then target_files
+#   target_files                 tunnel-puck's own service files and hooks (restart on failure, the exit
+#                                moved when the uplink changes): no packages, links or settings (update)
 #   target_wg_apply <if>         bring <if> up from $WG/<if>.conf (restarted if CHANGED=1)
 #   target_wg_ensure <if>        bring <if> up as it is
 #   target_wg_restart <if>       restart <if> after its .conf changed (mode), and say how it went

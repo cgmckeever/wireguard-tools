@@ -56,6 +56,10 @@ EOF
     fw_zone tpk_zone tpk ACCEPT      # input ACCEPT: the gateway reaches the puck's ssh and LuCI over the link
     fw_forward tpk_fwd_wan tpk wan
     fw_commit
+    target_files
+}
+
+target_files() {
     # LuCI's System > Startup: tunnel-puck (Start/Stop its links and jumps; Enable/Disable
     # them at boot) and owrt-port (Start: the port is the uplink; Stop: the LAN).
     # Its interfaces don't start on their own (auto 0): the service brings them up. It
@@ -83,6 +87,7 @@ stop() {
 }
 EOF
     owrt_port_service                # the box's port's switch (owrt-port, placed by tpk-ctl)
+    [ ! -e "$WIFI_HELPER" ] || wifi_helper     # the box's Wi-Fi's, where a wifi sync put it
     [ -z "$first" ] || /etc/init.d/tunnel-puck enable
     # Each exit follows its interface up and down, and the uplink when it changes; a
     # link that couldn't start (no network yet at boot) tries again when one comes up,
