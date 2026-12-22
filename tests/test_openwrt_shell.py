@@ -1367,3 +1367,50 @@ def test_an_exact_sync_leaves_the_box_exactly_the_list(tmp_path):
     rc, out, err = wifi(b, "sync", WIFI_LIST="Bespin::correct-horse\nMarriott::", WIFI_EXACT="1")
     rc, out, err = wifi(b, "export")
     assert "Ritz" not in out, out
+
+
+# --- the clock: a router with no battery starts at its image's build date ---
+
+DATE_FAKE = """#!/usr/bin/env python3
+import os, sys, time
+f = os.path.join(os.environ["OWRT_ROOT"], "clock")
+args = [a for a in sys.argv[1:] if a != "-u"]
+if args[:1] == ["-s"]:
+    open(f, "w").write(args[1].lstrip("@"))
+else:
+    print(time.strftime(args[0][1:].replace("%s", open(f).read()), time.gmtime(int(open(f).read()))))
+"""
+OCT_17, DEC_22 = 1792273800, 1797958800        # 2026-10-17 and 2026-12-22, UTC
+
+
+def clock_box(tmp_path: Path, at: int, sent: str, call: str):
+    """<call> from openwrt-lib.sh on a box whose clock is <at>, sent CTL_NOW=<sent>: (stdout,
+    stderr, the clock after, what ran)."""
+    b = Box(tmp_path)
+    b.write("fakebin/date", DATE_FAKE, 0o755)
+    b.write("clock", str(at))
+    text = b.script({"CTL_NOW": sent}, OPENWRT / "openwrt-lib.sh") + (
+        '\nlog() { echo "$*" >&2; }; pass() { echo "PASS  $*"; }; warn() { echo "WARN  $*"; }\n' + call + "\n")
+    rc, out, err = b._run([*SHELL, "-s"], stdin=text, extra={"PATH": f"{b.root / 'fakebin'}:{b.env()['PATH']}"})
+    assert rc == 0, err
+    return out, err, int(b.file("clock")), b.calls()
+
+
+def test_a_clock_behind_is_set_from_the_computers_then_from_a_time_server(tmp_path):
+    _, err, now, calls = clock_box(tmp_path, OCT_17, str(DEC_22), "sync_clock")
+    assert now == DEC_22 and "the clock was at 2026-10-17" in err
+    assert "ntpd -n -q -p pool.ntp.org" in calls
+
+
+@pytest.mark.parametrize("at, sent", [(DEC_22, str(DEC_22 + 30)), (DEC_22, str(OCT_17)), (OCT_17, "")],
+                         ids=["right", "ahead-of-the-computer", "no-time-sent"])
+def test_a_clock_that_isnt_known_to_be_behind_is_left_to_the_time_server(tmp_path, at, sent):
+    _, err, now, calls = clock_box(tmp_path, at, sent, "sync_clock")
+    assert now == at and "the clock was" not in err
+    assert "ntpd -n -q -p pool.ntp.org" in calls
+
+
+@pytest.mark.parametrize("at, line", [(OCT_17, "WARN  the clock is at 2026-10-17"),
+                                      (DEC_22, "PASS  clock: 2026-12-22")])
+def test_check_says_when_the_clock_is_months_behind(tmp_path, at, line):
+    assert line in clock_box(tmp_path, at, str(DEC_22), "check_clock")[0]

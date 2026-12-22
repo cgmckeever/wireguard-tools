@@ -49,8 +49,10 @@ def script_run(where, remote, data):
         if line.startswith("#"):           # ids.sh starts: the settings are all before it
             break
         m = re.match(r"([A-Z_0-9]+)=(.*)$", line)
-        if m and m.group(2) not in ("''", ""):
+        if m and m.group(2) not in ("''", "") and m.group(1) != "CTL_NOW":     # a time: never the same twice
             sent.append(line)
+    if not re.search(r"^CTL_NOW=\d{10}$", data, re.M):       # every box's script is sent it
+        sent.append("(CTL_NOW not sent)")
     log(f"{where}: {name} {step}" + (f"  [{' '.join(sent)}]" if sent else ""))
     out, rc = lookup(replies()["script"], f"{name} {step}", prefix=True)
     sys.stdout.write(out)

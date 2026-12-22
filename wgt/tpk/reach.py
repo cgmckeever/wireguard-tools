@@ -14,7 +14,7 @@ from typing import List, Optional, Tuple
 
 from ..ctl import appliance, pucknet
 from ..ctl import remote as ctl_remote
-from ..ctl.applctl import step_failed, with_lib
+from ..ctl.applctl import now_setting, step_failed, with_lib
 from ..errors import WgtError
 from .core import PROG, Stop, die, log, private_dir, q
 from .session import Session
@@ -221,7 +221,7 @@ class Reach(Session):
                 parts.append(os.path.join(self.repo, *OPENWRT_SCRIPTS, "openwrt-lib.sh"))
             parts.append(os.path.join(self.here, f"puck-{target}.sh"))
         parts.append(os.path.join(self.here, script))
-        text = self.sent_vars()
+        text = self.sent_vars() + now_setting()
         for part in parts:
             with open(part, encoding="utf-8") as f:
                 text += f.read()

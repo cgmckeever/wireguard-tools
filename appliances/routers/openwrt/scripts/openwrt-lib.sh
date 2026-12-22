@@ -12,10 +12,28 @@ WDIR=/etc/owrt          # and its Wi-Fi notes
 
 # --- packages and the clock ---
 
+# clock_behind <seconds>: the clock is more than that behind the computer running this step
+# (CTL_NOW, its time in seconds as the step started: tpk-ctl and wrt-ctl send it).
+clock_behind() { [ -n "${CTL_NOW:-}" ] && [ $((CTL_NOW - $(date +%s))) -gt "$1" ]; }
+
 # sync_clock: apk refuses its package lists while the clock is at the image's build
-# date (a router without a battery starts there), so set it first.
+# date (a router without a battery starts there), so set it first: forward to the
+# computer's time, which needs no internet (one try at a time server right after joining
+# Wi-Fi often fails), then exactly, from a time server if one answers.
 sync_clock() {
+    if clock_behind 60; then
+        was=$(date '+%Y-%m-%d %H:%M')
+        if date -u -s "@$CTL_NOW" >/dev/null 2>&1; then log "the clock was at $was: set from your computer's"
+        else log "the clock is at $was, and couldn't be set from your computer's"; fi
+    fi
     ntpd -n -q -p pool.ntp.org >/dev/null 2>&1 || log "couldn't reach pool.ntp.org for the time (no internet yet?)"
+}
+
+# check_clock: check's line on the clock (pass and warn are the target's).
+check_clock() {
+    if [ "$(date +%Y)" -lt 2025 ] || clock_behind 86400; then
+        warn "the clock is at $(date +%Y-%m-%d), behind (no battery): init sets it, which the package lists need"
+    else pass "clock: $(date '+%Y-%m-%d %H:%M')"; fi
 }
 
 pkg_has() {

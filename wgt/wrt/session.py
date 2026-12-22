@@ -16,6 +16,7 @@ from ..ctl.applctl import (
     die,
     dry_run,
     log,
+    now_setting,
     q,
     read_settings,
     shown,
@@ -154,7 +155,7 @@ class Wrt:
         if self.dry:
             log(f"[dry-run] on {self.ssh}: router.sh {step} {joined}")
             return 0, ""
-        text = "".join(f"{k}={q(v)}\n" for k, v in self.extra.items())
+        text = "".join(f"{k}={q(v)}\n" for k, v in self.extra.items()) + now_setting()
         for part in ("openwrt-lib.sh", "router.sh"):
             with open(os.path.join(self.scripts, part), encoding="utf-8") as f:
                 text += f.read()

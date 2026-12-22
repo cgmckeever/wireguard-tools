@@ -258,8 +258,7 @@ target_check() {
     else clash "OpenWrt ${DISTRIB_RELEASE:-?}: an OpenWrt puck needs 22.03 or later (fw4)"; fi
     if command -v apk >/dev/null; then info "packages: apk"; else info "packages: opkg"; fi
     [ -x /sbin/fw4 ] && pass "firewall: fw4" || clash "no fw4 (the nftables firewall): reflash a current release"
-    [ "$(date +%Y)" -ge 2025 ] && pass "clock: $(date '+%Y-%m-%d %H:%M')" \
-        || warn "the clock is at $(date +%Y-%m-%d) (no battery): init sets it, which the package lists need"
+    check_clock
     free_kb=$(df -k /overlay 2>/dev/null | awk 'NR == 2 {print $4}')
     if [ "${free_kb:-0}" -ge 400 ]; then pass "free flash: $free_kb KB"
     else clash "free flash: ${free_kb:-?} KB; WireGuard and Travelmate need about 400 KB"; fi

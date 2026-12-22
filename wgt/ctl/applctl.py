@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+import time
 from typing import Dict, List, NoReturn, Optional, Tuple
 
 
@@ -56,6 +57,12 @@ def out(text: str = "") -> None:
 def q(value: str) -> str:
     """<value> quoted for sh."""
     return "'" + value.replace("'", "'\\''") + "'"
+
+
+def now_setting() -> str:
+    """This computer's time, as the setting sent ahead of a box's script: openwrt-lib.sh's
+    sync_clock sets a router with no battery from it."""
+    return f"CTL_NOW={int(time.time())}\n"
 
 
 def have_tty() -> bool:
