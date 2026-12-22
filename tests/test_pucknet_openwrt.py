@@ -169,3 +169,20 @@ def test_a_run_that_changes_nothing_never_restarts_pucknet(tmp_path):
     calls = b.calls()
     assert "ifup pucknet" not in calls and "ubus call network.interface.pucknet up" not in calls
     assert "ifdown pucknet" not in calls
+
+
+def test_pucknet_right_after_init_waits_for_the_network_restart(tmp_path):
+    """init's restart, which gives netifd WireGuard, is still under way when tpk-ctl goes on to pucknet."""
+    b = box(tmp_path)
+    b.state(**{"no-wireguard": "4"})
+    rc, _, err = b.router("pucknet", **settings(fleet(), "nug"))
+    assert rc == 0, err
+    assert err.count("waiting for the network to restart") == 1
+    assert b.get("network.pucknet.proto") == "wireguard"
+
+
+def test_pucknet_with_no_wireguard_installed_stops_at_once(tmp_path):
+    b = box(tmp_path)
+    b.state(**{"no-wireguard": "999", "apk-missing": "kmod-wireguard"})
+    rc, _, err = b.router("pucknet", **settings(fleet(), "nug"))
+    assert rc != 0 and "no WireGuard here (init installs it)" in err and "sleep 2" not in b.calls()

@@ -1367,6 +1367,12 @@ pn_map() {
 owrt_pucknet() {
     need PUCKNET_KEY PUCKNET_PSK PUCKNET_PEERS PUCKNET_PORT
     [ -x "$PN_HELPER" ] || die "$PN_HELPER is missing (the tool places it first)"
+    # Right after init, the restart that gives netifd WireGuard is still under way (about 30s).
+    n=0
+    while ! has_proto wireguard && pkg_has kmod-wireguard && [ "$n" -lt 45 ]; do
+        [ "$n" != 0 ] || log "waiting for the network to restart with WireGuard"
+        sleep 2; n=$((n + 1))
+    done
     has_proto wireguard || die "no WireGuard here (init installs it)"
     mkdir -p "$PN_DIR"; chmod 700 "$PN_DIR"
     printf '%s\n' "$PUCKNET_KEY" | put 600 "$PN_DIR/key"
