@@ -14,7 +14,7 @@ from typing import List, Optional, Tuple
 
 from ..ctl import appliance, pucknet
 from ..ctl import remote as ctl_remote
-from ..ctl.applctl import now_setting, step_failed, with_lib
+from ..ctl.applctl import SSH_KEEPALIVE, now_setting, step_failed, with_lib
 from ..errors import WgtError
 from .core import PROG, Stop, die, log, private_dir, q
 from .session import Session
@@ -106,7 +106,7 @@ class Reach(Session):
         return []
 
     def puck_argv(self, *ssh_flags: str) -> List[str]:
-        return ["ssh", *ssh_flags, *self.route_opts(), self.puck]
+        return ["ssh", *ssh_flags, *SSH_KEEPALIVE, *self.route_opts(), self.puck]
 
     # --- which way to the puck ---
 
@@ -177,7 +177,7 @@ class Reach(Session):
         elif self.g["WGT_SERVER"]:
             argv = [self.wgt_ctl, self.g["WGT_SERVER"], "ssh", remote]
         else:
-            argv = ["ssh", self.g["GATEWAY_SSH"], remote]
+            argv = ["ssh", *SSH_KEEPALIVE, self.g["GATEWAY_SSH"], remote]
         sys.stdout.flush()
         return subprocess.run(argv, stdin=stdin, input=input_text, text=True,
                               stdout=subprocess.PIPE if capture else None, stderr=_devnull(quiet_err))

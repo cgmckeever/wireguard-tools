@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 
 from ..ctl import appliance, home, pucknet
 from ..ctl.applctl import (
+    SSH_KEEPALIVE,
     die,
     dry_run,
     log,
@@ -142,7 +143,7 @@ class Wrt:
 
     def ssh_argv(self, *flags: str) -> List[str]:
         self.reach()
-        return ["ssh", *flags, *self.ssh_opts, self.ssh]
+        return ["ssh", *flags, *SSH_KEEPALIVE, *self.ssh_opts, self.ssh]
 
     def to(self, remote: str, input_text: Optional[str] = None, capture: bool = False) -> subprocess.CompletedProcess:
         sys.stdout.flush()

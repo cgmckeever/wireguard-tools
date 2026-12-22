@@ -59,6 +59,13 @@ def q(value: str) -> str:
     return "'" + value.replace("'", "'\\''") + "'"
 
 
+# On every ssh to a box: one that goes away without closing the connection (a reboot, a pulled
+# plug) ends the command, which would otherwise wait for good. A box back up answers the next
+# keepalive with a reset, so that's within 15s; one that stays away, within 2 minutes, longer
+# than a network or Wi-Fi restart in the middle of a step takes.
+SSH_KEEPALIVE = ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"]
+
+
 def now_setting() -> str:
     """This computer's time, as the setting sent ahead of a box's script: openwrt-lib.sh's
     sync_clock sets a router with no battery from it."""

@@ -107,11 +107,16 @@ def ssh(args):
             opts.append(args[i])
             i += 1
     target, words = args[i], args[i + 1:]
+    alive = {"-o ServerAliveInterval=15", "-o ServerAliveCountMax=8"} <= set(opts)
+    opts = [o for o in opts if not o.startswith("-o ServerAlive")]
     shown = " ".join(o for o in opts if not o.startswith("-o UserKnownHostsFile"))
     if words == ["true"]:
         rc = replies()["probe"].get(target, 0)
         log(f"probe {target} ({shown}) -> {rc}")
         return rc
+    # Every ssh but a probe has the keepalive (applctl.SSH_KEEPALIVE): said only where it's missing.
+    if not alive:
+        shown += " no keepalive: hangs if the box goes away"
     log(f"ssh {target} ({shown})")
     return remote_command(f"  on {target}", words)
 
