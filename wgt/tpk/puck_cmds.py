@@ -333,7 +333,8 @@ class PuckCmds(Status):
 
     def cmd_power(self, what: str) -> None:
         """Restart the puck or power it off. The ssh session ends with it, so its exit status
-        says nothing; a reboot then waits for the puck."""
+        says nothing; a reboot then waits for the puck, on a new boot: the old one can still
+        answer for half a minute while it shuts down."""
         asking = what == "shutdown" and not self.dry and os.environ.get("TPK_YES") != "1"
         if asking and not ask_yes(f"Power off {self.puck_name}? Away from home, someone must unplug and replug "
                                   "it to bring it back."):
@@ -343,18 +344,19 @@ class PuckCmds(Status):
             log(f"[dry-run] on {self.puck}: {verb}")
             return
         from .reach import AS_ROOT
+        before = self.boot_id() if what == "reboot" else ""
         self.to("puck", f"{AS_ROOT} {verb}", quiet_err=True)         # reboot(8), poweroff(8): systemd's and BusyBox's
         if what == "shutdown":
             log(f"{self.puck_name} is shutting down: unplug it once its activity light has stopped (about 10 seconds)")
             return
-        log(f"{self.puck_name} is rebooting; waiting for it to answer (up to 3 minutes)")
+        log(f"{self.puck_name} is rebooting; waiting for it to answer (a small router takes 3 to 4 minutes)")
         pause(15)
-        for _ in range(33):
-            if self.probe([*self.route_opts(), self.puck]):
+        for _ in range(45):
+            if self.boot_id() not in ("", before):
                 log(f"{self.puck_name} is back")
                 return
             pause(5)
-        die(f"{self.puck_name} didn't answer within 3 minutes: try bin/tpk-ctl {self.puck_name} test in a while")
+        die(f"{self.puck_name} hasn't come back from its reboot yet: try bin/tpk-ctl {self.puck_name} test in a while")
 
     # --- its gateways ---
 

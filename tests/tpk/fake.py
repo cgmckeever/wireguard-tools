@@ -79,6 +79,22 @@ def wgt_gateway_run(where, remote, data):
     return rc
 
 
+def booting(remote):
+    """A box's boot id: after a reboot the old boot still answers once, shutting down."""
+    f = os.path.join(FAKE, "boot")
+    seen = "boot-1"
+    if os.path.exists(f):
+        with open(f, encoding="utf-8") as was:
+            seen = was.read()
+    now = "stopping" if remote.endswith("reboot") else "boot-2" if seen == "stopped" else seen
+    if remote.endswith("/boot_id"):
+        print({"stopping": "boot-1"}.get(now, now))
+        now = {"stopping": "stopped"}.get(now, now)
+    with open(f, "w", encoding="utf-8") as out:
+        out.write(now)
+    return 0
+
+
 def remote_command(where, words):
     """A command run on the puck or the gateway (not a script)."""
     remote = " ".join(words)
@@ -92,6 +108,8 @@ def remote_command(where, words):
         log(f"{where}: install tunnel-puck-exit ({rules} rules: {remote.split(' sh -c ')[1]})")
         return 0
     log(f"{where}: {remote}")
+    if remote.endswith(("; $S reboot", "/boot_id")):
+        return booting(remote)
     out, rc = lookup(replies()["cmd"], remote)
     sys.stdout.write(out)
     return rc

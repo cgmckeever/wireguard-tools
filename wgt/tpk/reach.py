@@ -50,6 +50,13 @@ class Reach(Session):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return r.returncode == 0
 
+    def boot_id(self) -> str:
+        """The puck's id for this boot, new at each one; "" if it doesn't answer."""
+        r = subprocess.run([*self.puck_argv("-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"),
+                            "cat /proc/sys/kernel/random/boot_id"],
+                           text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        return (r.stdout or "").strip() if r.returncode == 0 else ""
+
     def link_target(self, addr: str) -> str:
         return f"{self.puck_user}@{addr}" if self.puck_user else addr
 
