@@ -5,6 +5,8 @@ fleet/openwrt/, merging a box that was in both."""
 from __future__ import annotations
 
 import os
+import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -569,6 +571,40 @@ def test_an_examples_sample_line_with_a_password_is_refused(tmp_path):
     example = (Path(__file__).resolve().parent.parent / "appliances" / "ap.conf.example").read_text()
     f.write_text(example)
     assert read_list(str(f), "none", bands=True) == ""      # the example lists nothing until edited
+
+
+def test_readme_says_when_a_box_was_set_up_and_when_each_code_last_went_on(store, tmp_path, capsys):
+    """One row per role's code (a box with both can have one old), set up once, and a check
+    carries them over."""
+    from wgt.ctl import appliance
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    assert appliance.commit(str(repo)) == ""
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com",
+           "-c", "core.hooksPath=/dev/null"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+    head = subprocess.run([*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    day = 86400
+    put(store / "fleet" / "appliances" / "gl" / "README.md", "# gl\n\nIn the hall closet.\n")
+    appliance.note_setup("gl", now=10 * day)
+    appliance.note_code("gl", "router", "wrt-ctl sync", str(repo), now=11 * day)
+    (repo / "new").write_text("")
+    appliance.note_code("gl", "puck", "tpk-ctl update", str(repo), now=12 * day)
+    appliance.note_setup("gl", now=20 * day)
+    path = Path(appliance.update_readme("gl", {"MODEL": "GL"}, "wrt-ctl check", now=21 * day))
+    when = lambda d: time.strftime("%Y-%m-%d %H:%M", time.localtime(d * day))             # noqa: E731
+    text = path.read_text()
+    assert text.startswith("# gl\n\nIn the hall closet.\n") and text.count(appliance.MARK) == 1
+    assert text.split("|---|---|\n")[1].split("\n\n")[0].splitlines() == [
+        "| Model | GL |", f"| Set up | {when(10)[:10]} |", f"| Router code | {when(11)}, {head}, by wrt-ctl sync |",
+        f"| Puck code | {when(12)}, {head} + edits, by tpk-ctl update |", f"| Checked | {when(21)} by wrt-ctl check |"]
+    appliance.forget_code("gl", "puck")
+    assert "Puck code" not in path.read_text() and "Router code" in path.read_text()
+    path.unlink()
+    path.symlink_to(tmp_path / "elsewhere.md")
+    appliance.note_code("gl", "puck", "tpk-ctl update", str(repo))               # a warning, not a failure
+    assert "README.md wasn't updated" in capsys.readouterr().err
 
 
 def test_notes_below_the_block_are_kept_and_a_symlink_is_left_alone(store, tmp_path):

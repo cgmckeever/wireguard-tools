@@ -8,7 +8,7 @@ import sys
 import time
 from typing import List
 
-from ..ctl import home
+from ..ctl import appliance, home
 from ..ctl.applctl import (
     Stop,
     die,
@@ -87,6 +87,8 @@ class WrtCmds(Wrt):
         self.must(self.run("sync")[0])
         self.extra["TUNNELS"] = self.extra["UCI_BATCH"] = self.extra["TUNNEL_BATCH"] = ""
         self.pucknet_run()               # the link between the boxes (wrt's two rules came with the batch)
+        if not self.dry:
+            appliance.note_code(self.name, "router", f"{PROG} sync", self.repo)
 
     def cmd_log(self, args: List[str]) -> None:
         """log [fetch]: the box's log (the one kept on flash, else memory's) into

@@ -305,6 +305,7 @@ dns_mark() {
 # wrt-ctl), and the hook that brings the tunnel in use back when the uplink comes up.
 services() {
     owrt_port_service
+    [ ! -e "$WIFI_HELPER" ] || wifi_helper     # the box's Wi-Fi's, where a wifi sync put it
     put 755 /etc/init.d/wrt-tunnel <<'EOF'
 #!/bin/sh /etc/rc.common
 # wrt: the tunnel the LAN goes out through. LuCI's System > Startup: Start brings it up,

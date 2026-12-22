@@ -191,6 +191,8 @@ class PuckCmds(Status):
         self.extra["WIFI_LIST"] = ""
         self.extra["CF_TOKEN"] = ""
         self.pucknet_run()      # every box has pucknet from the start, a puck too
+        if not self.dry:
+            appliance.note_setup(self.puck_name)
 
     def cmd_update(self) -> None:
         """tunnel-puck's own files on the puck, as this checkout has them, with or without a
@@ -198,6 +200,7 @@ class PuckCmds(Status):
         settings; pucknet only where the puck has it already."""
         self.install_exit_script()
         self.must(self.run("puck", "puck.sh", "update")[0])
+        self.note_code("update")
         if pucknet.reach_address(self.puck_name):
             self.pucknet_run()
         else:
@@ -503,3 +506,5 @@ class PuckCmds(Status):
             self.undo_gateway()
         self.reset_gateway()
         self.must(self.run("puck", "puck.sh", "undo", what)[0])
+        if not self.dry:
+            appliance.forget_code(self.puck_name, "puck")

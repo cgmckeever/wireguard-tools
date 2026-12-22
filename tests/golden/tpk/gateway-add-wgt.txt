@@ -37,6 +37,19 @@ ssh pi@home.local ()
   on pi@home.local: install tunnel-puck-exit (iptables rules: 'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/tunnel-puck-exit.new && chmod 755 /usr/local/sbin/tunnel-puck-exit.new && mv -f /usr/local/sbin/tunnel-puck-exit.new /usr/local/sbin/tunnel-puck-exit')
 wgt-ctl dengar jump list
 --- files
+store/fleet/appliances/home/README.md:
+# home
+
+Your notes about this box go here; the tools only change the block below.
+
+<!-- wireguard-tools: from here down is written by wrt-ctl and tpk-ctl at each check -->
+
+| | |
+|---|---|
+| Roles | puck (`tpk-ctl home`; gateways: boba, dengar, vps) |
+| Puck code | <WHEN>, by tpk-ctl link |
+
+<!-- wireguard-tools: end of the block (notes below it are kept too) -->
 store/fleet/appliances/home/puck/gateways/dengar.conf:
 # tunnel-puck settings for one gateway a puck serves (a WireGuard gateway: the
 # server your clients connect to, on a VPS or other machine you control):

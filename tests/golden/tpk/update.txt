@@ -18,3 +18,16 @@ ssh pi@home.local ()
 ssh pi@home.local ()
   on pi@home.local: puck.sh pucknet  [PUCK_NAME='home' PUCKNET_KEY='<key>' PUCKNET_PSK='<key>' PUCKNET_PEERS='slot 3 nomap join host PUCKNET_PORT='52100']
 --- files
+store/fleet/appliances/home/README.md:
+# home
+
+Your notes about this box go here; the tools only change the block below.
+
+<!-- wireguard-tools: from here down is written by wrt-ctl and tpk-ctl at each check -->
+
+| | |
+|---|---|
+| Roles | puck (`tpk-ctl home`; gateways: boba, vps) |
+| Puck code | <WHEN>, by tpk-ctl update |
+
+<!-- wireguard-tools: end of the block (notes below it are kept too) -->

@@ -12,11 +12,11 @@ import subprocess
 import sys
 from typing import List, Optional, Tuple
 
-from ..ctl import pucknet
+from ..ctl import appliance, pucknet
 from ..ctl import remote as ctl_remote
 from ..ctl.applctl import step_failed, with_lib
 from ..errors import WgtError
-from .core import Stop, die, log, private_dir, q
+from .core import PROG, Stop, die, log, private_dir, q
 from .session import Session
 
 # The remote prefix that runs a command as root (sudo unless already root).
@@ -275,6 +275,13 @@ class Reach(Session):
         with open(os.path.join(self.here, f"exit-{self.puck_target()}.sh"), encoding="utf-8") as f:
             rules = f.read()
         return text.replace("# @rules@\n", rules, 1)
+
+    def note_code(self, by: str) -> None:
+        """The puck has all of tunnel-puck's code now (install_exit_script, then puck.sh's
+        update or link): noted in its README.md. exit alone places only the scripts, so it
+        doesn't say so."""
+        if not self.dry:
+            appliance.note_code(self.puck_name, "puck", f"{PROG} {by}", self.repo)
 
     def install_exit_script(self) -> None:
         """The exit's rules script, on the puck (every routing uses it)."""

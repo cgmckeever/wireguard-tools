@@ -83,3 +83,16 @@ ssh pi@home.local ()
   on pi@home.local: curl -4 -fsS -m 10 https://www.cloudflare.com/cdn-cgi/trace
 wgt-ctl boba jump test home
 --- files
+store/fleet/appliances/home/README.md:
+# home
+
+Your notes about this box go here; the tools only change the block below.
+
+<!-- wireguard-tools: from here down is written by wrt-ctl and tpk-ctl at each check -->
+
+| | |
+|---|---|
+| Roles | puck (`tpk-ctl home`; gateways: boba, vps) |
+| Puck code | <WHEN>, by tpk-ctl link |
+
+<!-- wireguard-tools: end of the block (notes below it are kept too) -->

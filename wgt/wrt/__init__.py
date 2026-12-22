@@ -16,7 +16,7 @@ import sys
 import time
 from typing import List, Optional
 
-from ..ctl import applwifi, home, pucknet
+from ..ctl import appliance, applwifi, home, pucknet
 from ..ctl import menu as ctl_menu
 from ..ctl.applctl import Stop, ask_yes, die, dry_run, have_tty, log, out, pick_one, private_dir, set_prog, watch
 from ..errors import WgtError
@@ -136,6 +136,8 @@ def dispatch(args: List[str], repo: str) -> int:
         if w.extra["WANT_WIFI"]:          # with no uplink yet, init joins its first network by itself
             w.extra["WIFI_LIST"] = applwifi.wifi_list(w)
         w.must(w.run("init")[0])
+        if not w.dry:
+            appliance.note_setup(w.name)
     elif cmd == "settings":
         if rest:
             die(f"{PROG} {w.name} settings (they're router.conf's: HTTPS, TRAVELMATE_PROACTIVE, WG_WATCHDOG, LOG_KB)")
@@ -202,6 +204,8 @@ def dispatch(args: List[str], repo: str) -> int:
                 f"Take wrt off {w.name}: its tunnels, zone, kill switch, services and page?"):
             die("stopped; nothing was changed")
         w.must(w.run("undo")[0])
+        if not w.dry:
+            appliance.forget_code(w.name, "router")
     else:
         out(usage())
         return 2

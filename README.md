@@ -804,7 +804,7 @@ and nothing in your clone:
       backups/     archives fetched by backup and move
       carriers/    jump files (wireguard-tunnels calls them carriers) waiting to be pushed
     appliances/glmini1/     one box you own and place
-      README.md    your notes, and what the tools found (model, OS, ports, roles)
+      README.md    your notes, and what the tools note (model, OS, roles, when it was set up and updated)
       wifi.conf    its Wi-Fi, whatever its roles
       ap.conf      OpenWrt: the Wi-Fi it broadcasts (its access points)
       puck/        tunnel-puck's settings: it's a puck (puck.conf, gateways/)

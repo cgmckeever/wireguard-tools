@@ -42,6 +42,12 @@ fleet/appliances/glmini1/
   log/                 wrt-ctl log: the box's log as fetched, the newest LOG_KEEP
 ```
 
+- **What the tools note in `README.md`:** `check` writes what the box is (model, OS, ports,
+  roles). `init` writes the day it was `Set up`, once. `Router code` (`wrt-ctl`'s `sync`,
+  `add`, `remove`) and `Puck code` (`tpk-ctl`'s `update`, `link`, `all`) say when that role's code
+  last went on it from this computer, and from which commit of this repo (`+ edits`: with
+  changes not committed), so you can tell a box is behind while it's offline. One line per role:
+  updating one doesn't update the other. `undo` takes its line away.
 - **One name per box:** the folder's name is the puck's name for `tpk-ctl` and the
   device's name for `wrt-ctl` (its tunnels are `devices/<name>/config/`). A puck's name
   on its links is 10 characters at most (its interfaces' names hold it): a box with a

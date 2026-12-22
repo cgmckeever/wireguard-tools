@@ -29,3 +29,16 @@ ssh root@r1.lan ()
 ssh root@r1.lan ()
   on root@r1.lan: router.sh pucknet  [DEVICE='r1' BOX_HTTPS='off' BOX_PROACTIVE='off' BOX_WG_WATCHDOG='5' BOX_LOG_KB='128' PUCKNET_KEY='<key>' PUCKNET_PSK='<key>' PUCKNET_PEERS='slot 1 map join host PUCKNET_PORT='52100']
 --- files
+store/fleet/appliances/r1/README.md:
+# r1
+
+Your notes about this box go here; the tools only change the block below.
+
+<!-- wireguard-tools: from here down is written by wrt-ctl and tpk-ctl at each check -->
+
+| | |
+|---|---|
+| Roles | router (`wrt-ctl r1`) |
+| Router code | <WHEN>, by wrt-ctl sync |
+
+<!-- wireguard-tools: end of the block (notes below it are kept too) -->

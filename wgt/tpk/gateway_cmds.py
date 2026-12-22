@@ -89,6 +89,7 @@ class GatewayCmds(Reach):
         self.gateway_pubkey = self.gateway_pubkey or "dry-run"
         log(f"puck: the link ({ids['PK_IF']})")
         self.must(self.run("puck", "puck.sh", "link", quiet_out=True)[0])
+        self.note_code("link")
         self.forget_link_key()          # a rebuilt link may lead to a reflashed puck: learn its key afresh
         log("waiting for the first handshake")
         if not self.dry:
