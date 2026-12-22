@@ -28,6 +28,8 @@ network.lan.device='br-lan'
 network.wan=interface
 network.wwan=interface
 --- service calls (the last step, but its detached restart)
+init.d/travelmate running
+init.d/travelmate stop
 init.d/travelmate stop
 init.d/travelmate disable
 --- notes

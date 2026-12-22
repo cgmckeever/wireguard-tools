@@ -1434,3 +1434,54 @@ def test_packages_that_never_install_stop_init_after_three_tries(tmp_path):
     rc, _, err = b.router("init", DEVICE="mcnugget")
     assert rc != 0 and "installing wireguard-tools failed, 3 times" in err
     assert len([c for c in b.calls() if c.startswith("apk add")]) == 3 and "init done" not in err
+
+
+# --- Travelmate commits /etc/config/wireless itself: it's stopped while a step edits that ---
+
+TRM_INIT = """#!/bin/sh
+echo "init.d/travelmate $*" >> "$OWRT_ROOT/calls.log"
+case "$1" in
+    running) [ ! -e "$OWRT_ROOT/trm-stopped" ] ;;
+    stop) [ -e "$OWRT_ROOT/trm-stopped" ] || cp "$OWRT_ROOT/uci/wireless.json" "$OWRT_ROOT/at-stop.json"
+          touch "$OWRT_ROOT/trm-stopped" ;;
+    start|restart) rm -f "$OWRT_ROOT/trm-stopped" ;;
+esac
+"""
+
+
+def running_travelmate(tmp_path: Path) -> Box:
+    b = wifi_box(tmp_path, "Bespin")
+    b.write("etc/init.d/travelmate", TRM_INIT, 0o755)
+    return b
+
+
+@pytest.mark.parametrize("step, settings", [
+    ("wifi-sync", {"WIFI_LIST": "Bespin::correct-horse"}),
+    ("wifi-add", {"WIFI_SSID": "Cafe", "WIFI_PSK": "long-enough"}),
+    ("ap-sync", {"AP_LIST": "Home::long-enough"}),
+])
+def test_travelmate_is_stopped_before_the_first_wifi_edit(tmp_path, step, settings):
+    """dagobah, 2026-12-22: it committed a half-made station while connecting, and the sync's next
+    uci set failed: "Invalid argument"."""
+    b = running_travelmate(tmp_path)
+    before = (b.root / "uci/wireless.json").read_text()
+    rc, _, err = b.router(step, **settings)
+    assert rc == 0, err
+    assert (b.root / "at-stop.json").read_text() == before
+
+
+def test_a_wifi_step_that_fails_takes_its_edits_back_and_starts_travelmate(tmp_path):
+    """A box reached over that Wi-Fi must not be left with nothing keeping it connected."""
+    b = running_travelmate(tmp_path)
+    before = b.committed("wireless")
+    rc, _, err = b.router("wifi-sync", WIFI_LIST="Bespin::correct-horse\n::no-name")
+    assert rc != 0 and "a network name can't be empty" in err
+    assert not (b.root / "trm-stopped").exists() and "init.d/travelmate start" in b.calls()
+    assert b.committed("wireless") == before and b.show("wireless").count("owrt_sta_") == 0
+
+
+def test_a_travelmate_that_isnt_running_is_left_stopped(tmp_path):
+    b = running_travelmate(tmp_path)
+    b.write("trm-stopped", "")
+    rc, _, _ = b.router("wifi-remove", WIFI_SSID="Nowhere")
+    assert rc == 0 and (b.root / "trm-stopped").exists()

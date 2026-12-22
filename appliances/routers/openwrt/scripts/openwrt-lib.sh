@@ -210,6 +210,27 @@ uci_secret() {
 owrt_has_wifi() { [ -x /etc/init.d/travelmate ]; }
 need_trm() { owrt_has_wifi || die "Wi-Fi needs Travelmate (${CTL} init installs it)"; }
 
+# trm_pause: Travelmate stopped until this step ends. It commits /etc/config/wireless on its
+# own while it scans and connects, whatever is staged there with it: a step's half-made
+# station was saved that way, and the step's next uci set failed ("Invalid argument"). The
+# connection it made stays up. Every step that edits the Wi-Fi settings starts with this;
+# wifi_apply and ap_apply restart it, and however else the step ends, trm_unpause does (a box
+# reached over that Wi-Fi must not be left without it), taking back what was staged if it failed.
+TRM_PAUSED=0
+trm_pause() {
+    owrt_has_wifi && /etc/init.d/travelmate running >/dev/null 2>&1 || return 0
+    TRM_PAUSED=1
+    trap 'trm_unpause $?' EXIT
+    trap 'exit 1' HUP INT TERM PIPE
+    /etc/init.d/travelmate stop >/dev/null 2>&1 || true
+}
+trm_unpause() {
+    [ "$TRM_PAUSED" = 1 ] || return 0
+    TRM_PAUSED=0
+    [ "$1" = 0 ] || { uci -q revert wireless; uci -q revert travelmate; } || true
+    /etc/init.d/travelmate start </dev/null >/dev/null 2>&1 || true
+}
+
 # stations: every Wi-Fi station, "<section>:<ssid>"; radios: the radios.
 stations() {
     uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)\.mode='sta'$/\1/p" | while read -r s; do
@@ -548,6 +569,7 @@ wifi_entry() {
 # ssh session this runs in may be over that Wi-Fi.
 wifi_apply() {
     uci commit wireless
+    TRM_PAUSED=0
     /etc/init.d/travelmate enable
     ( sleep 1; wifi reload; /etc/init.d/travelmate restart ) </dev/null >/dev/null 2>&1 &
     log "Wi-Fi and Travelmate restart in a second (a session over Wi-Fi may drop for a moment)"
@@ -589,6 +611,7 @@ wifi_off() {
     uci commit travelmate
     wifi_helper_gone
     uci commit wireless
+    TRM_PAUSED=0
     /etc/init.d/travelmate stop >/dev/null 2>&1 || true
     /etc/init.d/travelmate disable
     uplink_net_gone
@@ -651,6 +674,7 @@ next_entry() {
 
 owrt_wifi_add() {
     need_trm; need WIFI_SSID
+    trm_pause
     wifi_base
     n=$(uplinks | X="$WIFI_SSID" awk -F: -v own="${W}_up_" 'substr($0, length($1) + 2) == ENVIRON["X"] {$1 = substr($1, length(own) + 1); sub(/_.*/, "", $1); print $1; exit}')
     [ -n "$n" ] || n=$(next_entry)
@@ -668,6 +692,7 @@ owrt_wifi_sync() {
     # purpose, as wifi remove all.
     printf '%s\n' "${WIFI_LIST:-}" | grep -q . \
         || die "the Wi-Fi list is empty: nothing was changed (${CTL} wifi remove all takes every network off)"
+    trm_pause
     wifi_base
     for u in $(uplinks | cut -d: -f1); do uci delete "travelmate.$u"; done
     up=$(uplink) now=$(connected) n=1 keep=""
@@ -719,6 +744,7 @@ EOF
 
 owrt_wifi_remove() {
     need_trm; need WIFI_SSID
+    trm_pause
     notes; owrt_wifi_adopt
     up=$(uplink) now=$(connected) found=""
     while IFS=: read -r u ssid; do
@@ -886,7 +912,8 @@ ap_apply() {
         uci revert wireless; log "access points as they were"; return 0
     fi
     uci commit wireless
-    if [ "${TRM_CHANGED:-0}" = 1 ]; then
+    if [ "${TRM_CHANGED:-0}" = 1 ] || [ "$TRM_PAUSED" = 1 ]; then
+        TRM_PAUSED=0
         uci commit travelmate
         ( sleep 1; wifi reload; /etc/init.d/travelmate restart ) </dev/null >/dev/null 2>&1 &
     else ( sleep 1; wifi reload ) </dev/null >/dev/null 2>&1 &
@@ -895,6 +922,7 @@ ap_apply() {
 }
 
 owrt_ap_sync() {
+    trm_pause
     mkdir -p "$WDIR"; touch "$WDIR/aps-was"
     was=$(uci -q show wireless | sort)
     names=$(ap_lines | cut -d "$US" -f1)
@@ -954,6 +982,7 @@ owrt_ap_use() {
     managed=$(ap_managed)
     printf '%s\n' "$managed" | while read -r a; do [ -n "$a" ] && uci -q get "wireless.$a.ssid"; done | grep -qxF -- "$AP_SSID" \
         || die "no access point '$AP_SSID' in the box's list (${CTL} ap sync makes them from ap.conf)"
+    trm_pause
     was=$(uci -q show wireless | sort)
     ap_switch "$AP_SSID"
     log "on: '$AP_SSID'"

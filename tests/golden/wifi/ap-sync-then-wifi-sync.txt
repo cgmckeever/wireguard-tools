@@ -36,6 +36,8 @@ network.owrt_wwan=interface
 network.owrt_wwan.proto='dhcp'
 network.owrt_wwan.metric='600'
 --- service calls (the last step, but its detached restart)
+init.d/travelmate running
+init.d/travelmate stop
 init.d/travelmate enable
 --- notes
 0o600 etc/owrt/stations-was
